@@ -9,10 +9,10 @@ export interface GeminiModelOption {
 
 export const AVAILABLE_GEMINI_MODELS: GeminiModelOption[] = [
   {
-    id: 'gemini-3.8-flash',
-    name: 'Gemini 3.8 Flash',
+    id: 'gemini-4-hydrogen',
+    name: 'Gemini 4 Hydrogen',
     badge: 'Recommandé',
-    description: 'Rapide, équilibré et optimisé pour le texte de CV et l’ATS.',
+    description: 'Modèle de nouvelle génération, ultra performant, rapide et optimisé pour le texte de CV et l’ATS.',
   },
   {
     id: 'gemini-3.5-flash-lite',
@@ -28,7 +28,7 @@ export const AVAILABLE_GEMINI_MODELS: GeminiModelOption[] = [
   },
 ];
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 export const getSelectedGeminiModel = (): string => {
   return localStorage.getItem('gemini_model') || DEFAULT_GEMINI_MODEL;

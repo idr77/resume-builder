@@ -82,7 +82,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     const trimmedKey = apiKey.trim();
     localStorage.setItem('gemini_api_key', trimmedKey);
 
-    const finalModel = isCustomModel ? (customModelInput.trim() || 'gemini-3.8-flash') : selectedModel;
+    const finalModel = isCustomModel ? (customModelInput.trim() || 'gemini-4-hydrogen') : selectedModel;
     setSelectedGeminiModel(finalModel);
 
     if (isServerOnline && isLoggedIn && trimmedKey) {
@@ -471,7 +471,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                     type="text"
                     value={customModelInput}
                     onChange={(e) => setCustomModelInput(e.target.value)}
-                    placeholder="ex: gemini-3.8-flash, gemini-4-argon, etc."
+                    placeholder="ex: gemini-4-hydrogen, gemini-4-argon, etc."
                     className="w-full mt-2 p-2 bg-white text-gray-900 border border-indigo-300 dark:border-indigo-700 dark:bg-gray-950 dark:text-gray-100 rounded text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
                   />
                 )}

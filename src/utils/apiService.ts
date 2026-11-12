@@ -216,7 +216,7 @@ class ApiService {
   // Proxy LLM Service
   async proxyLlm(systemPrompt: string, userPrompt: string, provider = 'GEMINI', model?: string): Promise<string> {
     const localApiKey = localStorage.getItem('gemini_api_key') || undefined;
-    const selectedModel = model || localStorage.getItem('gemini_model') || 'gemini-3.8-flash';
+    const selectedModel = model || localStorage.getItem('gemini_model') || 'gemini-4-hydrogen';
     const response = await fetch(`${API_BASE_URL}/llm/proxy`, {
       method: 'POST',
       headers: this.getHeaders(),
