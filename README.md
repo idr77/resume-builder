@@ -1,77 +1,94 @@
-# Resume Builder
+# ResumeBuilder — ATS CV Builder, AI Optimizer & Job Tracker
 
-Vibe-coded application for building resumes, available in English and French.
+**ResumeBuilder** est une application web full-stack (mode hybride **Local / Cloud**) permettant de concevoir des CV 100 % compatibles ATS, d'optimiser son profil face à une offre d'emploi via Google Gemini, de générer des lettres de motivation ciblées, d'estimer sa rémunération (CDI / Freelance TJM) et de piloter ses candidatures.
 
-# React + TypeScript + Vite
+Ce README sert de **point d'entrée rapide** pour les développeurs et les agents IA. Toute la documentation vivante (architecture, features, user stories, bugfixes, journal des commits) est structurée dans [`docs/`](docs/README.md).
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+---
 
-Currently, two official plugins are available:
+## Navigation de la Documentation (Sources de Vérité)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Document | Rôle unique |
+| :--- | :--- |
+| **[AGENTS.md](AGENTS.md)** | Règles d'ingénierie (SOLID/DRY/KISS), conventions IA, stratégie de tests, traçabilité et workflow Git |
+| **[GEMINI.md](GEMINI.md)** | Standards historiques du projet (conformité ATS, Dark Mode, `@react-pdf/renderer`, règles de préservation) |
+| **[docs/README.md](docs/README.md)** | Hub central et cartographie de toute la documentation du projet |
+| **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** | Décisions d'architecture (**ADR**), diagrammes système/déploiement, sécurité et compromis |
+| **[docs/FEATURES.md](docs/FEATURES.md)** | Catalogue détaillé des fonctionnalités livrées (Éditeur, ATS, PDF, Versions, Tracker, Chat IA) |
+| **[docs/USER_STORIES.md](docs/USER_STORIES.md)** | Backlog produit et technique (**EPICs Fonctionnels → User Stories → EPICs Techniques**) |
+| **[docs/BUGFIXES.md](docs/BUGFIXES.md)** | Registre des correctifs majeurs (cause racine, solution et règles de non-régression) |
+| **[docs/COMMIT_LOG.md](docs/COMMIT_LOG.md)** | Journal chronologique des commits reliés aux EPICs / User Stories / Fixes |
 
-## React Compiler
+---
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack Technique
 
-## Expanding the ESLint configuration
+* **Front-end (`src/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable), `lucide-react`, Vitest 4.
+* **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, PostgreSQL 17.
+* **IA (Google Gemini) :** Sélection dynamique de modèles (`gemini-4-hydrogen` par défaut, `gemini-3.5-flash-lite`, `gemini-4-argon`, ou modèle personnalisé) en appel direct ou via proxy serveur sécurisé.
+* **Déploiement :** Docker Compose (`ats_postgres`, `ats_backend`, `ats_frontend`) derrière un reverse proxy Nginx indépendant sur le port 80 (`/resume-builder/`).
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+---
 
-```js
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
+## Démarrage Rapide
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+### Prérequis
+* **Node.js 22+** & **npm**
+* **Docker** & **Docker Compose** *(pour lancer le back-end Java 25 + PostgreSQL 17 sans installer le JDK localement)*
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
+### 1. Front-end seul (mode local `localStorage`)
+```bash
+npm ci
+npm run dev
+# Accessible sur http://localhost:5173
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### 2. Stack complète (Front-end + Back-end Spring Boot 4 + PostgreSQL 17)
+```bash
+# Copier le modèle de variables d'environnement (ne jamais commiter .env)
+cp .env.example .env
 
-```js
-// eslint.config.js
-import reactX from "eslint-plugin-react-x";
-import reactDom from "eslint-plugin-react-dom";
+# Construire et démarrer les 3 conteneurs
+docker compose up -d --build
 
-export default defineConfig([
-  globalIgnores(["dist"]),
-  {
-    files: ["**/*.{ts,tsx}"],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs["recommended-typescript"],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ["./tsconfig.node.json", "./tsconfig.app.json"],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-]);
+# Vérifications
+curl http://localhost:8080/api/health
+# Front-end : http://localhost:3081/resume-builder/
+```
+
+### 3. Commandes de validation (Tests & Build)
+```bash
+# Tests unitaires Vitest
+npm test -- --run
+
+# Vérification TypeScript + build de production Vite
+npm run build
+
+# Lint ESLint
+npm run lint
+```
+
+---
+
+## Structure du Dépôt
+
+```text
+ResumeBuilder/
+├── AGENTS.md                 # Règles IA, conventions & workflow
+├── GEMINI.md                 # Standards ATS, PDF & Dark Mode
+├── README.md                 # Ce point d'entrée rapide
+├── .env.example              # Modèle de variables d'environnement (sans secrets)
+├── docker-compose.yml        # Stack Docker (ats_postgres, ats_backend, ats_frontend)
+├── Dockerfile                # Build multi-stage Front-end (Node 22 → Nginx Alpine)
+├── nginx.conf                # Configuration Nginx de ats_frontend (/resume-builder/ & /api/)
+├── docs/                     # Documentation vivante (voir docs/README.md)
+├── src/                      # Application React + TypeScript
+│   ├── components/           # Auth, Chat, Common, Form, Preview, Tracker
+│   ├── i18n/                 # Traductions FR / EN
+│   ├── types/                # Contrats TypeScript (resume.ts, tracker.ts)
+│   └── utils/                # Moteur ATS, services Gemini/Chat/API, tests Vitest
+└── backend/                  # API Spring Boot 4 / Java 25
+    ├── Dockerfile            # Build multi-stage (eclipse-temurin:25-jdk → jre-alpine)
+    ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, JJWT)
+    └── src/main/             # config, controller, dto, entity, repository, service (+ llm)
 ```

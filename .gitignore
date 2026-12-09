@@ -30,3 +30,8 @@ docs/business/
 backend/target/
 .env
 *.env
+!.env.example
+
+# Local personal notes (never commit)
+Notes.md
+TODO.md

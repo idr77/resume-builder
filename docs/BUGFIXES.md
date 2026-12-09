@@ -1,0 +1,60 @@
+# Registre des Bugfixes & Non-Régression — ResumeBuilder
+
+Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBuilder** afin d'en conserver la cause racine et d'éviter toute régression future (humains et agents IA).
+
+---
+
+## Index des Correctifs
+
+| ID | Date | Commit / Infra | Périmètre | Résumé |
+| :--- | :---: | :---: | :---: | :--- |
+| **BUG-01** | 2026-10-27 | `ec89e12` | Auth / Cloud | Erreur `Unexpected end of JSON input` à la création de compte + CVs non sauvegardés sur le cloud |
+| **BUG-02** | 2026-10-27 | `69a4ba7` | Tracker | Désélection intempestive d'une étape d'entretien et auto-save prématuré pendant l'édition des notes |
+| **BUG-03** | 2026-10-26 | `cf739fa` | Versions | Création de branches doublons en auto-save au chargement d'un CV verrouillé |
+| **BUG-04** | 2026-10-26 | `4f3651e` / `84efd29` | ATS / IA | Échecs d'extraction des mots-clés IA et incohérence de calcul du score de matching |
+| **BUG-05** | 2026-10-26 | `747b058` | UI / Dark Mode | Champs illisibles en mode sombre dans le simulateur salarial |
+| **BUG-06** | 2026-10-28 | `3e5d4cd` | UI / Chat IA | Bulles de l'assistant IA illisibles en mode sombre (texte clair sur fond blanc) |
+| **BUG-07** | 2026-12-08 | Infra VM | Déploiement | `502 Bad Gateway` sur `/resume-builder/` après redéploiement d'une autre application partageant le port 80 |
+
+---
+
+## Détail des Post-Mortems
+
+### BUG-01 — Échec de création de compte (`Unexpected end of JSON input`) & synchro Cloud
+* **Symptôme :** Impossible de créer un compte sur la VM déployée ; les CVs n'étaient pas sauvegardés dans PostgreSQL.
+* **Cause racine :** Réponses HTTP vides ou mal routées derrière le préfixe `/resume-builder/api/` et absence d'écran d'authentification prioritaire lorsque le backend était détecté.
+* **Correctif (`ec89e12`) :** Ajout de `CloudLoginPage.tsx` déclenchée automatiquement sur détection `apiService.checkHealth()`, correction du routage Nginx `/resume-builder/api/` et sécurisation du parsing JSON côté `apiService.ts`.
+* **Garde-fou :** Toujours vérifier `response.ok` et la présence d'un corps JSON avant `response.json()` ; tester `/resume-builder/api/health` après chaque déploiement.
+
+### BUG-02 — Désélection d'étape d'entretien pendant l'édition des notes
+* **Symptôme :** En saisissant des notes dans une étape d'entretien (`ApplicationDetail.tsx`), l'auto-save rafraîchissait l'état parent et désélectionnait l'étape active.
+* **Cause racine :** L'enregistrement automatique déclenchait une mise à jour immédiate de l'objet `selectedApplication` réinitialisant la sélection locale de l'étape.
+* **Correctif (`69a4ba7`) :** Stabilisation de l'état d'édition locale de l'étape sélectionnée et sauvegarde contrôlée sans perte de focus ni désélection.
+* **Garde-fou :** Ne jamais réinitialiser l'ID d'étape active dans un `useEffect` dépendant de `application` lorsque l'ID existe toujours dans la liste mise à jour.
+
+### BUG-03 — Doublons de branches au chargement d'un CV verrouillé
+* **Symptôme :** Charger une version verrouillée (`isLocked: true`) déclenchait immédiatement la logique d'auto-branching et créait une copie inutile.
+* **Cause racine :** Le chargement mettait à jour `resumeData`, ce qui était interprété comme une modification utilisateur sur une version verrouillée.
+* **Correctif (`cf739fa`) :** Distinction explicite entre chargement de version et édition utilisateur avant déclenchement du branchement automatique.
+
+### BUG-04 — Extraction de mots-clés IA trop bruitée & score ATS incohérent
+* **Symptôme :** Le score ATS pénalisait le candidat sur des mots génériques ou ignorait des synonymes techniques évidents.
+* **Cause racine :** Prompts IA trop larges + comparaison de chaînes exacte sans dictionnaire de synonymes.
+* **Correctif (`4f3651e`, `708a59a`, `84efd29`, `ead6d5b`) :** Prompts recentrés sur les compétences cœur de haut niveau, score piloté exclusivement par les mots-clés IA, et déduplication par synonymes via `itSkillsDictionary.ts` + tests unitaires `atsOptimizer.test.ts`.
+
+### BUG-05 & BUG-06 — Contraste Dark Mode cassé (Simulateur & Bulle Chat IA)
+* **Symptôme :** En thème sombre, certains champs du simulateur salarial puis la bulle de réponse de l'assistant IA affichaient du texte clair sur fond blanc.
+* **Cause racine :** Utilisation de classes Tailwind v4 non définies par défaut (`dark:bg-gray-850`, `dark:hover:bg-gray-750`) ignorées silencieusement à la compilation, laissant `bg-white` actif en mode sombre.
+* **Correctif (`747b058`, `3e5d4cd`) :**
+  * Remplacement par des classes standard contrastées (`bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100`).
+  * Déclaration explicite des tokens `--color-gray-750`, `--color-gray-850`, `--color-gray-950` dans `@theme` (`src/index.css`).
+  * Contraste renforcé dans `MarkdownRenderer.tsx`.
+* **Garde-fou :** Règle obligatoire dans `GEMINI.md` et `AGENTS.md` : vérifier chaque nouveau composant en mode clair **et** sombre.
+
+### BUG-07 — `502 Bad Gateway` sur `/resume-builder/` (couplage port 80)
+* **Symptôme :** L'accès à `/resume-builder/` retournait `502 Bad Gateway` (`ats_frontend could not be resolved`).
+* **Cause racine :** Un autre conteneur applicatif occupait le port 80 et faisait office de reverse proxy pour `/resume-builder/` ; sa mise à jour avait écrasé son `docker-compose.yml` et coupé le lien avec `ats_network`.
+* **Correctif (Infra VM — 2026-12-08) :**
+  * Mise en place d'un reverse proxy Nginx **indépendant** (`~/reverse-proxy/`, conteneur `reverse-proxy`, port 80, `restart: unless-stopped`, résolution DNS dynamique Docker).
+  * Découplage total : chaque application métier reste isolée sur son propre réseau Docker et son propre port interne.
+* **Garde-fou :** Ne jamais coupler deux applications métier via un même conteneur applicatif ; tout routage port 80 passe exclusivement par `~/reverse-proxy/`.

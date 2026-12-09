@@ -1,0 +1,37 @@
+# Journal des Commits — ResumeBuilder
+
+Ce fichier trace chronologiquement les commits significatifs du dépôt et leur rattachement aux **EPICs**, **User Stories** ([USER_STORIES.md](USER_STORIES.md)) et **Bugfixes** ([BUGFIXES.md](BUGFIXES.md)).
+
+Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaque commit significatif**.
+
+---
+
+| Date | Commit | EPIC / US / Bug | Résumé |
+| :--- | :--- | :---: | :--- |
+| 2026-10-25 | `e9c4d15` | `EPIC-F3` / `US-F07` | Génération et stockage de lettres de motivation ciblées par candidature dans le Tracker |
+| 2026-10-25 | `247f2e9` | `EPIC-F3` / `US-F06` | Ajout de l'export formaté OneNote dans le Tracker de candidatures |
+| 2026-10-25 | `73c7307` | `EPIC-F1` / `US-F02` | Sélection d'une version de CV par défaut chargée au démarrage |
+| 2026-10-25 | `6ee34bf` | `EPIC-F3` / `US-F06` | Conversion Markdown → HTML des notes pour compatibilité OneNote |
+| 2026-10-25 | `069304c` | `EPIC-F1` / `US-F02` | Verrouillage de versions de CV (`isLocked`) et branchement automatique avec suffixe entreprise |
+| 2026-10-26 | `1497ff1` | `EPIC-F3` / `US-F08` | Simulateur et estimateur salarial CDI & Freelance TJM IA + correction types `SavedVersion` |
+| 2026-10-26 | `211a20c` | `EPIC-F3` / `US-F06` | Liaison du sélecteur de CV associé à une candidature + support de dissociation |
+| 2026-10-26 | `747b058` | `BUG-05` | Correction du contraste Dark Mode dans le simulateur et ajout de la règle dans `GEMINI.md` |
+| 2026-10-26 | `6aa4561` | `EPIC-F3` / `US-F08` | Utilisation de `generateAtsAdviceWithGemini` en fallback direct pour l'estimation salariale |
+| 2026-10-26 | `5ad118a` | `EPIC-F3` / `US-F07` | Rendu dynamique des en-têtes candidat et de la date sur la lettre de motivation (interdiction des placeholders `[...]`) |
+| 2026-10-26 | `84efd29` | `BUG-04` / `US-F02` | Correction du score ATS sur les compétences + renommage des versions sauvegardées |
+| 2026-10-26 | `cf739fa` | `BUG-03` | Suppression de la création de branches doublons en auto-save au chargement d'un CV verrouillé |
+| 2026-10-26 | `4f3651e` | `BUG-04` | Fiabilisation de l'extraction de mots-clés IA (compétences cœur) comme référence principale du matching |
+| 2026-10-26 | `708a59a` | `BUG-04` | Raffinement de l'extraction de compétences depuis les expériences et consolidation des listes |
+| 2026-10-26 | `ead6d5b` | `EPIC-F2` / `US-F04` | Matching ATS sensible aux synonymes (`itSkillsDictionary`) et score exclusivement piloté par l'IA |
+| 2026-10-26 | `c265bb3` | `EPIC-F3` / `US-F07` | Raffinement du prompt de lettre de motivation (style naturel, pertinence stricte vis-à-vis de l'offre) |
+| 2026-10-26 | `28da1f8` | `EPIC-F3` / `US-F07` | Template PDF classique épuré pour la lettre de motivation + génération body-only |
+| 2026-10-27 | `ec89e12` | `EPIC-F5` / `BUG-01` | Page de connexion Cloud (`CloudLoginPage`), UI responsive mobile et déploiement Docker complet |
+| 2026-10-27 | `69a4ba7` | `BUG-02` | Correction de la désélection d'étape d'entretien et de l'auto-save prématuré pendant l'édition de notes |
+| 2026-10-27 | `3da0863` | `EPIC-F4` / `US-F09` | Ajout de la bulle de chat IA Carrière & Salaire (`AIChatWidget`, `aiChatService` + tests Vitest) |
+| 2026-10-28 | `2148ccb` | `EPIC-F4` / `EPIC-T2` | Intégration des modèles Gemini récents (`3.5 Flash Lite`, `3.8 Flash`, `4 Argon`) avec sélecteur dynamique front & back |
+| 2026-10-28 | `1fb4d6f` | `EPIC-F6` / `US-F13` | Refonte ergonomique desktop en 4 modes de travail, `VersionManager` en modale et `StyleControls` repliable |
+| 2026-10-28 | `3e5d4cd` | `BUG-06` | Correction du contraste Dark Mode des bulles de chat IA et du rendu Markdown (`@theme` dans `src/index.css`) |
+| 2026-10-29 | `8958ae0` | `EPIC-T4` | Migration du back-end vers **Spring Boot 4.1.2**, **Java 25** et **Hibernate ORM 7** (`open-in-view: false`) + mise à jour npm |
+| 2026-11-12 | `e6913b0` | `EPIC-F4` / `US-F10` | Remplacement de `Gemini 3.8 Flash` par **`Gemini 4 Hydrogen`** comme modèle par défaut (front & back) |
+| 2026-12-08 | *(Infra VM)* | `EPIC-T3` / `BUG-07` | Mise en place du reverse proxy Nginx indépendant (`~/reverse-proxy/`, port 80), découplage total des applications et vérification `unless-stopped` + auto-boot |
+| 2026-12-09 | *(en cours)* | `EPIC-T5` / `US-T01` | Structuration documentaire (`AGENTS.md`, `README.md`, `docs/*`, `.env.example`, `.gitignore`) et suppression de `backend/target/` de l'index Git |

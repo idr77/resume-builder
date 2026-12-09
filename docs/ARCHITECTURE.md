@@ -1,0 +1,70 @@
+# Architecture & Décisions Techniques (ADR) — ResumeBuilder
+
+Ce document rassemble la vue d'ensemble de l'architecture de **ResumeBuilder** ainsi que les **Architecture Decision Records (ADR)** reliant chaque choix technique à son besoin fonctionnel ([USER_STORIES.md](USER_STORIES.md)), ses compromis et ses conditions de révision.
+
+---
+
+## 1. Vue d'Ensemble Système & Déploiement
+
+```mermaid
+flowchart LR
+    User["Navigateur (Desktop / Mobile)"] -->|"HTTP :80 /resume-builder/*"| RP["reverse-proxy (Nginx :80)<br/>~/reverse-proxy/ (Indépendant)"]
+    RP -->|"ats_network (DNS dynamique)"| FE["ats_frontend (Nginx :80 / :3081)<br/>React 19 + Vite + @react-pdf"]
+    FE -->|"/resume-builder/api/* → /api/*"| BE["ats_backend (Spring Boot 4.1.2 :8080)<br/>Java 25 + Virtual Threads + JWT"]
+    BE -->|"JDBC (Hibernate ORM 7)"| DB[("ats_postgres<br/>PostgreSQL 17")]
+    BE -->|"HTTPS (Proxy LLM / clé chiffrée AES-256-GCM)"| GEM["Google Gemini API<br/>(gemini-4-hydrogen / 4-argon / 3.5-flash-lite)"]
+    User -.->|"Mode hors-ligne / appel direct (optionnel)"| GEM
+```
+
+### Couches applicatives
+* **Front-end (`src/`) :** SPA React 19 + TypeScript servie sous `/resume-builder/`. Gère le rendu PDF côté client via `@react-pdf/renderer`, le calcul ATS instantané, la gestion des versions, le tracker de candidatures et le widget de chat IA.
+* **Back-end (`backend/src/main/java/com/resumebuilder/`) :**
+  * `config/` : `SecurityConfig` (JWT stateless, CORS), `JwtFilter`, `JwtUtils`.
+  * `controller/` : `HealthController`, `AuthController`, `ResumeController`, `ApplicationController`, `LlmController`.
+  * `entity/` & `repository/` : `User`, `Resume`, `ResumeVersion`, `JobApplication`, `InterviewStep`, `UserApiKey`, `UserTokensQuota`, `TokenUsageLog`.
+  * `service/` & `service/llm/` : `AiGatewayService`, `EncryptionService` (AES-256-GCM), `LlmClient` (`GeminiLlmClient`, `OpenAiLlmClient`).
+
+---
+
+## 2. Décisions d'Architecture (ADR)
+
+### ADR-01 — Mode Hybride Local-First (`localStorage`) + Cloud Optionnel (PostgreSQL)
+* **Besoin fonctionnel :** Permettre d'utiliser l'outil sans serveur (mode local/Vercel) tout en offrant la synchronisation multi-appareils et un compte protégé lorsqu'un backend est déployé (`EPIC-F5`).
+* **Décision :** Au démarrage, `apiService.checkHealth()` sonde `/api/health` (timeout court `1,5 s`). Si le serveur répond `UP`, une page de connexion (`CloudLoginPage`) est présentée avec option *"Continuer hors-ligne"*. Sinon, l'application bascule silencieusement sur `localStorage`.
+* **Faiblesses & Compromis :** La dualité `localStorage` / API impose une discipline stricte de rétrocompatibilité de schéma et une gestion du quota navigateur (`QuotaExceededError`, gérée par pruning réactif et compression d'image `imageCompressor.ts`).
+* **Condition de révision :** Si le mode local est abandonné à terme, unifier l'état serveur via TanStack Query.
+
+### ADR-02 — Génération PDF 100 % vectorielle via `@react-pdf/renderer`
+* **Besoin fonctionnel :** Produire des CV et lettres de motivation au texte sélectionnable, lisibles par tous les parseurs ATS (`EPIC-F1`, `EPIC-F3`).
+* **Décision :** Utilisation exclusive de `@react-pdf/renderer` (`PDFTemplate.tsx`, `CoverLetterPDFTemplate.tsx`). Interdiction formelle de `html2canvas` / captures d'écran / texte caché.
+* **Faiblesses & Compromis :** Bundle JS plus lourd (~1,7 MB minifié, ~590 kB gzip) et rendu asynchrone nécessitant un debounce pour préserver la fluidité de saisie.
+* **Condition de révision :** Mettre en place du *code splitting* (`React.lazy`) sur le studio PDF (`EPIC-T5`).
+
+### ADR-03 — Workspace unifié en 4 Modes de Travail (Desktop & Mobile)
+* **Besoin fonctionnel :** Éliminer la surcharge cognitive ("usine à gaz") sur desktop tout en offrant une expérience cohérente et responsive sur smartphone (`EPIC-F1`, `EPIC-F6`).
+* **Décision :** Remplacement de l'ancienne séparation `appMode` / `mobilePanel` par un état unique `workflowTab: 'editor' | 'ats' | 'preview' | 'tracker'`, avec `VersionManager` déplacé en bannière compacte + modale et `StyleControls` repliable en popover (`🎨 Style & Design ▾`).
+* **Faiblesses & Compromis :** Sur écran large (`>= xl`), l'utilisateur peut toujours réactiver l'aperçu PDF côte-à-côte dans l'éditeur via un bouton dédié (`showLivePreviewInEditor`).
+
+### ADR-04 — Stack Back-end Moderne : Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7
+* **Besoin fonctionnel :** Garantir une stack pérenne, rapide et maintenable sans dette de dépendances (`EPIC-T1`, `EPIC-T4`).
+* **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
+* **Faiblesses & Compromis :** `ddl-auto: update` reste utilisé pour la souplesse de prototypage ; ne gère pas les renommages/suppressions de colonnes de façon déterministe.
+* **Condition de révision :** Introduire **Flyway** (`ddl-auto: validate`) et des tests back-end JUnit/MockMvc (`EPIC-T5`).
+
+### ADR-05 — Passerelle IA Multi-Modèles & Sélection Dynamique Gemini
+* **Besoin fonctionnel :** Éviter les modèles dépréciés et permettre à l'utilisateur de choisir le compromis vitesse/qualité par tâche (`EPIC-F2`, `EPIC-F4`).
+* **Décision :** Registre centralisé `AVAILABLE_GEMINI_MODELS` dans `src/utils/geminiApiService.ts` avec **`gemini-4-hydrogen`** par défaut (`gemini-3.5-flash-lite`, `gemini-4-argon`, ou ID libre), transmis dynamiquement au proxy back-end (`LlmController` → `AiGatewayService` → `GeminiLlmClient`).
+* **Sécurité :** Les clés API personnelles enregistrées côté serveur sont chiffrées en **AES-256-GCM** (`EncryptionService`).
+* **Faiblesses & Compromis :** Dépendance aux identifiants de modèles de l'API Google Generative Language (`v1beta`).
+
+### ADR-06 — Isolation Réseau & Reverse Proxy Indépendant sur la VM
+* **Besoin fonctionnel :** Éviter qu'une mise à jour d'une autre application hébergée sur la même VM ne provoque un `502 Bad Gateway` sur `/resume-builder/`, et garantir le redémarrage automatique après reboot (`EPIC-T3`).
+* **Décision :**
+  * Déploiement d'un conteneur dédié `reverse-proxy` (`~/reverse-proxy/`, `nginx:stable-alpine`, port 80, `restart: unless-stopped`) totalement découplé des applications.
+  * Résolution DNS dynamique Docker (`resolver 127.0.0.11 valid=10s ipv6=off` + variables `$upstream`) afin que Nginx démarre et reste sain même si un service applicatif redémarre.
+  * Tous les conteneurs configurés en `restart: unless-stopped` + services systemd `docker` et `containerd` activés (`enabled`).
+* **Faiblesses & Compromis :** Exposition en HTTP sur le réseau local ; l'exposition publique HTTPS passe par un tunnel ou un terminateur TLS dédié si nécessaire.
+
+### ADR-07 — Tailwind CSS v4 & Tokens de Contraste Dark Mode
+* **Besoin fonctionnel :** Garantir une lisibilité irréprochable en mode clair et sombre sur l'ensemble des formulaires, modales, simulateurs et bulles de chat IA (`GEMINI.md`, `BUG-06`).
+* **Décision :** Utilisation de Tailwind CSS v4 avec `@custom-variant dark (&:where(.dark, .dark *));` et déclaration explicite des nuances intermédiaires (`--color-gray-750`, `--color-gray-850`, `--color-gray-950`) dans `@theme` (`src/index.css`), couplée à des classes de contraste standard explicites (`bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100`).
