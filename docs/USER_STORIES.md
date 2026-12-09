@@ -115,14 +115,14 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **EPIC-T2** | `EPIC-F4` | Proxy LLM multi-modèles (`LlmController`, `AiGatewayService`, `GeminiLlmClient`) + migration `gemini-4-hydrogen` | `P1` | `M` | ✅ Livré |
 | **EPIC-T3** | Infra VM | Déploiement Docker Compose, reverse proxy Nginx indépendant (`~/reverse-proxy/`, port 80), isolation réseau et auto-restart au boot | `P0` | `M` | ✅ Livré |
 | **EPIC-T4** | Maintenabilité | Migration Back-end **Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7** (`open-in-view: false`) + mise à jour dépendances npm | `P1` | `M` | ✅ Livré |
-| **EPIC-T5** | Qualité & Traçabilité | Gouvernance dépôt (`AGENTS.md`, `docs/*`, `.env.example`, hygiène Git), puis **Flyway**, tests back-end JUnit/MockMvc, CI GitHub Actions et code-splitting Vite | `P1` | `M` | 🟡 En cours *(doc & hygiène livrés ; Flyway/CI/tests back planifiés)* |
+| **EPIC-T5** | Qualité & Traçabilité | Gouvernance dépôt (`AGENTS.md`, `docs/*`, `.env.example`, hygiène Git), **Flyway** (`ddl-auto: validate`), tests back-end JUnit/MockMvc, CI GitHub Actions et code-splitting Vite | `P1` | `M` | ✅ Livré |
 
 ### Détail de `EPIC-T5` (Qualité, Traçabilité & Industrialisation)
 
 | ID | User Story technique | Priorité | Charge | Statut |
 | :--- | :--- | :---: | :---: | :--- |
 | **US-T01** | Structurer la gouvernance du dépôt (`AGENTS.md`, `README.md`, `docs/README.md`, `ARCHITECTURE.md`, `FEATURES.md`, `USER_STORIES.md`, `BUGFIXES.md`, `COMMIT_LOG.md`, `.env.example`) et nettoyer les artefacts trackés (`backend/target/`) | `P0` | `S` | ✅ Livré |
-| **US-T02** | Ajouter des migrations SQL **Flyway** sur le back-end (`ddl-auto: validate`) pour remplacer `ddl-auto: update` | `P1` | `M` | ⚪ Planifié |
-| **US-T03** | Ajouter une suite de tests back-end JUnit 5 / Mockito / `@WebMvcTest` (`backend/src/test/`) | `P1` | `M` | ⚪ Planifié |
-| **US-T04** | Mettre en place une CI GitHub Actions (`.github/workflows/ci.yml`) : `npm test`, `npm run build`, `mvn test` | `P1` | `S` | ⚪ Planifié |
-| **US-T05** | Optimiser la taille du bundle front-end via *code-splitting* (`React.lazy` sur le moteur `@react-pdf/renderer`) | `P2` | `S` | ⚪ Planifié |
+| **US-T02** | Ajouter des migrations SQL **Flyway** sur le back-end (`V1__init_schema.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`) pour remplacer `ddl-auto: update` | `P1` | `M` | ✅ Livré |
+| **US-T03** | Ajouter une suite de tests back-end JUnit 5 / Mockito / `@WebMvcTest` / `@SpringBootTest` Flyway (`backend/src/test/`) | `P1` | `M` | ✅ Livré |
+| **US-T04** | Mettre en place une CI GitHub Actions (`.github/workflows/ci.yml`) : `npm test`, `npm run build`, `mvn test`, validation `docker-compose.yml` | `P1` | `S` | ✅ Livré |
+| **US-T05** | Optimiser la taille du bundle front-end via *code-splitting* (`React.lazy` sur `PdfStudio` / `@react-pdf/renderer`) | `P2` | `S` | ✅ Livré |

@@ -30,7 +30,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ats_resumes
       SPRING_DATASOURCE_USERNAME: ats_user
       SPRING_DATASOURCE_PASSWORD: ats_secure_password
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       AES_MASTER_KEY: ${AES_MASTER_KEY:-MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=}
     depends_on:

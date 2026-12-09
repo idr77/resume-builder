@@ -37,8 +37,7 @@ flowchart LR
 ### ADR-02 — Génération PDF 100 % vectorielle via `@react-pdf/renderer`
 * **Besoin fonctionnel :** Produire des CV et lettres de motivation au texte sélectionnable, lisibles par tous les parseurs ATS (`EPIC-F1`, `EPIC-F3`).
 * **Décision :** Utilisation exclusive de `@react-pdf/renderer` (`PDFTemplate.tsx`, `CoverLetterPDFTemplate.tsx`). Interdiction formelle de `html2canvas` / captures d'écran / texte caché.
-* **Faiblesses & Compromis :** Bundle JS plus lourd (~1,7 MB minifié, ~590 kB gzip) et rendu asynchrone nécessitant un debounce pour préserver la fluidité de saisie.
-* **Condition de révision :** Mettre en place du *code splitting* (`React.lazy`) sur le studio PDF (`EPIC-T5`).
+* **Faiblesses & Compromis :** Le moteur `@react-pdf/renderer` reste volumineux mais est désormais isolé dans un chunk dédié chargé à la demande via `React.lazy` (`PdfStudio.tsx`), allégeant le bundle initial de l'application ; le rendu asynchrone reste debouncé pour préserver la fluidité de saisie.
 
 ### ADR-03 — Workspace unifié en 4 Modes de Travail (Desktop & Mobile)
 * **Besoin fonctionnel :** Éliminer la surcharge cognitive ("usine à gaz") sur desktop tout en offrant une expérience cohérente et responsive sur smartphone (`EPIC-F1`, `EPIC-F6`).
@@ -47,9 +46,8 @@ flowchart LR
 
 ### ADR-04 — Stack Back-end Moderne : Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7
 * **Besoin fonctionnel :** Garantir une stack pérenne, rapide et maintenable sans dette de dépendances (`EPIC-T1`, `EPIC-T4`).
-* **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
-* **Faiblesses & Compromis :** `ddl-auto: update` reste utilisé pour la souplesse de prototypage ; ne gère pas les renommages/suppressions de colonnes de façon déterministe.
-* **Condition de révision :** Introduire **Flyway** (`ddl-auto: validate`) et des tests back-end JUnit/MockMvc (`EPIC-T5`).
+* **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, **Flyway** (`V1__init_schema.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`), PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
+* **Tests & CI :** Suite de 10 tests back-end (unitaires `EncryptionServiceTest`, `JwtUtilsTest`, `@WebMvcTest` sur `/api/health` & `/api/auth/*`, et `@SpringBootTest` Flyway + H2 `MODE=PostgreSQL` validant le schéma), exécutée en CI GitHub Actions (`.github/workflows/ci.yml`).
 
 ### ADR-05 — Passerelle IA Multi-Modèles & Sélection Dynamique Gemini
 * **Besoin fonctionnel :** Éviter les modèles dépréciés et permettre à l'utilisateur de choisir le compromis vitesse/qualité par tâche (`EPIC-F2`, `EPIC-F4`).
