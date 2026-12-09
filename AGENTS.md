@@ -8,7 +8,7 @@ Ce fichier est la **source de vérité opérationnelle** pour tout développeur 
 
 ### Principes fondamentaux
 * **KISS & YAGNI :** privilégier la lisibilité et la maintenabilité sur la sur-ingénierie.
-* **DRY :** centraliser constantes, dictionnaires de compétences (`src/utils/itSkillsDictionary.ts`), traductions (`src/i18n/translations.ts`), schémas de données (`src/types/`) et configurations de modèles IA (`src/utils/geminiApiService.ts`).
+* **DRY :** centraliser constantes, dictionnaires de compétences (`frontend/src/utils/itSkillsDictionary.ts`), traductions (`frontend/src/i18n/translations.ts`), schémas de données (`frontend/src/types/`) et configurations de modèles IA (`frontend/src/utils/geminiApiService.ts`).
 * **SOLID :**
   * **S (Single Responsibility) :** isoler le parsing, le calcul de score ATS, les appels IA, la génération PDF et la gestion de formulaires. Côté back-end : `controller` (HTTP), `service` (métier/passerelle IA), `service/llm` (clients LLM), `repository` (BDD), `entity` (JPA), `config` (sécurité/JWT).
   * **O (Open/Closed) :** le système de templates PDF et le registre des modèles/fournisseurs LLM (`LlmClient`) doivent permettre d'ajouter un design ou un modèle sans modifier le moteur central.
@@ -22,7 +22,7 @@ Ce fichier est la **source de vérité opérationnelle** pour tout développeur 
   * **Anti-Hack Policy :** ne jamais injecter de statuts artificiels (*"Approved"*, *"Moved to the next stage"*, etc.) ni de placeholders entre crochets (`[Nom]`, `[Date]`) dans les documents générés.
 * **Dark Mode & Accessibilité :**
   * Tout champ, bouton, carte, sélecteur et bulle de chat doit explicitement appairer ses classes clair/sombre (`bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100`).
-  * Utiliser exclusivement **Tailwind CSS v4** et des tokens couleur réellement définis (les variantes `gray-750`, `gray-850`, `gray-950` sont déclarées dans `src/index.css` via `@theme`).
+  * Utiliser exclusivement **Tailwind CSS v4** et des tokens couleur réellement définis (les variantes `gray-750`, `gray-850`, `gray-950` sont déclarées dans `frontend/src/index.css` via `@theme`).
 * **Préservation & Rétrocompatibilité :**
   * Ne jamais supprimer ou altérer une fonctionnalité existante sans demande explicite.
   * Toute évolution du schéma JSON `ResumeData` ou `JobApplication` doit rester rétrocompatible (valeurs par défaut sûres pour les données `localStorage` et PostgreSQL existantes).
@@ -35,7 +35,7 @@ Ce fichier est la **source de vérité opérationnelle** pour tout développeur 
 
 Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (ADRs, flux & déploiement) et [docs/FEATURES.md](docs/FEATURES.md) (catalogue fonctionnel).
 
-### Front-end (`src/`)
+### Front-end (`frontend/`)
 * **Stack :** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@react-pdf/renderer`, `lucide-react`, Vitest 4.
 * **Workspace unifié :** 4 modes de travail (`editor`, `ats`, `preview`, `tracker`) cohérents sur desktop et mobile.
 * **Mode hybride Local / Cloud :** l'application doit rester utilisable hors ligne (`localStorage`) et se synchroniser de façon transparente avec le back-end PostgreSQL lorsqu'il est détecté (`apiService.checkHealth()`).
@@ -58,14 +58,18 @@ Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 Avant tout commit ou déploiement :
 1. **Tests unitaires Front-end (Vitest) :**
    ```bash
-   npm test -- --run
+   cd frontend && npm test -- --run
    ```
-   Toute nouvelle logique métier (calcul ATS, parsing, formatage, services IA, helpers Tracker) doit inclure des tests dans `src/utils/__tests__/`.
+   Toute nouvelle logique métier (calcul ATS, parsing, formatage, services IA, helpers Tracker) doit inclure des tests dans `frontend/src/utils/__tests__/`.
 2. **Build TypeScript + Vite :**
    ```bash
-   npm run build
+   cd frontend && npm run build
    ```
    Doit compiler sans aucune erreur `tsc` ni erreur de bundle.
+3. **Tests Back-end (JUnit 5 + `@WebMvcTest` + Flyway) :**
+   ```bash
+   cd backend && mvn test
+   ```
 3. **Vérifications de non-régression manuelles / fonctionnelles :**
    * Import/Export JSON et gestion des versions (verrouillage + branchement automatique sans doublons).
    * Génération PDF (CV + Lettre de motivation) avec texte sélectionnable.

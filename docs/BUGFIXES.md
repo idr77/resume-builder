@@ -47,7 +47,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** Utilisation de classes Tailwind v4 non définies par défaut (`dark:bg-gray-850`, `dark:hover:bg-gray-750`) ignorées silencieusement à la compilation, laissant `bg-white` actif en mode sombre.
 * **Correctif (`747b058`, `3e5d4cd`) :**
   * Remplacement par des classes standard contrastées (`bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100`).
-  * Déclaration explicite des tokens `--color-gray-750`, `--color-gray-850`, `--color-gray-950` dans `@theme` (`src/index.css`).
+  * Déclaration explicite des tokens `--color-gray-750`, `--color-gray-850`, `--color-gray-950` dans `@theme` (`frontend/src/index.css`).
   * Contraste renforcé dans `MarkdownRenderer.tsx`.
 * **Garde-fou :** Règle obligatoire dans `GEMINI.md` et `AGENTS.md` : vérifier chaque nouveau composant en mode clair **et** sombre.
 

@@ -17,7 +17,7 @@ flowchart LR
 ```
 
 ### Couches applicatives
-* **Front-end (`src/`) :** SPA React 19 + TypeScript servie sous `/resume-builder/`. Gère le rendu PDF côté client via `@react-pdf/renderer`, le calcul ATS instantané, la gestion des versions, le tracker de candidatures et le widget de chat IA.
+* **Front-end (`frontend/src/`) :** SPA React 19 + TypeScript servie sous `/resume-builder/`. Gère le rendu PDF côté client via `@react-pdf/renderer`, le calcul ATS instantané, la gestion des versions, le tracker de candidatures et le widget de chat IA.
 * **Back-end (`backend/src/main/java/com/resumebuilder/`) :**
   * `config/` : `SecurityConfig` (JWT stateless, CORS), `JwtFilter`, `JwtUtils`.
   * `controller/` : `HealthController`, `AuthController`, `ResumeController`, `ApplicationController`, `LlmController`.
@@ -51,7 +51,7 @@ flowchart LR
 
 ### ADR-05 — Passerelle IA Multi-Modèles & Sélection Dynamique Gemini
 * **Besoin fonctionnel :** Éviter les modèles dépréciés et permettre à l'utilisateur de choisir le compromis vitesse/qualité par tâche (`EPIC-F2`, `EPIC-F4`).
-* **Décision :** Registre centralisé `AVAILABLE_GEMINI_MODELS` dans `src/utils/geminiApiService.ts` avec **`gemini-4-hydrogen`** par défaut (`gemini-3.5-flash-lite`, `gemini-4-argon`, ou ID libre), transmis dynamiquement au proxy back-end (`LlmController` → `AiGatewayService` → `GeminiLlmClient`).
+* **Décision :** Registre centralisé `AVAILABLE_GEMINI_MODELS` dans `frontend/src/utils/geminiApiService.ts` avec **`gemini-4-hydrogen`** par défaut (`gemini-3.5-flash-lite`, `gemini-4-argon`, ou ID libre), transmis dynamiquement au proxy back-end (`LlmController` → `AiGatewayService` → `GeminiLlmClient`).
 * **Sécurité :** Les clés API personnelles enregistrées côté serveur sont chiffrées en **AES-256-GCM** (`EncryptionService`).
 * **Faiblesses & Compromis :** Dépendance aux identifiants de modèles de l'API Google Generative Language (`v1beta`).
 
@@ -65,4 +65,4 @@ flowchart LR
 
 ### ADR-07 — Tailwind CSS v4 & Tokens de Contraste Dark Mode
 * **Besoin fonctionnel :** Garantir une lisibilité irréprochable en mode clair et sombre sur l'ensemble des formulaires, modales, simulateurs et bulles de chat IA (`GEMINI.md`, `BUG-06`).
-* **Décision :** Utilisation de Tailwind CSS v4 avec `@custom-variant dark (&:where(.dark, .dark *));` et déclaration explicite des nuances intermédiaires (`--color-gray-750`, `--color-gray-850`, `--color-gray-950`) dans `@theme` (`src/index.css`), couplée à des classes de contraste standard explicites (`bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100`).
+* **Décision :** Utilisation de Tailwind CSS v4 avec `@custom-variant dark (&:where(.dark, .dark *));` et déclaration explicite des nuances intermédiaires (`--color-gray-750`, `--color-gray-850`, `--color-gray-950`) dans `@theme` (`frontend/src/index.css`), couplée à des classes de contraste standard explicites (`bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100`).

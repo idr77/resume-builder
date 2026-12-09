@@ -41,7 +41,7 @@ services:
 
   frontend:
     build:
-      context: .
+      context: ./frontend
       dockerfile: Dockerfile
     container_name: ats_frontend
     restart: unless-stopped

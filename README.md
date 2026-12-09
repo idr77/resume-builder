@@ -23,8 +23,8 @@ Ce README sert de **point d'entrée rapide** pour les développeurs et les agent
 
 ## Stack Technique
 
-* **Front-end (`src/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable), `lucide-react`, Vitest 4.
-* **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, PostgreSQL 17.
+* **Front-end (`frontend/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable, chargé via `React.lazy`), `lucide-react`, Vitest 4.
+* **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, Flyway (`ddl-auto: validate`), PostgreSQL 17.
 * **IA (Google Gemini) :** Sélection dynamique de modèles (`gemini-4-hydrogen` par défaut, `gemini-3.5-flash-lite`, `gemini-4-argon`, ou modèle personnalisé) en appel direct ou via proxy serveur sécurisé.
 * **Déploiement :** Docker Compose (`ats_postgres`, `ats_backend`, `ats_frontend`) derrière un reverse proxy Nginx indépendant sur le port 80 (`/resume-builder/`).
 
@@ -38,6 +38,7 @@ Ce README sert de **point d'entrée rapide** pour les développeurs et les agent
 
 ### 1. Front-end seul (mode local `localStorage`)
 ```bash
+cd frontend
 npm ci
 npm run dev
 # Accessible sur http://localhost:5173
@@ -56,16 +57,16 @@ curl http://localhost:8080/api/health
 # Front-end : http://localhost:3081/resume-builder/
 ```
 
-### 3. Commandes de validation (Tests & Build)
+### 3. Commandes de validation (CI locale)
 ```bash
-# Tests unitaires Vitest
-npm test -- --run
+# Front-end (Vitest + TypeScript + Vite Build)
+cd frontend && npm test -- --run && npm run build
 
-# Vérification TypeScript + build de production Vite
-npm run build
+# Back-end (Java 25 + JUnit 5 + WebMvcTest + Flyway)
+cd backend && mvn test
 
-# Lint ESLint
-npm run lint
+# Docker Compose
+docker compose --env-file .env.example config --quiet
 ```
 
 ---
@@ -74,21 +75,22 @@ npm run lint
 
 ```text
 ResumeBuilder/
+├── .github/workflows/ci.yml  # Pipeline CI GitHub Actions (frontend, backend, docker)
 ├── AGENTS.md                 # Règles IA, conventions & workflow
 ├── GEMINI.md                 # Standards ATS, PDF & Dark Mode
 ├── README.md                 # Ce point d'entrée rapide
 ├── .env.example              # Modèle de variables d'environnement (sans secrets)
 ├── docker-compose.yml        # Stack Docker (ats_postgres, ats_backend, ats_frontend)
-├── Dockerfile                # Build multi-stage Front-end (Node 22 → Nginx Alpine)
-├── nginx.conf                # Configuration Nginx de ats_frontend (/resume-builder/ & /api/)
 ├── docs/                     # Documentation vivante (voir docs/README.md)
-├── src/                      # Application React + TypeScript
-│   ├── components/           # Auth, Chat, Common, Form, Preview, Tracker
-│   ├── i18n/                 # Traductions FR / EN
-│   ├── types/                # Contrats TypeScript (resume.ts, tracker.ts)
-│   └── utils/                # Moteur ATS, services Gemini/Chat/API, tests Vitest
+├── frontend/                 # Application React 19 + TypeScript + Vite 8
+│   ├── Dockerfile            # Build multi-stage Front-end (Node 22 → Nginx Alpine)
+│   ├── nginx.conf            # Configuration Nginx de ats_frontend (/resume-builder/ & /api/)
+│   ├── package.json          # Dépendances & scripts npm (dev, test, build, lint)
+│   └── src/                  # components/, i18n/, types/, utils/ (+ __tests__)
 └── backend/                  # API Spring Boot 4 / Java 25
     ├── Dockerfile            # Build multi-stage (eclipse-temurin:25-jdk → jre-alpine)
-    ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, JJWT)
-    └── src/main/             # config, controller, dto, entity, repository, service (+ llm)
+    ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, Flyway, JJWT)
+    └── src/
+        ├── main/             # config, controller, dto, entity, repository, service, db/migration
+        └── test/             # Tests unitaires, @WebMvcTest & validation Flyway/H2
 ```
