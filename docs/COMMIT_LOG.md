@@ -37,4 +37,5 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 | 2026-12-09 | `70e2442` | `EPIC-T5` / `US-T01` | Structuration documentaire (`AGENTS.md`, `README.md`, `docs/*`, `.env.example`, `.gitignore`) et suppression de `backend/target/` de l'index Git |
 | 2026-12-10 | `c137cfa` | `EPIC-T5` / `US-T02`→`US-T05` | Migrations Flyway (`V1__init_schema.sql`, `ddl-auto: validate`), 10 tests back-end (JUnit 5 / `@WebMvcTest` / Flyway H2), CI GitHub Actions (`.github/workflows/ci.yml`) et code-splitting `React.lazy` sur `PdfStudio` |
 | 2026-12-10 | `0ee96eb` | `EPIC-T5` / Refactor Monorepo | Séparation claire `frontend/` et `backend/` à la racine (`git mv`), mise à jour `docker-compose.yml`, CI GitHub Actions, scripts de lancement et documentation |
-| 2026-12-10 | *(en cours)* | `EPIC-T3` / CD Auto | Ajout du job `deploy` sur runner self-hosted (`freebox`) dans `.github/workflows/ci.yml` avec healthcheck post-déploiement |
+| 2026-12-10 | `52ccf65` | `EPIC-T3` / CD Auto | Test job `deploy` self-hosted (retiré ensuite pour garder le dépôt public sans runner exposé) |
+| 2026-12-10 | *(en cours)* | `BUG-08` / Vercel & CI | Vérification JSON stricte dans `apiService.checkHealth()`, `vercel.json` racine pour `frontend/` et retour à une CI publique propre sans runner self-hosted |

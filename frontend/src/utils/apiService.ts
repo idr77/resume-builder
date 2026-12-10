@@ -32,7 +32,7 @@ class ApiService {
     };
   }
 
-  // Fast connection check
+  // Fast connection check (strictly validates JSON status=UP to avoid SPA HTML rewrite false positives)
   async checkHealth(): Promise<boolean> {
     try {
       const controller = new AbortController();
@@ -40,11 +40,18 @@ class ApiService {
 
       const response = await fetch(`${API_BASE_URL}/health`, {
         method: 'GET',
+        headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
       clearTimeout(id);
-      return response.status === 200;
-    } catch (e) {
+      if (!response.ok) return false;
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return false;
+
+      const body = await response.json();
+      return body?.status === 'UP';
+    } catch {
       return false;
     }
   }

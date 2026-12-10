@@ -15,6 +15,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-05** | 2026-10-26 | `747b058` | UI / Dark Mode | Champs illisibles en mode sombre dans le simulateur salarial |
 | **BUG-06** | 2026-10-28 | `3e5d4cd` | UI / Chat IA | Bulles de l'assistant IA illisibles en mode sombre (texte clair sur fond blanc) |
 | **BUG-07** | 2026-12-08 | Infra VM | Déploiement | `502 Bad Gateway` sur `/resume-builder/` après redéploiement d'une autre application partageant le port 80 |
+| **BUG-08** | 2026-12-10 | Frontend / Vercel | Mode Hybride | Faux positif `checkHealth()` sur hébergement statique SPA (Vercel renvoyait `index.html` en `200 OK` sur `/api/health`) |
 
 ---
 
@@ -58,3 +59,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * Mise en place d'un reverse proxy Nginx **indépendant** (`~/reverse-proxy/`, conteneur `reverse-proxy`, port 80, `restart: unless-stopped`, résolution DNS dynamique Docker).
   * Découplage total : chaque application métier reste isolée sur son propre réseau Docker et son propre port interne.
 * **Garde-fou :** Ne jamais coupler deux applications métier via un même conteneur applicatif ; tout routage port 80 passe exclusivement par `~/reverse-proxy/`.
+
+### BUG-08 — Faux positif `checkHealth()` sur déploiement statique SPA (Vercel)
+* **Symptôme :** Sur Vercel (front-end statique sans back-end), l'application détectait le mode Cloud comme `online` et affichait la page de connexion.
+* **Cause racine :** La règle de rewrite SPA (`/(.*) → /index.html`) renvoyait HTTP `200 OK` avec du HTML sur `GET /api/health`, et `apiService.checkHealth()` vérifiait uniquement `response.status === 200`.
+* **Correctif (`frontend/src/utils/apiService.ts` + `vercel.json`) :** Vérification stricte de l'en-tête `content-type: application/json` et du champ JSON `status === 'UP'`, plus ajout d'un `vercel.json` racine pointant vers `frontend/`.
+* **Garde-fou :** Ne jamais considérer un simple `200 OK` comme preuve d'un endpoint API sur une SPA avec fallback `index.html`.
