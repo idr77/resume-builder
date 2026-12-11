@@ -93,6 +93,16 @@ export default function AIChatWidget({
     }
   }, [messages, isOpen, loading]);
 
+  // Auto-resize textarea for comfortable multi-line editing (Shift+Enter)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 144; // max-h-36 (~6-7 lines)
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [inputMessage, isOpen]);
+
   const hasApiKey = Boolean(apiKey.trim()) || apiService.isLoggedIn();
 
   const handleSendMessage = async (customPrompt?: string) => {
@@ -146,7 +156,7 @@ export default function AIChatWidget({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -449,7 +459,7 @@ export default function AIChatWidget({
 
           {/* Footer / Input Area */}
           <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shrink-0">
-            <div className="relative flex items-center">
+            <div className="relative flex items-end">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -458,20 +468,20 @@ export default function AIChatWidget({
                 onKeyDown={handleKeyDown}
                 placeholder="Posez une question sur votre CV, compétences, salaire..."
                 disabled={loading}
-                className="w-full pl-3 pr-10 py-2 text-xs rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none max-h-24 transition-colors disabled:opacity-50"
+                className="w-full pl-3 pr-10 py-2 text-xs leading-relaxed rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none max-h-36 transition-colors disabled:opacity-50"
               />
               <button
                 type="button"
                 onClick={() => handleSendMessage()}
                 disabled={!inputMessage.trim() || loading}
-                className="absolute right-1.5 p-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="absolute right-1.5 bottom-1.5 p-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
                 title="Envoyer (Entrée)"
               >
                 <Send size={14} />
               </button>
             </div>
             <div className="flex items-center justify-between mt-1.5 px-1 text-[10px] text-gray-400 dark:text-gray-500">
-              <span className="hidden sm:inline">Entrée pour envoyer</span>
+              <span className="hidden sm:inline">Entrée : envoyer · Maj+Entrée : nouvelle ligne</span>
               <div className="flex items-center gap-1.5 ml-auto">
                 <span className="text-[9px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-semibold">Modèle :</span>
                 <select
