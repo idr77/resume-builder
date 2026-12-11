@@ -66,3 +66,12 @@ flowchart LR
 ### ADR-07 — Tailwind CSS v4 & Tokens de Contraste Dark Mode
 * **Besoin fonctionnel :** Garantir une lisibilité irréprochable en mode clair et sombre sur l'ensemble des formulaires, modales, simulateurs et bulles de chat IA (`GEMINI.md`, `BUG-06`).
 * **Décision :** Utilisation de Tailwind CSS v4 avec `@custom-variant dark (&:where(.dark, .dark *));` et déclaration explicite des nuances intermédiaires (`--color-gray-750`, `--color-gray-850`, `--color-gray-950`) dans `@theme` (`frontend/src/index.css`), couplée à des classes de contraste standard explicites (`bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100`).
+
+### ADR-08 — Direction Artistique Premium, Système d'Icônes Unifié & Séparation Vue / Logique Métier
+* **Besoin fonctionnel :** Donner à l'application une identité visuelle sobre, cohérente et réactive (feedback réversible, micro-interactions, états vides et erreurs soignés) sans jamais introduire de régression fonctionnelle ou PDF (`EPIC-F7`, `EPIC-T6`).
+* **Décision :**
+  * **Tokens & direction artistique :** extension rétrocompatible de `@theme` dans `frontend/src/index.css` pour centraliser surfaces, bordures, hiérarchie typographique, espacements et durées de transition (palette sobre, accent principal unique, zéro dégradé décoratif superflu).
+  * **Système d'icônes unifié (`lucide-react`) :** un seul style de trait fin et épuré (`strokeWidth={1.75}`) sur l'ensemble de l'interface ; **seule l'icône de l'élément de navigation actif** est affichée en version pleine.
+  * **Primitives UI transverses :** centralisation dans `frontend/src/components/Common/` des composants `Toast` (incluant l'action **« Annuler »** sur les opérations sensibles), `EmptyState` et `ErrorState`, tous appairés Clair/Sombre et bilingues FR/EN.
+  * **Séparation stricte Vue / Logique métier :** toute refonte visuelle reste strictement isolée dans la couche présentation (JSX, classes Tailwind, micro-interactions respectant `prefers-reduced-motion`). Les types (`frontend/src/types/`), le moteur ATS (`atsOptimizer.ts`), la couche IA (`geminiApiService.ts`, `aiChatService.ts`), la persistance hybride (`apiService.ts` / `localStorage`) et les templates vectoriels `@react-pdf/renderer` ne doivent pas être couplés aux refontes UI.
+* **Faiblesses & Compromis :** L'annulation (*Undo*) sur les suppressions sensibles requiert une restauration d'état propre (ou une exécution différée de l'appel DELETE) afin de rester cohérente entre le mode `localStorage` et la synchronisation PostgreSQL (`ADR-01`).

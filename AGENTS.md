@@ -42,6 +42,13 @@ Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 * **Modèles IA (Google Gemini) :** modèle par défaut **`gemini-4-hydrogen`** (`DEFAULT_GEMINI_MODEL`), sélectionnable dynamiquement entre `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-4-argon` ou un ID personnalisé.
 * **JSDoc :** documenter les fonctions complexes (parsing, scoring ATS, construction de prompts IA).
 
+### Conventions UI/UX Premium & Refontes Visuelles
+* **Direction artistique & cohérence visuelle :** privilégier une palette sobre, une hiérarchie typographique claire et des espacements/cartes/modales harmonisés via les tokens Tailwind v4 (`frontend/src/index.css`) ; éviter les rendus génériques bruyants (dégradés décoratifs superflus, surcharge de badges ou ombres lourdes).
+* **Système d'icônes unifié (`lucide-react`) :** utiliser un seul style de trait fin/épuré (`strokeWidth={1.75}`) partout dans l'interface ; **seule l'icône de l'onglet de navigation actif** utilise une variante pleine.
+* **Feedback immédiat, réversibilité & états UI :** fournir des confirmations claires après action, un **toast avec bouton « Annuler »** sur les actions sensibles/destructives, un guidage discret vers l'étape suivante, ainsi que des états vides (`EmptyState`) et cas d'erreur (`ErrorState`) utiles et rassurants (ne pas laisser de messages techniques bruts ni de `window.alert`/`window.confirm`).
+* **Micro-interactions :** transitions douces et états de validation animés, implémentés composant par composant en respectant `prefers-reduced-motion`.
+* **Séparation stricte Vue / Logique métier :** lors d'une refonte UI/UX, ne jamais modifier la logique métier (scoring ATS, appels IA, persistance `localStorage`/PostgreSQL, rendu vectoriel `@react-pdf/renderer`) ni les contrats de données ; exécuter `cd frontend && npm test -- --run` et `cd frontend && npm run build` après chaque story UI.
+
 ### Back-end (`backend/`)
 * **Stack :** Java 25 (LTS, Virtual Threads activés), Spring Boot 4.1.x, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, PostgreSQL 17.
 * **JPA / Transactions :** conserver `spring.jpa.open-in-view: false` et ne jamais déclarer `hibernate.dialect` manuellement (auto-détecté par Hibernate 7). Ne pas maintenir une transaction BDD ouverte pendant un appel HTTP externe vers Gemini/OpenAI.

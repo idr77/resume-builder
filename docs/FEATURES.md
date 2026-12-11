@@ -77,3 +77,27 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * Détection automatique du serveur back-end au démarrage (`/api/health`) avec écran de connexion / inscription JWT et option hors-ligne.
   * Persistance PostgreSQL 17 des versions de CV, candidatures, étapes d'entretien et clés API chiffrées (AES-256-GCM).
   * Proxy LLM back-end (`POST /api/llm/proxy`) avec suivi d'utilisation de jetons (`TokenUsageLog` / `UserTokensQuota`).
+
+---
+
+## 8. Refonte Visuelle & Expérience Utilisateur Premium *(Planifiée — `EPIC-F7` / `EPIC-T6`)*
+* **Points d'entrée :** [`frontend/src/index.css`](../frontend/src/index.css), [`frontend/src/components/Common/`](../frontend/src/components/Common/), [`frontend/src/App.tsx`](../frontend/src/App.tsx) et l'ensemble des vues applicatives (`Form/`, `Preview/`, `Tracker/`, `Chat/`, `Auth/`).
+* **Direction & Objectif :** Donner à ResumeBuilder une identité visuelle **épurée, originale et Premium** (en sortant d'un style générique généré par IA) tout en garantissant zéro régression sur les fonctionnalités métier, la conformité PDF ATS et les tests existants.
+
+### Phase 1 — Fondations UI, Direction Artistique & Design Tokens
+* **Direction artistique épurée :** palette sobre et structurée (neutres hiérarchisés en clair et sombre, accent principal unique et maîtrisé), suppression du bruit visuel sur les écrans denses (dégradés décoratifs superflus, surcharge de badges et bordures redondantes).
+* **Tokens & cohérence typographique :** formalisation dans Tailwind CSS v4 (`frontend/src/index.css`) d'une échelle typographique claire, d'espacements réguliers et de surfaces harmonisées pour les cartes, formulaires et modales.
+* **Système d'icônes unifié (`lucide-react`) :** un seul style de trait fin et épuré (`strokeWidth={1.75}`) sur l'ensemble de l'application, avec **uniquement l'icône de l'onglet de navigation actif en version pleine**.
+* **Primitives UI transverses (`frontend/src/components/Common/`) :** composants réutilisables `Toast` (avec action **« Annuler »**), `EmptyState` et `ErrorState`, compatibles bilingue FR/EN et Dark Mode.
+
+### Phase 2 — Harmonisation Écran par Écran
+* **Shell applicatif & Navigation (`App.tsx`) :** en-tête épuré, barre de navigation desktop et mobile alignée sur la règle d'icône active pleine, et hiérarchie claire des actions secondaires.
+* **Éditeur CV & Modales (`ResumeForm.tsx`, `VersionManager.tsx`, `SettingsModal.tsx`, `ImportModal.tsx`, `AIRewriteModal.tsx`, `AIGlobalOptimizeModal.tsx`) :** homogénéisation des grilles de formulaires, cartes de sections, en-têtes/pieds de modales et contrastes clair/sombre.
+* **Matching ATS & Studio PDF (`OptimizationDashboard.tsx`, `PdfStudio.tsx`, `StyleControls.tsx`) :** lecture simplifiée des scores et mots-clés manquants, panneau `StyleControls` structuré et zone PDF aérée sans altérer `@react-pdf/renderer`.
+* **Job Tracker & Détail Candidature (`ApplicationTracker.tsx`, `ApplicationDetail.tsx`) :** cartes de candidatures sobres, statuts lisibles, timeline d'entretiens harmonisée et présentation clarifiée du simulateur salarial/TJM et de l'export OneNote.
+* **Assistant Carrière IA & Connexion Cloud (`AIChatWidget.tsx`, `MarkdownRenderer.tsx`, `CloudLoginPage.tsx`) :** fenêtre de chat épurée, suggestions rapides cohérentes et écran de connexion Cloud rassurant.
+
+### Phase 3 — Micro-interactions, Feedback Réversible, États Vides & Gestion d'Erreurs
+* **Feedback immédiat & réversibilité :** confirmations claires après chaque action (sauvegarde, export, copie, duplication), **toasts avec bouton « Annuler »** sur les actions sensibles (suppression de version CV, candidature, étape d'entretien, réinitialisation du chat) et **guidage sur l'étape suivante** (ex. après optimisation ATS ou création de candidature).
+* **Micro-interactions fluides :** transitions douces (modales, popovers, changements d'onglets) et états de validation animés (boutons d'action, retours de sauvegarde/copie), découpés composant par composant et respectueux de `prefers-reduced-motion`.
+* **États vides (Empty States) & cas d'erreur soignés :** remplacement des messages secs, alertes navigateur brutes et erreurs techniques par des états vides utiles (icône fine, explication courte, action principale) et des états d'erreur rassurants avec piste de résolution (clé API absente, quota, perte réseau).
