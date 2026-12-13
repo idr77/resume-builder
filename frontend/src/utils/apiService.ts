@@ -260,13 +260,29 @@ class ApiService {
   }
 
   // Proxy LLM Service
-  async proxyLlm(systemPrompt: string, userPrompt: string, provider = 'GEMINI', model?: string): Promise<string> {
+  async proxyLlm(
+    systemPrompt: string,
+    userPrompt: string,
+    provider = 'GEMINI',
+    model?: string,
+    attachments?: Array<{ mimeType: string; data: string; name?: string }>
+  ): Promise<string> {
     const localApiKey = localStorage.getItem('gemini_api_key') || undefined;
     const selectedModel = model || localStorage.getItem('gemini_model') || 'gemini-4-hydrogen';
+    const payload: Record<string, unknown> = {
+      systemPrompt,
+      userPrompt,
+      provider,
+      apiKey: localApiKey,
+      model: selectedModel,
+    };
+    if (attachments && attachments.length > 0) {
+      payload.attachments = attachments;
+    }
     const response = await fetch(`${API_BASE_URL}/llm/proxy`, {
       method: 'POST',
       headers: this.getHeaders(),
-      body: JSON.stringify({ systemPrompt, userPrompt, provider, apiKey: localApiKey, model: selectedModel }),
+      body: JSON.stringify(payload),
     });
     const data = await response.json();
     if (!response.ok) {

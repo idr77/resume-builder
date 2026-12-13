@@ -18,37 +18,22 @@ public class GeminiLlmClient implements LlmClient {
 
     @Override
     public String generateResponse(String systemPrompt, String userPrompt, String apiKey, String model) {
+        return generateResponse(systemPrompt, userPrompt, apiKey, model, List.of());
+    }
+
+    @Override
+    public String generateResponse(
+            String systemPrompt,
+            String userPrompt,
+            String apiKey,
+            String model,
+            List<LlmAttachment> attachments
+    ) {
         String activeModel = (model != null && !model.isBlank()) ? model.trim() : "gemini-4-hydrogen";
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + activeModel + ":generateContent?key=" + apiKey;
         
         try {
-            // Build request structure robustly using nested Maps
-            Map<String, Object> requestBody = new HashMap<>();
-            
-            // Contents list
-            List<Map<String, Object>> contents = new ArrayList<>();
-            Map<String, Object> contentMap = new HashMap<>();
-            List<Map<String, Object>> parts = new ArrayList<>();
-            Map<String, Object> partMap = new HashMap<>();
-            partMap.put("text", userPrompt);
-            parts.add(partMap);
-            contentMap.put("parts", parts);
-            contents.add(contentMap);
-            requestBody.put("contents", contents);
-
-            // System instruction if present
-            if (systemPrompt != null && !systemPrompt.trim().isEmpty()) {
-                Map<String, Object> systemInstruction = new HashMap<>();
-                List<Map<String, Object>> sysParts = new ArrayList<>();
-                Map<String, Object> sysPartMap = new HashMap<>();
-                sysPartMap.put("text", systemPrompt);
-                sysParts.add(sysPartMap);
-                systemInstruction.put("parts", sysParts);
-                requestBody.put("systemInstruction", systemInstruction);
-            }
-
-            // Serialize robustly
-            String jsonPayload = objectMapper.writeValueAsString(requestBody);
+            String jsonPayload = buildGeminiPayload(systemPrompt, userPrompt, attachments);
 
             String rawResponse = restClient.post()
                 .uri(url)
@@ -75,6 +60,53 @@ public class GeminiLlmClient implements LlmClient {
         } catch (Exception ex) {
             throw new RuntimeException("Gemini API call failed: " + ex.getMessage(), ex);
         }
+    }
+
+    String buildGeminiPayload(
+            String systemPrompt,
+            String userPrompt,
+            List<LlmAttachment> attachments
+    ) throws Exception {
+        Map<String, Object> requestBody = new HashMap<>();
+
+        List<Map<String, Object>> contents = new ArrayList<>();
+        Map<String, Object> contentMap = new HashMap<>();
+        List<Map<String, Object>> parts = new ArrayList<>();
+
+        Map<String, Object> partMap = new HashMap<>();
+        partMap.put("text", userPrompt != null ? userPrompt : "");
+        parts.add(partMap);
+
+        if (attachments != null) {
+            for (LlmAttachment attachment : attachments) {
+                if (attachment != null
+                        && attachment.mimeType() != null && !attachment.mimeType().isBlank()
+                        && attachment.data() != null && !attachment.data().isBlank()) {
+                    Map<String, Object> inlineData = new HashMap<>();
+                    inlineData.put("mimeType", attachment.mimeType());
+                    inlineData.put("data", attachment.data());
+                    Map<String, Object> mediaPart = new HashMap<>();
+                    mediaPart.put("inlineData", inlineData);
+                    parts.add(mediaPart);
+                }
+            }
+        }
+
+        contentMap.put("parts", parts);
+        contents.add(contentMap);
+        requestBody.put("contents", contents);
+
+        if (systemPrompt != null && !systemPrompt.trim().isEmpty()) {
+            Map<String, Object> systemInstruction = new HashMap<>();
+            List<Map<String, Object>> sysParts = new ArrayList<>();
+            Map<String, Object> sysPartMap = new HashMap<>();
+            sysPartMap.put("text", systemPrompt);
+            sysParts.add(sysPartMap);
+            systemInstruction.put("parts", sysParts);
+            requestBody.put("systemInstruction", systemInstruction);
+        }
+
+        return objectMapper.writeValueAsString(requestBody);
     }
 
     @Override

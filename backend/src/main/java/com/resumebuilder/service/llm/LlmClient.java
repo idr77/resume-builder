@@ -1,5 +1,7 @@
 package com.resumebuilder.service.llm;
 
+import java.util.List;
+
 public interface LlmClient {
     /**
      * Envoie une requête à l'IA spécifiée et retourne sa réponse.
@@ -12,6 +14,16 @@ public interface LlmClient {
     
     default String generateResponse(String systemPrompt, String userPrompt, String apiKey, String model) {
         return generateResponse(systemPrompt, userPrompt, apiKey);
+    }
+
+    default String generateResponse(
+            String systemPrompt,
+            String userPrompt,
+            String apiKey,
+            String model,
+            List<LlmAttachment> attachments
+    ) {
+        return generateResponse(systemPrompt, userPrompt, apiKey, model);
     }
     
     /**

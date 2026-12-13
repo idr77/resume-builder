@@ -305,4 +305,45 @@ describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
     expect(disabledEnHtml).toContain('Eco Mode');
     expect(disabledEnHtml).toContain('Off');
   });
+
+  it('renders attachment picker button, accepted formats, and message attachment chips in AIChatWidget (US-F25)', () => {
+    sessionStorage.setItem(
+      'ats_ai_chat_session_history',
+      JSON.stringify([
+        {
+          id: 'u-att',
+          role: 'user',
+          content: 'Analyse cette offre jointe.',
+          timestamp: '2026-12-13T03:10:00Z',
+          attachments: [
+            {
+              id: 'att-1',
+              name: 'offre-lead.pdf',
+              kind: 'document',
+              extension: 'pdf',
+              mimeType: 'application/pdf',
+              originalBytes: 120_000,
+              processedBytes: 2400,
+              extractedChars: 2400,
+              summary: '[Document joint : offre-lead.pdf]',
+            },
+          ],
+        },
+      ])
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: sampleResume,
+        defaultOpen: true,
+      })
+    );
+
+    expect(html).toContain('data-testid="chat-attach-button"');
+    expect(html).toContain('data-testid="chat-file-input"');
+    expect(html).toContain('accept=".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp"');
+    expect(html).toContain('data-testid="chat-message-attachments"');
+    expect(html).toContain('offre-lead.pdf');
+    expect(html).toContain('stroke-width="1.75"');
+  });
 });

@@ -13,6 +13,8 @@ import {
   Target,
   Coins,
   Leaf,
+  Paperclip,
+  FileText,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
@@ -23,8 +25,17 @@ import {
   restoreClearedChatMessages,
   sendAiChatMessage,
   setAiEcoMode,
+  toChatMessageAttachment,
   type ChatMessage,
 } from '../../utils/aiChatService';
+import {
+  AttachmentProcessingError,
+  CHAT_ATTACHMENT_ACCEPT,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  formatFileSize,
+  processChatAttachment,
+  type ProcessedChatAttachment,
+} from '../../utils/chatAttachmentService';
 import {
   AVAILABLE_GEMINI_MODELS,
   getSelectedGeminiModel,
@@ -80,6 +91,9 @@ export default function AIChatWidget({
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<ProcessedChatAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const {
@@ -89,6 +103,7 @@ export default function AIChatWidget({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync API Key, Model & Eco Mode from localStorage / events
   useEffect(() => {
@@ -148,9 +163,87 @@ export default function AIChatWidget({
 
   const hasApiKey = Boolean(apiKey.trim()) || apiService.isLoggedIn();
 
+  const handleFilesSelected = async (fileList: FileList | File[] | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const incoming = Array.from(fileList);
+    setAttachmentError(null);
+
+    const remainingSlots = MAX_ATTACHMENTS_PER_MESSAGE - pendingAttachments.length;
+    if (remainingSlots <= 0) {
+      const msg = isFr
+        ? `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} pièces jointes par message.`
+        : `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`;
+      setAttachmentError(msg);
+      pushToast({ variant: 'warning', message: msg });
+      return;
+    }
+
+    const filesToProcess = incoming.slice(0, remainingSlots);
+    if (incoming.length > remainingSlots) {
+      const msg = isFr
+        ? `Seuls les ${remainingSlots} premier(s) fichier(s) ont été conservés (max ${MAX_ATTACHMENTS_PER_MESSAGE}).`
+        : `Only the first ${remainingSlots} file(s) were kept (max ${MAX_ATTACHMENTS_PER_MESSAGE}).`;
+      pushToast({ variant: 'warning', message: msg });
+    }
+
+    setAttaching(true);
+    const processed: ProcessedChatAttachment[] = [];
+    const errors: string[] = [];
+
+    for (const file of filesToProcess) {
+      try {
+        const result = await processChatAttachment(file, {
+          language: resumeData.language,
+          ecoMode,
+        });
+        processed.push(result);
+      } catch (err: unknown) {
+        const msg =
+          err instanceof AttachmentProcessingError || err instanceof Error
+            ? err.message
+            : isFr
+            ? `Impossible de joindre « ${file.name} ».`
+            : `Could not attach "${file.name}".`;
+        errors.push(msg);
+      }
+    }
+
+    if (processed.length > 0) {
+      setPendingAttachments((prev) => [...prev, ...processed]);
+    }
+    if (errors.length > 0) {
+      setAttachmentError(errors[0]);
+      pushToast({ variant: 'error', message: errors[0] });
+    }
+    setAttaching(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    setPendingAttachments((prev) => prev.filter((item) => item.id !== id));
+    setAttachmentError(null);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedFiles = e.clipboardData?.files;
+    if (pastedFiles && pastedFiles.length > 0) {
+      e.preventDefault();
+      void handleFilesSelected(pastedFiles);
+    }
+  };
+
   const handleSendMessage = async (customPrompt?: string) => {
-    const textToSend = (customPrompt || inputMessage).trim();
-    if (!textToSend || loading) return;
+    const attachmentsToSend = customPrompt ? [] : pendingAttachments;
+    const rawText = (customPrompt || inputMessage).trim();
+    if ((!rawText && attachmentsToSend.length === 0) || loading || attaching) return;
+
+    const textToSend =
+      rawText ||
+      (isFr
+        ? 'Analyse la pièce jointe par rapport à mon CV.'
+        : 'Analyze the attached file against my resume.');
 
     if (!hasApiKey) {
       setShowKeyInput(true);
@@ -160,16 +253,26 @@ export default function AIChatWidget({
 
     setLastUserPrompt(textToSend);
 
+    const messageAttachments =
+      attachmentsToSend.length > 0
+        ? attachmentsToSend.map(toChatMessageAttachment)
+        : undefined;
+
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       role: 'user',
       content: textToSend,
       timestamp: new Date().toISOString(),
+      ...(messageAttachments ? { attachments: messageAttachments } : {}),
     };
 
     const newHistory = [...messages, userMsg];
     setMessages(newHistory);
     setInputMessage('');
+    if (!customPrompt) {
+      setPendingAttachments([]);
+      setAttachmentError(null);
+    }
     setError(null);
     setConfirmClear(false);
     setLoading(true);
@@ -181,6 +284,7 @@ export default function AIChatWidget({
         application: selectedApplication,
         history: messages,
         userMessage: textToSend,
+        attachments: attachmentsToSend,
         apiKey: apiKey.trim(),
         model: currentModel,
         isCloudConnected: isCloud,
@@ -593,7 +697,29 @@ export default function AIChatWidget({
                         <MarkdownRenderer content={msg.content} />
                       </div>
                     ) : (
-                      <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                      <div className="space-y-1.5">
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div
+                            data-testid="chat-message-attachments"
+                            className="flex flex-wrap gap-1.5"
+                          >
+                            {msg.attachments.map((att) => (
+                              <span
+                                key={att.id}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-control)] bg-white/15 border border-white/20 text-[10px] font-medium text-white max-w-full"
+                                title={att.summary}
+                              >
+                                <AppIcon icon={FileText} size={11} className="shrink-0" />
+                                <span className="truncate max-w-[140px]">{att.name}</span>
+                                <span className="opacity-80 shrink-0">
+                                  ({formatFileSize(att.processedBytes || att.originalBytes, resumeData.language)})
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -662,25 +788,131 @@ export default function AIChatWidget({
 
           {/* Footer / Input Area */}
           <div className="p-3 border-t border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 shrink-0">
+            {attachmentError && (
+              <div
+                role="alert"
+                data-testid="chat-attachment-error"
+                className="anim-section-enter mb-2 px-2.5 py-1.5 rounded-[var(--radius-control)] bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 text-[11px] text-status-danger dark:text-rose-200 flex items-center justify-between gap-2"
+              >
+                <span className="leading-snug">{attachmentError}</span>
+                <button
+                  type="button"
+                  onClick={() => setAttachmentError(null)}
+                  aria-label={isFr ? 'Fermer l’erreur de pièce jointe' : 'Dismiss attachment error'}
+                  className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+                >
+                  <AppIcon icon={X} size={12} />
+                </button>
+              </div>
+            )}
+
+            {(pendingAttachments.length > 0 || attaching) && (
+              <div
+                data-testid="chat-attachments-preview"
+                className="anim-section-enter mb-2 flex flex-wrap items-center gap-1.5"
+              >
+                {pendingAttachments.map((att) => (
+                  <div
+                    key={att.id}
+                    data-testid="chat-attachment-chip"
+                    className="inline-flex items-center gap-1.5 pl-1.5 pr-1 py-1 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-[11px] text-ink-primary dark:text-gray-100 max-w-full"
+                    title={att.summary}
+                  >
+                    {att.kind === 'image' && att.dataUrl ? (
+                      <img
+                        src={att.dataUrl}
+                        alt={att.name}
+                        className="w-6 h-6 rounded object-cover shrink-0 border border-border-subtle dark:border-gray-700"
+                      />
+                    ) : (
+                      <span className="w-5 h-5 rounded bg-accent-subtle dark:bg-indigo-950/70 text-accent dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <AppIcon icon={FileText} size={12} />
+                      </span>
+                    )}
+                    <div className="min-w-0 flex items-center gap-1">
+                      <span className="truncate max-w-[120px] font-medium">{att.name}</span>
+                      <span className="text-[10px] text-ink-muted dark:text-gray-400 whitespace-nowrap">
+                        {formatFileSize(att.originalBytes, resumeData.language)}
+                        {att.kind === 'image'
+                          ? ` → ${formatFileSize(att.processedBytes, resumeData.language)}`
+                          : att.extractedChars
+                          ? ` · ${att.extractedChars} ${isFr ? 'car.' : 'chars'}`
+                          : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="chat-attachment-remove"
+                      onClick={() => handleRemoveAttachment(att.id)}
+                      aria-label={isFr ? `Retirer ${att.name}` : `Remove ${att.name}`}
+                      title={isFr ? 'Retirer la pièce jointe' : 'Remove attachment'}
+                      className="h-5 w-5 flex items-center justify-center rounded text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0"
+                    >
+                      <AppIcon icon={X} size={12} />
+                    </button>
+                  </div>
+                ))}
+                {attaching && (
+                  <span className="text-[11px] text-ink-muted dark:text-gray-400 px-1.5 py-1">
+                    {isFr ? 'Extraction & compression…' : 'Extracting & compressing…'}
+                  </span>
+                )}
+              </div>
+            )}
+
             <div className="relative flex items-end">
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={CHAT_ATTACHMENT_ACCEPT}
+                data-testid="chat-file-input"
+                aria-label={
+                  isFr
+                    ? 'Joindre un document (PDF, DOCX, TXT, MD) ou une image'
+                    : 'Attach a document (PDF, DOCX, TXT, MD) or image'
+                }
+                onChange={(e) => void handleFilesSelected(e.target.files)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                data-testid="chat-attach-button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading || attaching}
+                title={
+                  isFr
+                    ? 'Joindre une offre (PDF, DOCX, TXT, MD ou image)'
+                    : 'Attach job offer (PDF, DOCX, TXT, MD or image)'
+                }
+                aria-label={
+                  isFr
+                    ? 'Joindre un document ou une image'
+                    : 'Attach document or image'
+                }
+                className="btn-press absolute left-1.5 bottom-1.5 p-1.5 text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 hover:bg-surface-muted/60 dark:hover:bg-gray-800 rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <AppIcon icon={Paperclip} size={15} />
+              </button>
               <textarea
                 ref={textareaRef}
                 rows={1}
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
+                onPaste={handlePaste}
                 placeholder={
                   isFr
-                    ? 'Posez une question sur votre CV, compétences, salaire...'
-                    : 'Ask a question about your CV, skills, salary...'
+                    ? 'Posez une question ou joignez une offre (PDF, DOCX, image)...'
+                    : 'Ask a question or attach a job offer (PDF, DOCX, image)...'
                 }
                 disabled={loading}
-                className="w-full pl-3 pr-10 py-2 text-xs leading-relaxed rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-subtle/60 dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none max-h-36 transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
+                className="w-full pl-9 pr-10 py-2 text-xs leading-relaxed rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-subtle/60 dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none max-h-36 transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
               />
               <button
                 type="button"
                 onClick={() => handleSendMessage()}
-                disabled={!inputMessage.trim() || loading}
+                disabled={(!inputMessage.trim() && pendingAttachments.length === 0) || loading || attaching}
                 className="btn-press absolute right-1.5 bottom-1.5 p-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 text-accent-foreground rounded-[var(--radius-control)] cursor-pointer disabled:cursor-not-allowed"
                 title={isFr ? 'Envoyer (Entrée)' : 'Send (Enter)'}
                 aria-label={isFr ? 'Envoyer le message' : 'Send message'}

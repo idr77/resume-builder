@@ -1,6 +1,7 @@
 import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
 import { apiService } from './apiService';
+import { formatFileSize, type ProcessedChatAttachment } from './chatAttachmentService';
 import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
 
 export const AI_ECO_MODE_STORAGE_KEY = 'ats_ai_eco_mode';
@@ -15,11 +16,27 @@ export const ECO_SYSTEM_DOSSIER_MAX_CHARS = 1500;
 export const ECO_SYSTEM_NOTES_MAX_CHARS = 800;
 export const ECO_SYSTEM_EXP_DESC_MAX_CHARS = 600;
 
+export interface ChatMessageAttachment {
+  id: string;
+  name: string;
+  kind: 'document' | 'image';
+  extension?: string;
+  mimeType: string;
+  originalBytes: number;
+  processedBytes: number;
+  extractedText?: string;
+  extractedChars?: number;
+  width?: number;
+  height?: number;
+  summary: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  attachments?: ChatMessageAttachment[];
 }
 
 export interface ChatRequestOptions {
@@ -27,6 +44,7 @@ export interface ChatRequestOptions {
   application?: JobApplication | null;
   history: ChatMessage[];
   userMessage: string;
+  attachments?: ProcessedChatAttachment[];
   apiKey?: string;
   model?: string;
   isCloudConnected?: boolean;
@@ -199,8 +217,20 @@ export const summarizeJsonAndCodeBlocks = (
 ): string => {
   if (!text) return '';
 
-  // 1. Replace fenced markdown code blocks
-  const afterFenced = text.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (fullMatch, rawLang, body) => {
+  // 1b. Replace inline attached document blocks if present in raw history text
+  const afterAttachedDocs = text.replace(
+    /\[DOCUMENT JOINT\s*:([^\]]+)\]\s*\n"""\n([\s\S]*?)\n"""/g,
+    (_m, label, body) => {
+      const len = String(body || '').trim().length;
+      const cleanLabel = String(label || '').trim();
+      return language === 'en'
+        ? `[Summarized attached document: ${cleanLabel} (~${len} chars)]`
+        : `[Document joint résumé : ${cleanLabel} (~${len} car.)]`;
+    }
+  );
+
+  // 2. Replace fenced markdown code blocks
+  const afterFenced = afterAttachedDocs.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (fullMatch, rawLang, body) => {
     const lang = String(rawLang || '').trim().toLowerCase();
     const trimmedBody = String(body || '').trim();
 
@@ -388,9 +418,87 @@ ${offerContext}
 };
 
 /**
+ * Converts a transient processed attachment into a lightweight metadata record
+ * safe for UI rendering and sessionStorage persistence (no raw image binaries).
+ */
+export const toChatMessageAttachment = (
+  att: ProcessedChatAttachment
+): ChatMessageAttachment => ({
+  id: att.id,
+  name: att.name,
+  kind: att.kind,
+  extension: att.extension,
+  mimeType: att.mimeType,
+  originalBytes: att.originalBytes,
+  processedBytes: att.processedBytes,
+  extractedText: att.kind === 'document' ? att.extractedText : undefined,
+  extractedChars: att.extractedChars,
+  width: att.width,
+  height: att.height,
+  summary: att.summary,
+});
+
+/**
+ * Formats a compact one-line summary for an attachment when serialized in rolling history.
+ */
+export const formatAttachmentHistorySummary = (
+  att: ChatMessageAttachment,
+  language: 'fr' | 'en' = 'fr'
+): string => {
+  const sizeLabel = formatFileSize(att.processedBytes || att.originalBytes, language);
+  if (att.kind === 'image') {
+    const dims = att.width && att.height ? ` ${att.width}×${att.height} px,` : '';
+    return language === 'en'
+      ? `[Image purged from history: ${att.name} (${dims.trim()} ${sizeLabel})]`
+      : `[Image jointe purgée de l'historique : ${att.name} (${dims.trim()} ${sizeLabel})]`;
+  }
+  const ext = (att.extension || 'DOC').toUpperCase();
+  const charInfo = att.extractedChars ? `, ${att.extractedChars} ${language === 'en' ? 'chars' : 'car.'}` : '';
+  return language === 'en'
+    ? `[Summarized attachment: ${att.name} (${ext}, ${sizeLabel}${charInfo})]`
+    : `[Pièce jointe résumée : ${att.name} (${ext}, ${sizeLabel}${charInfo})]`;
+};
+
+/**
+ * Enriches the current turn user message with full cleaned/truncated document
+ * content and image annotations before sending to the AI.
+ */
+export const buildCurrentTurnPrompt = (
+  userMessage: string,
+  attachments: ProcessedChatAttachment[] = [],
+  language: 'fr' | 'en' = 'fr'
+): string => {
+  const trimmed = (userMessage || '').trim();
+  if (!attachments || attachments.length === 0) {
+    return trimmed;
+  }
+
+  const baseQuestion =
+    trimmed ||
+    (language === 'en'
+      ? 'Analyze the attached document/image against my resume.'
+      : 'Analyse le document ou l’image jointe par rapport à mon CV.');
+
+  const sections = attachments.map((att) => {
+    if (att.kind === 'document' && att.extractedText) {
+      const charCount = att.extractedChars ?? att.extractedText.length;
+      return language === 'en'
+        ? `[DOCUMENT JOINT : ${att.name} (${att.extension.toUpperCase()}, ${charCount} chars)]\n"""\n${att.extractedText}\n"""`
+        : `[DOCUMENT JOINT : ${att.name} (${att.extension.toUpperCase()}, ${charCount} car.)]\n"""\n${att.extractedText}\n"""`;
+    }
+    const dims = att.width && att.height ? `${att.width}×${att.height} px, ` : '';
+    return language === 'en'
+      ? `[ATTACHED IMAGE: ${att.name} (${dims}${att.mimeType})]`
+      : `[IMAGE JOINTE : ${att.name} (${dims}${att.mimeType})]`;
+  });
+
+  return `${baseQuestion}\n\n${sections.join('\n\n')}`;
+};
+
+/**
  * Builds the combined user prompt incorporating previous chat history turns.
  * In Eco Mode (active by default), limits API history to the last 6 messages
- * and replaces old JSON blocks or verbose raw texts with short textual summaries.
+ * and replaces old JSON blocks, verbose raw texts or past attachments with short summaries.
  */
 export const buildChatPromptWithHistory = (
   history: ChatMessage[],
@@ -418,7 +526,19 @@ export const buildChatPromptWithHistory = (
       const content = isEcoMode
         ? compactTextForEcoMode(msg.content, { language, maxChars })
         : msg.content;
-      return `${msg.role === 'user' ? 'Utilisateur' : 'Assistant'}: ${content}`;
+      const attachmentPart =
+        msg.attachments && msg.attachments.length > 0
+          ? '\n' +
+            msg.attachments
+              .map((att) => {
+                if (!isEcoMode && att.kind === 'document' && att.extractedText) {
+                  return `[Document joint : ${att.name}]\n${att.extractedText}`;
+                }
+                return formatAttachmentHistorySummary(att, language);
+              })
+              .join('\n')
+          : '';
+      return `${msg.role === 'user' ? 'Utilisateur' : 'Assistant'}: ${content}${attachmentPart}`;
     })
     .join('\n\n');
 
@@ -433,6 +553,7 @@ export const sendAiChatMessage = async ({
   application,
   history,
   userMessage,
+  attachments = [],
   apiKey,
   model,
   isCloudConnected = false,
@@ -442,15 +563,30 @@ export const sendAiChatMessage = async ({
   const isEcoMode = ecoMode ?? getAiEcoMode();
   const language: 'fr' | 'en' = resumeData.language === 'en' ? 'en' : 'fr';
   const systemPrompt = buildAiChatSystemPrompt(resumeData, application, { ecoMode: isEcoMode });
-  const userPrompt = buildChatPromptWithHistory(history, userMessage, {
+  const currentTurnPrompt = buildCurrentTurnPrompt(userMessage, attachments, language);
+  const userPrompt = buildChatPromptWithHistory(history, currentTurnPrompt, {
     ecoMode: isEcoMode,
     language,
   });
 
+  const inlineImages = attachments
+    .filter((att) => att.kind === 'image' && Boolean(att.base64Data))
+    .map((att) => ({
+      mimeType: att.mimeType,
+      data: att.base64Data!,
+      name: att.name,
+    }));
+
   // If connected to Cloud backend, use proxyLlm with selected model
   if (isCloudConnected && apiService.isLoggedIn()) {
     try {
-      const response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', activeModel);
+      const response = await apiService.proxyLlm(
+        systemPrompt,
+        userPrompt,
+        'GEMINI',
+        activeModel,
+        inlineImages.length > 0 ? inlineImages : undefined
+      );
       if (response && response.trim()) {
         return response.trim();
       }
@@ -474,6 +610,15 @@ export const sendAiChatMessage = async ({
   }
 
   const endpoint = getGeminiApiEndpoint(activeKey.trim(), activeModel);
+  const parts: Array<Record<string, unknown>> = [
+    { text: `${systemPrompt}\n\n---\n\n${userPrompt}` },
+    ...inlineImages.map((img) => ({
+      inlineData: {
+        mimeType: img.mimeType,
+        data: img.data,
+      },
+    })),
+  ];
 
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -482,7 +627,7 @@ export const sendAiChatMessage = async ({
       contents: [
         {
           role: 'user',
-          parts: [{ text: `${systemPrompt}\n\n---\n\n${userPrompt}` }],
+          parts,
         },
       ],
       generationConfig: {

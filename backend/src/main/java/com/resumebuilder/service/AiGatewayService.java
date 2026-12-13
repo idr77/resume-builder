@@ -2,11 +2,14 @@ package com.resumebuilder.service;
 
 import com.resumebuilder.entity.*;
 import com.resumebuilder.repository.*;
+import com.resumebuilder.service.llm.LlmAttachment;
 import com.resumebuilder.service.llm.LlmClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -70,6 +73,19 @@ public class AiGatewayService {
 
     @Transactional
     public String requestAiService(UUID userId, String systemPrompt, String userPrompt, String preferredProvider, String model) {
+        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, model, Collections.emptyList());
+    }
+
+    @Transactional
+    public String requestAiService(
+            UUID userId,
+            String systemPrompt,
+            String userPrompt,
+            String preferredProvider,
+            String model,
+            List<LlmAttachment> attachments
+    ) {
+        List<LlmAttachment> safeAttachments = attachments != null ? attachments : Collections.emptyList();
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
 
@@ -86,7 +102,7 @@ public class AiGatewayService {
                 );
                 
                 LlmClient client = (LlmClient) context.getBean(preferredProvider);
-                return client.generateResponse(systemPrompt, userPrompt, plainKey, model);
+                return client.generateResponse(systemPrompt, userPrompt, plainKey, model, safeAttachments);
             } catch (Exception ex) {
                 throw new RuntimeException("Échec du déchiffrement de votre clé d'API personnelle : " + ex.getMessage(), ex);
             }
@@ -110,8 +126,11 @@ public class AiGatewayService {
             throw new IllegalStateException("Votre solde de jetons gratuits est épuisé. Veuillez configurer votre clé d'API personnelle dans les paramètres.");
         }
 
-        // Rough pre-estimate cost to lock credit
-        int estimatedCost = (systemPrompt.length() + userPrompt.length()) / 4;
+        // Rough pre-estimate cost to lock credit (include ~258 tokens per inline image)
+        int sysLen = systemPrompt != null ? systemPrompt.length() : 0;
+        int usrLen = userPrompt != null ? userPrompt.length() : 0;
+        int attachmentCost = safeAttachments.size() * 258;
+        int estimatedCost = ((sysLen + usrLen) / 4) + attachmentCost;
         
         // Deduct preventatively
         if (!isPro) {
@@ -121,10 +140,10 @@ public class AiGatewayService {
 
         // Default global client is Google Gemini
         LlmClient defaultClient = (LlmClient) context.getBean("GEMINI");
-        String response = defaultClient.generateResponse(systemPrompt, userPrompt, globalGeminiKey, model);
+        String response = defaultClient.generateResponse(systemPrompt, userPrompt, globalGeminiKey, model, safeAttachments);
 
         // Adjust real cost after response is completed
-        int realCost = defaultClient.estimateTokenCost(systemPrompt + userPrompt, response);
+        int realCost = defaultClient.estimateTokenCost((systemPrompt != null ? systemPrompt : "") + (userPrompt != null ? userPrompt : ""), response) + attachmentCost;
         
         if (!isPro) {
             int adjustment = estimatedCost - realCost;

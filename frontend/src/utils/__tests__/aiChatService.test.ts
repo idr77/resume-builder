@@ -4,14 +4,18 @@ import {
   ECO_MODE_HISTORY_LIMIT,
   buildAiChatSystemPrompt,
   buildChatPromptWithHistory,
+  buildCurrentTurnPrompt,
   compactTextForEcoMode,
+  formatAttachmentHistorySummary,
   getAiEcoMode,
   restoreClearedChatMessages,
   sendAiChatMessage,
   setAiEcoMode,
   summarizeJsonAndCodeBlocks,
+  toChatMessageAttachment,
   type ChatMessage,
 } from '../aiChatService';
+import type { ProcessedChatAttachment } from '../chatAttachmentService';
 import { initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 
@@ -307,5 +311,120 @@ describe('aiChatService', () => {
     expect(sentText).toContain('Tour #3');
     expect(sentText).toContain('Tour #8');
     expect(sentText).toContain('Quel est mon gap principal ?');
+  });
+
+  it('sends extracted document text and compressed image inlineData on current turn, then summarizes/purges attachments in Eco Mode rolling history (US-F25)', async () => {
+    localStorage.setItem('gemini_api_key', 'test-key-123');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'Analyse effectuée.' }] } }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const docAttachment: ProcessedChatAttachment = {
+      id: 'att-doc-1',
+      name: 'offre-staff.pdf',
+      kind: 'document',
+      extension: 'pdf',
+      mimeType: 'application/pdf',
+      originalBytes: 180_000,
+      processedBytes: 240,
+      extractedText: 'Poste Staff Engineer Kubernetes Terraform FinOps Paris 95k',
+      extractedChars: 58,
+      truncated: false,
+      summary: '[Document joint : offre-staff.pdf (PDF, 176 Ko → 58 car.)]',
+    };
+
+    const imgAttachment: ProcessedChatAttachment = {
+      id: 'att-img-1',
+      name: 'capture-offre.png',
+      kind: 'image',
+      extension: 'png',
+      mimeType: 'image/jpeg',
+      originalBytes: 1_200_000,
+      processedBytes: 85_000,
+      width: 1200,
+      height: 800,
+      dataUrl: 'data:image/jpeg;base64,ZmFrZS1qcGVnLWJhc2U2NA==',
+      base64Data: 'ZmFrZS1qcGVnLWJhc2U2NA==',
+      summary: '[Image jointe : capture-offre.png (1200×800 px, 83 Ko)]',
+    };
+
+    // Turn 1: current turn includes extracted doc text + image inlineData
+    await sendAiChatMessage({
+      resumeData: sampleResume,
+      history: [],
+      userMessage: 'Analyse cette offre.',
+      attachments: [docAttachment, imgAttachment],
+      ecoMode: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const turn1Body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const turn1Parts = turn1Body.contents[0].parts;
+    expect(turn1Parts[0].text).toContain('Poste Staff Engineer Kubernetes Terraform FinOps Paris 95k');
+    expect(turn1Parts[0].text).toContain('capture-offre.png');
+    expect(turn1Parts[1]).toEqual({
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: 'ZmFrZS1qcGVnLWJhc2U2NA==',
+      },
+    });
+
+    // Stored message metadata strips raw image binaries
+    const storedDoc = toChatMessageAttachment(docAttachment);
+    const storedImg = toChatMessageAttachment(imgAttachment);
+    expect('base64Data' in storedImg).toBe(false);
+    expect('dataUrl' in storedImg).toBe(false);
+
+    // Turn 2 in Eco Mode: history summarizes/purges previous turn's attachment payload
+    const historyAfterTurn1: ChatMessage[] = [
+      {
+        id: 'u1',
+        role: 'user',
+        content: 'Analyse cette offre.',
+        timestamp: '2026-12-13T03:05:00Z',
+        attachments: [storedDoc, storedImg],
+      },
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: 'Voici les points clés.',
+        timestamp: '2026-12-13T03:05:05Z',
+      },
+    ];
+
+    await sendAiChatMessage({
+      resumeData: sampleResume,
+      history: historyAfterTurn1,
+      userMessage: 'Quel TJM demander ?',
+      ecoMode: true,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const turn2Body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    const turn2Parts = turn2Body.contents[0].parts;
+    expect(turn2Parts).toHaveLength(1);
+    expect(turn2Parts[0].text).not.toContain('Poste Staff Engineer Kubernetes Terraform FinOps Paris 95k');
+    expect(turn2Parts[0].text).not.toContain('ZmFrZS1qcGVnLWJhc2U2NA==');
+    expect(turn2Parts[0].text).toContain(formatAttachmentHistorySummary(storedDoc, 'fr'));
+    expect(turn2Parts[0].text).toContain(formatAttachmentHistorySummary(storedImg, 'fr'));
+    expect(turn2Parts[0].text).toContain('Quel TJM demander ?');
+
+    // Standard mode (ecoMode: false) preserves document text in history while still purging image binaries
+    const standardHistoryPrompt = buildChatPromptWithHistory(historyAfterTurn1, 'Question suite', {
+      ecoMode: false,
+      language: 'fr',
+    });
+    expect(standardHistoryPrompt).toContain('Poste Staff Engineer Kubernetes Terraform FinOps Paris 95k');
+    expect(standardHistoryPrompt).toContain('Image jointe purgée');
+
+    // Inline [DOCUMENT JOINT : ...] blocks in raw text are also summarized by compactTextForEcoMode
+    const rawInlinePrompt = buildCurrentTurnPrompt('Voici', [docAttachment], 'fr');
+    const compactedInline = compactTextForEcoMode(rawInlinePrompt, { language: 'fr', maxChars: 240 });
+    expect(compactedInline).toContain('[Document joint résumé');
+    expect(compactedInline).not.toContain('FinOps Paris 95k');
   });
 });

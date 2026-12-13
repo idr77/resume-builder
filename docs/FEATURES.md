@@ -63,12 +63,13 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 ---
 
 ## 6. Assistant & Coach Carrière IA (Chat Flottant)
-* **Points d'entrée :** [`frontend/src/components/Chat/AIChatWidget.tsx`](../frontend/src/components/Chat/AIChatWidget.tsx), [`frontend/src/utils/aiChatService.ts`](../frontend/src/utils/aiChatService.ts), [`frontend/src/components/Common/MarkdownRenderer.tsx`](../frontend/src/components/Common/MarkdownRenderer.tsx)
+* **Points d'entrée :** [`frontend/src/components/Chat/AIChatWidget.tsx`](../frontend/src/components/Chat/AIChatWidget.tsx), [`frontend/src/utils/aiChatService.ts`](../frontend/src/utils/aiChatService.ts), [`frontend/src/utils/chatAttachmentService.ts`](../frontend/src/utils/chatAttachmentService.ts), [`frontend/src/components/Common/MarkdownRenderer.tsx`](../frontend/src/components/Common/MarkdownRenderer.tsx)
 * **Fonctionnalités :**
   * Bulle flottante en bas à droite contextualisée automatiquement sur le **CV actif** + l'**offre ciblée** ou la **candidature ouverte**.
   * Suggestions rapides (compétences à ajouter, estimation salaire/TJM, forces & faiblesses, arguments d'entretien).
   * Sélecteur de modèle Gemini intégré en pied de fenêtre, historique de session (`sessionStorage`), copie en 1 clic et rendu Markdown contrasté clair/sombre.
   * **Mode Éco IA (`US-F24`) :** activé par défaut et persisté dans `localStorage` (`ats_ai_eco_mode`) via un interrupteur dédié dans le widget de chat ; tronque l'historique envoyé à l'API aux 6 derniers messages tout en conservant le contexte système du CV et de l'offre ciblée, et remplace les anciens blocs JSON ou textes bruts verbeux par des résumés textuels courts.
+  * **Pièces jointes optimisées (`US-F25`) :** ajout de documents (`PDF`, `DOCX`, `TXT`, `MD`) et d'images d'offres (`JPG`, `PNG`, `WebP`) depuis la barre de saisie (ou collage d'image), avec aperçu du nom, du poids et retrait possible ; extraction locale (`pdfjs-dist` lazy-loaded, `fflate` pour DOCX), nettoyage des espaces/répétitions et troncature à un plafond configurable, redimensionnement d'images (~1200 px) + compression JPEG/WebP, envoi multimodal direct et via proxy Cloud (`/api/llm/proxy`), et purge/résumé automatique des pièces jointes dans l'historique glissant du Mode Éco.
 
 ---
 
