@@ -8,7 +8,7 @@ import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
-import { Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown } from 'lucide-react';
+import { Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp } from 'lucide-react';
 import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
 
 const PdfStudio = lazy(() => import('./components/Preview/PdfStudio'));
@@ -454,9 +454,9 @@ function App() {
 
   if (cloudState === 'checking') {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-950 text-gray-700 dark:text-gray-300 gap-3">
-        <AppIcon icon={Loader2} size={28} className="animate-spin text-indigo-600 dark:text-indigo-400" />
-        <p className="text-xs font-medium">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-surface-canvas dark:bg-gray-950 text-ink-secondary dark:text-gray-300 gap-3">
+        <AppIcon icon={Loader2} size={26} className="animate-spin text-accent" />
+        <p className="text-xs font-medium tracking-wide">
           {resumeData.language === 'fr' ? 'Connexion au serveur Cloud...' : 'Connecting to Cloud server...'}
         </p>
       </div>
@@ -476,11 +476,40 @@ function App() {
     );
   }
 
+  const workflowNavItems: Array<{
+    id: WorkflowNavTab;
+    desktopLabel: string;
+    mobileLabel: string;
+    showScoreBadge?: boolean;
+  }> = [
+    {
+      id: 'editor',
+      desktopLabel: resumeData.language === 'fr' ? 'Éditeur CV' : 'CV Editor',
+      mobileLabel: resumeData.language === 'fr' ? 'Éditeur' : 'Editor',
+    },
+    {
+      id: 'ats',
+      desktopLabel: resumeData.language === 'fr' ? 'Matching ATS' : 'ATS Matching',
+      mobileLabel: 'ATS',
+      showScoreBadge: true,
+    },
+    {
+      id: 'preview',
+      desktopLabel: resumeData.language === 'fr' ? 'Aperçu & Export' : 'Preview & Export',
+      mobileLabel: resumeData.language === 'fr' ? 'Aperçu' : 'Preview',
+    },
+    {
+      id: 'tracker',
+      desktopLabel: resumeData.language === 'fr' ? 'Candidatures' : 'Tracker',
+      mobileLabel: resumeData.language === 'fr' ? 'Candidatures' : 'Tracker',
+    },
+  ];
+
   const renderPdfStudio = (compactHeader = false) => (
     <Suspense
       fallback={
-        <div className="flex-1 flex flex-col items-center justify-center bg-gray-100 dark:bg-gray-950 text-gray-600 dark:text-gray-400 gap-2.5 p-6">
-          <AppIcon icon={Loader2} size={24} className="animate-spin text-indigo-500" />
+        <div className="flex-1 flex flex-col items-center justify-center bg-surface-subtle dark:bg-gray-950 text-ink-muted dark:text-gray-400 gap-2.5 p-6">
+          <AppIcon icon={Loader2} size={22} className="animate-spin text-accent" />
           <span className="text-xs font-medium">
             {resumeData.language === 'fr' ? 'Chargement du studio PDF...' : 'Loading PDF studio...'}
           </span>
@@ -505,171 +534,178 @@ function App() {
   );
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-gray-50 dark:bg-gray-950 font-sans overflow-hidden transition-colors duration-200">
+    <div className="flex flex-col h-[100dvh] bg-surface-canvas dark:bg-gray-950 text-ink-primary dark:text-gray-100 font-sans overflow-hidden transition-colors duration-[var(--duration-base)]">
       {/* Top Main Navigation Bar */}
-      <header className="px-3 sm:px-6 py-2.5 sm:py-3 border-b border-gray-200 dark:border-gray-800 flex flex-wrap justify-between items-center gap-2 bg-gray-900 text-white shadow-md z-20 shrink-0">
+      <header className="px-3 sm:px-5 h-14 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center gap-2 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 z-20 shrink-0">
         {/* Left: Brand Logo & Version Trigger */}
-        <div className="flex items-center gap-2 sm:gap-4">
-          <h1 className="text-sm sm:text-base font-bold tracking-wide flex items-center gap-2">
-            <span className="text-indigo-400">ATS</span>
-            <span className="hidden sm:inline">ResumeBuilder</span>
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <h1 className="text-sm sm:text-[15px] font-semibold tracking-tight flex items-center gap-1.5 shrink-0 select-none">
+            <span className="text-accent font-bold">ATS</span>
+            <span className="hidden sm:inline text-ink-primary dark:text-gray-100">ResumeBuilder</span>
           </h1>
 
-          {/* Version Trigger Dropdown Button */}
+          <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block shrink-0" />
+
+          {/* Version Trigger Button */}
           <button
             type="button"
             onClick={() => setShowVersionModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-750 text-gray-200 border border-gray-700/80 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-xs font-medium bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted/70 dark:hover:bg-gray-750 text-ink-secondary dark:text-gray-200 border border-border-subtle dark:border-gray-700/80 transition-colors duration-[var(--duration-fast)] cursor-pointer min-w-0"
             title={resumeData.language === 'fr' ? 'Gérer les versions de CV' : 'Manage CV versions'}
           >
-            <AppIcon icon={FolderOpen} size={14} className="text-indigo-400 shrink-0" />
-            <span className="max-w-[110px] sm:max-w-[160px] truncate font-semibold">
+            <AppIcon icon={FolderOpen} size={14} className="text-accent shrink-0" />
+            <span className="max-w-[100px] sm:max-w-[160px] truncate font-medium text-ink-primary dark:text-gray-100">
               {activeVersion?.name || (resumeData.language === 'fr' ? 'CV actif' : 'Active CV')}
             </span>
-            {activeVersion && (activeVersion as any).isLocked && <span className="text-[10px]">🔒</span>}
-            <AppIcon icon={ChevronDown} size={12} className="text-gray-400 shrink-0" />
+            {activeVersion?.isLocked && (
+              <AppIcon
+                icon={Lock}
+                size={12}
+                className="text-ink-muted dark:text-gray-400 shrink-0"
+                aria-label={resumeData.language === 'fr' ? 'Version verrouillée' : 'Locked version'}
+              />
+            )}
+            <AppIcon icon={ChevronDown} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
           </button>
         </div>
 
         {/* Center: Desktop Segmented Control Workflow Modes */}
-        <nav className="hidden md:flex bg-gray-800/90 p-1 rounded-xl border border-gray-700/80 gap-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setWorkflowTab('editor')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              workflowTab === 'editor'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
-            }`}
-          >
-            <NavIcon tab="editor" active={workflowTab === 'editor'} size={14} />
-            <span>{resumeData.language === 'fr' ? 'Éditeur CV' : 'CV Editor'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setWorkflowTab('ats')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              workflowTab === 'ats'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
-            }`}
-          >
-            <NavIcon tab="ats" active={workflowTab === 'ats'} size={14} />
-            <span>{resumeData.language === 'fr' ? 'Matching ATS' : 'ATS Matching'}</span>
-            {atsResult.targetKeywords.length > 0 && (
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                workflowTab === 'ats' ? 'bg-indigo-800 text-indigo-100' : 'bg-indigo-900/60 text-indigo-300'
-              }`}>
-                {atsResult.matchScore}%
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setWorkflowTab('preview')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              workflowTab === 'preview'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
-            }`}
-          >
-            <NavIcon tab="preview" active={workflowTab === 'preview'} size={14} />
-            <span>{resumeData.language === 'fr' ? 'Aperçu & Export' : 'Preview & Export'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setWorkflowTab('tracker')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
-              workflowTab === 'tracker'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
-            }`}
-          >
-            <NavIcon tab="tracker" active={workflowTab === 'tracker'} size={14} />
-            <span>{resumeData.language === 'fr' ? 'Candidatures' : 'Tracker'}</span>
-          </button>
+        <nav
+          aria-label={resumeData.language === 'fr' ? 'Navigation principale' : 'Main navigation'}
+          className="hidden md:flex items-center bg-surface-subtle dark:bg-gray-850 p-1 rounded-xl border border-border-subtle dark:border-gray-800 gap-0.5 text-xs"
+        >
+          {workflowNavItems.map((item) => {
+            const isActive = workflowTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setWorkflowTab(item.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                  isActive
+                    ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-card/60 dark:hover:bg-gray-800/50'
+                }`}
+              >
+                <NavIcon tab={item.id} active={isActive} size={15} className="shrink-0" />
+                <span>{item.desktopLabel}</span>
+                {item.showScoreBadge && atsResult.targetKeywords.length > 0 && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-semibold ${
+                      isActive
+                        ? 'bg-accent-subtle text-accent'
+                        : 'bg-surface-muted/80 dark:bg-gray-800 text-ink-secondary dark:text-gray-300'
+                    }`}
+                  >
+                    {atsResult.matchScore}%
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </nav>
 
-        {/* Right: Actions, Theme, Language, Cloud, Settings */}
-        <div className="flex flex-wrap gap-1.5 sm:gap-2.5 items-center text-xs sm:text-sm font-medium">
+        {/* Right: Utility Controls (AI Translate, Theme, Settings, Cloud, UI Language) */}
+        <div className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium shrink-0">
           {isTranslating ? (
-            <span className="flex items-center text-yellow-400 bg-gray-800 px-2.5 py-1 rounded text-xs animate-pulse">
-              <AppIcon icon={Loader2} size={14} className="animate-spin mr-1.5" /> {t.translating}
+            <span className="flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
+              <AppIcon icon={Loader2} size={13} className="animate-spin shrink-0" />
+              <span className="hidden sm:inline">{t.translating}</span>
             </span>
           ) : (
-            <div className="flex items-center gap-0.5 sm:gap-1 bg-gray-800 p-0.5 rounded" title={t.translateResume}>
-              <span className="text-gray-400 px-1.5 flex items-center text-xs uppercase">
-                <AppIcon icon={Languages} size={13} className="sm:mr-1" />
-                <span className="hidden 2xl:inline">{t.translateResume}:</span>
+            <div
+              className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
+              title={t.translateResume}
+            >
+              <span className="text-ink-muted dark:text-gray-400 px-1.5 flex items-center text-[11px]">
+                <AppIcon icon={Languages} size={13} className="2xl:mr-1 shrink-0" />
+                <span className="hidden 2xl:inline">{t.translateResume}</span>
               </span>
-              <button 
+              <button
                 type="button"
-                className="px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[11px] sm:text-xs transition-colors hover:bg-gray-700 text-gray-300 cursor-pointer"
+                className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
                 onClick={() => handleTranslate('en')}
               >
                 EN
               </button>
-              <button 
+              <button
                 type="button"
-                className="px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[11px] sm:text-xs transition-colors hover:bg-gray-700 text-gray-300 cursor-pointer"
+                className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
                 onClick={() => handleTranslate('fr')}
               >
                 FR
               </button>
             </div>
           )}
-          
-          <div className="h-5 w-px bg-gray-700 hidden sm:block"></div>
 
-          <button 
+          <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block mx-0.5" />
+
+          <button
             type="button"
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            className="p-1.5 rounded hover:bg-gray-800 transition-colors text-gray-300 hover:text-white cursor-pointer"
+            className="h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
             title={resumeData.language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
+            aria-label={resumeData.language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
           >
             <AppIcon icon={theme === 'light' ? Moon : Sun} size={16} />
           </button>
 
-          <button 
+          <button
             type="button"
             onClick={() => setShowSettings(true)}
-            className="p-1.5 rounded hover:bg-gray-800 transition-colors text-gray-300 hover:text-white cursor-pointer"
-            title="Settings"
+            className="h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+            title={resumeData.language === 'fr' ? 'Paramètres' : 'Settings'}
+            aria-label={resumeData.language === 'fr' ? 'Paramètres' : 'Settings'}
           >
             <AppIcon icon={Settings} size={16} />
           </button>
 
           {cloudState === 'online' && isLoggedIn && (
-            <div className="flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/70 text-emerald-300 px-2 py-1 rounded-full text-xs">
-              <AppIcon icon={Cloud} size={13} className="text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline max-w-[120px] truncate" title={apiService.getEmail()}>
+            <div className="flex items-center gap-1.5 bg-status-success-subtle border border-border-subtle dark:border-emerald-900/60 text-status-success px-2 py-1 rounded-full text-xs">
+              <AppIcon icon={Cloud} size={13} className="shrink-0" />
+              <span className="hidden lg:inline max-w-[120px] truncate text-[11px] font-medium" title={apiService.getEmail()}>
                 {apiService.getEmail()}
               </span>
               <button
                 type="button"
                 onClick={() => apiService.logout()}
-                className="text-gray-400 hover:text-rose-400 transition-colors cursor-pointer"
+                className="text-ink-muted dark:text-gray-400 hover:text-status-danger transition-colors duration-[var(--duration-fast)] cursor-pointer"
                 title={resumeData.language === 'fr' ? 'Se déconnecter' : 'Log out'}
+                aria-label={resumeData.language === 'fr' ? 'Se déconnecter' : 'Log out'}
               >
                 <AppIcon icon={LogOut} size={13} />
               </button>
             </div>
           )}
-          <div className="flex gap-0.5 bg-gray-800 p-0.5 rounded text-xs">
-            <button 
+
+          {/* UI Language Switcher */}
+          <div
+            className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
+            role="group"
+            aria-label={resumeData.language === 'fr' ? 'Langue de l’interface' : 'Interface language'}
+          >
+            <button
               type="button"
-              className={`px-2 py-1 rounded transition-colors cursor-pointer ${resumeData.language === 'en' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-300 hover:bg-gray-700'}`}
-              onClick={() => setResumeData({...resumeData, language: 'en'})}
+              aria-pressed={resumeData.language === 'en'}
+              className={`px-2 py-1 rounded-md transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                resumeData.language === 'en'
+                  ? 'bg-surface-card dark:bg-gray-700 text-ink-primary dark:text-white font-semibold shadow-2xs'
+                  : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+              }`}
+              onClick={() => setResumeData({ ...resumeData, language: 'en' })}
             >
               EN
             </button>
-            <button 
+            <button
               type="button"
-              className={`px-2 py-1 rounded transition-colors cursor-pointer ${resumeData.language === 'fr' ? 'bg-blue-600 text-white shadow-xs' : 'text-gray-300 hover:bg-gray-700'}`}
-              onClick={() => setResumeData({...resumeData, language: 'fr'})}
+              aria-pressed={resumeData.language === 'fr'}
+              className={`px-2 py-1 rounded-md transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                resumeData.language === 'fr'
+                  ? 'bg-surface-card dark:bg-gray-700 text-ink-primary dark:text-white font-semibold shadow-2xs'
+                  : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+              }`}
+              onClick={() => setResumeData({ ...resumeData, language: 'fr' })}
             >
               FR
             </button>
@@ -682,46 +718,54 @@ function App() {
         {/* MODE 1: ÉDITEUR CV */}
         {workflowTab === 'editor' && (
           <div className="flex-1 flex flex-col xl:flex-row h-full overflow-hidden w-full">
-            <div className={`flex-1 flex flex-col overflow-y-auto p-3 sm:p-6 bg-gray-50 dark:bg-gray-950 transition-all ${
-              showLivePreviewInEditor ? 'xl:w-1/2 xl:border-r border-gray-200 dark:border-gray-800' : 'w-full'
+            <div className={`flex-1 flex flex-col overflow-y-auto p-3 sm:p-6 bg-surface-canvas dark:bg-gray-950 transition-all ${
+              showLivePreviewInEditor ? 'xl:w-1/2 xl:border-r border-border-subtle dark:border-gray-800' : 'w-full'
             }`}>
               <div className={showLivePreviewInEditor ? 'w-full' : 'max-w-4xl mx-auto w-full'}>
                 {/* Editor Header Bar with Quick Import/Export and Live Preview Toggle */}
-                <div className="mb-4 flex justify-between items-center flex-wrap gap-2">
+                <div className="mb-5 pb-3.5 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center flex-wrap gap-3">
                   <div>
-                    <h2 className="text-sm font-bold text-gray-800 dark:text-gray-200">
+                    <h2 className="text-section-title font-semibold text-ink-primary dark:text-gray-100">
                       {resumeData.language === 'fr' ? 'Rédaction du CV' : 'CV Editor'}
                     </h2>
-                    <p className="text-gray-500 text-xs dark:text-gray-400">{t.subtitle}</p>
+                    <p className="text-ink-muted dark:text-gray-400 text-xs mt-0.5">{t.subtitle}</p>
                   </div>
                   <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-                    <label className="text-[11px] sm:text-xs bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-medium border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition cursor-pointer">
-                      {resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}
+                    <label className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer">
+                      <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+                      <span>{resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}</span>
                       <input type="file" accept=".json" className="hidden" onChange={handleFileUpload} />
                     </label>
-                    <button 
+                    <button
                       type="button"
                       onClick={handleExport}
-                      className="text-[11px] sm:text-xs bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-medium border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer"
                     >
-                      {resumeData.language === 'fr' ? 'Exporter JSON' : 'Export JSON'}
+                      <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+                      <span>{resumeData.language === 'fr' ? 'Exporter JSON' : 'Export JSON'}</span>
                     </button>
-                    <button 
+                    <button
                       type="button"
                       onClick={() => setShowImportOpen(true)}
-                      className="text-[11px] sm:text-xs bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-medium border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer"
                     >
-                      {t.quickImport}
+                      <AppIcon icon={FileUp} size={13} className="text-accent shrink-0" />
+                      <span>{t.quickImport}</span>
                     </button>
 
                     {/* Wide Screen Side-by-Side Toggle Button */}
                     <button
                       type="button"
                       onClick={() => setShowLivePreviewInEditor(prev => !prev)}
-                      className="hidden xl:flex items-center gap-1.5 text-[11px] sm:text-xs bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700 transition cursor-pointer"
+                      aria-pressed={showLivePreviewInEditor}
+                      className={`hidden xl:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                        showLivePreviewInEditor
+                          ? 'bg-accent-subtle text-accent border-accent-border'
+                          : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                      }`}
                       title={showLivePreviewInEditor ? 'Masquer l’aperçu PDF latéral' : 'Afficher l’aperçu PDF en direct côte-à-côte'}
                     >
-                      <AppIcon icon={Columns} size={12} className="text-indigo-500" />
+                      <AppIcon icon={Columns} size={13} className="shrink-0" />
                       <span>{showLivePreviewInEditor ? (resumeData.language === 'fr' ? 'Pleine largeur' : 'Full width') : (resumeData.language === 'fr' ? 'Aperçu côte-à-côte' : 'Split preview')}</span>
                     </button>
                   </div>
@@ -750,18 +794,18 @@ function App() {
         {/* MODE 2: MATCHING ATS & OFFRE D'EMPLOI */}
         {workflowTab === 'ats' && (
           <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden w-full">
-            <div className="w-full lg:w-1/2 flex flex-col border-r border-gray-200 dark:border-gray-800 h-full overflow-y-auto bg-gray-50 dark:bg-gray-950 p-3 sm:p-6">
-              <div className="mb-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm sm:text-base font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                    <AppIcon icon={Target} size={18} className="text-indigo-600 dark:text-indigo-400" />
+            <div className="w-full lg:w-1/2 flex flex-col border-r border-border-subtle dark:border-gray-800 h-full overflow-y-auto bg-surface-canvas dark:bg-gray-950 p-3 sm:p-6">
+              <div className="mb-5 pb-3.5 border-b border-border-subtle dark:border-gray-800">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-section-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
+                    <AppIcon icon={Target} size={17} className="text-accent shrink-0" />
                     <span>{resumeData.language === 'fr' ? 'Atelier d’Optimisation ATS' : 'ATS Optimization Studio'}</span>
                   </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-accent-subtle text-accent border border-accent-border">
                     Score : {atsResult.matchScore}%
                   </span>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                <p className="text-xs text-ink-muted dark:text-gray-400 mt-1">
                   {resumeData.language === 'fr'
                     ? "Collez la description de l'offre ciblée pour extraire les mots-clés décisifs et aligner votre CV en temps réel."
                     : "Paste the targeted job description to extract decisive keywords and align your resume in real time."}
@@ -792,7 +836,7 @@ function App() {
 
         {/* MODE 4: SUIVI DES CANDIDATURES (TRACKER) */}
         {workflowTab === 'tracker' && (
-          <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-gray-50 dark:bg-gray-950 h-full w-full">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-canvas dark:bg-gray-950 h-full w-full">
             {selectedApplication ? (
               <ApplicationDetail 
                 application={selectedApplication} 
@@ -841,65 +885,42 @@ function App() {
       </div>
 
       {/* Mobile / Small Screen Bottom Navigation Bar (4 Modes) */}
-      <nav className="md:hidden shrink-0 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 grid grid-cols-4 z-20 shadow-lg">
-        <button
-          type="button"
-          onClick={() => setWorkflowTab('editor')}
-          className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-            workflowTab === 'editor'
-              ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 border-t-2 border-indigo-600 dark:border-indigo-400'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <NavIcon tab="editor" active={workflowTab === 'editor'} size={16} />
-          <span>{resumeData.language === 'fr' ? 'Éditeur' : 'Editor'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setWorkflowTab('ats')}
-          className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] font-semibold transition-colors cursor-pointer relative ${
-            workflowTab === 'ats'
-              ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 border-t-2 border-indigo-600 dark:border-indigo-400'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <div className="flex items-center gap-1">
-            <NavIcon tab="ats" active={workflowTab === 'ats'} size={16} />
-            {atsResult.targetKeywords.length > 0 && (
-              <span className="px-1 py-0.2 rounded-full text-[9px] font-bold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
-                {atsResult.matchScore}%
-              </span>
-            )}
-          </div>
-          <span>ATS</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setWorkflowTab('preview')}
-          className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-            workflowTab === 'preview'
-              ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 border-t-2 border-indigo-600 dark:border-indigo-400'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <NavIcon tab="preview" active={workflowTab === 'preview'} size={16} />
-          <span>{resumeData.language === 'fr' ? 'Aperçu' : 'Preview'}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setWorkflowTab('tracker')}
-          className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
-            workflowTab === 'tracker'
-              ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/30 border-t-2 border-indigo-600 dark:border-indigo-400'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-          }`}
-        >
-          <NavIcon tab="tracker" active={workflowTab === 'tracker'} size={16} />
-          <span>{resumeData.language === 'fr' ? 'Candidatures' : 'Tracker'}</span>
-        </button>
+      <nav
+        aria-label={resumeData.language === 'fr' ? 'Navigation mobile' : 'Mobile navigation'}
+        className="md:hidden shrink-0 bg-surface-card/95 dark:bg-gray-900/95 backdrop-blur-sm border-t border-border-subtle dark:border-gray-800 grid grid-cols-4 z-20"
+      >
+        {workflowNavItems.map((item) => {
+          const isActive = workflowTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => setWorkflowTab(item.id)}
+              className={`relative flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                isActive
+                  ? 'text-accent font-semibold'
+                  : 'text-ink-muted dark:text-gray-400 font-medium hover:text-ink-primary dark:hover:text-gray-200'
+              }`}
+            >
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-1/2 -translate-x-1/2 h-0.5 w-8 rounded-b-full bg-accent"
+                />
+              )}
+              <div className="flex items-center gap-1">
+                <NavIcon tab={item.id} active={isActive} size={17} />
+                {item.showScoreBadge && atsResult.targetKeywords.length > 0 && (
+                  <span className="px-1 py-0.5 rounded-full text-[9px] leading-none font-semibold bg-accent-subtle text-accent">
+                    {atsResult.matchScore}%
+                  </span>
+                )}
+              </div>
+              <span>{item.mobileLabel}</span>
+            </button>
+          );
+        })}
       </nav>
 
       {/* Floating AI Chat Assistant */}
