@@ -33,6 +33,15 @@ services:
       SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       AES_MASTER_KEY: ${AES_MASTER_KEY:-MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=}
+      APP_FRONTEND_URL: ${APP_FRONTEND_URL:-http://localhost:3081/resume-builder}
+      RESET_TOKEN_EXPIRATION_MINUTES: ${RESET_TOKEN_EXPIRATION_MINUTES:-30}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@resumebuilder.local}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
     depends_on:
       postgres:
         condition: service_healthy

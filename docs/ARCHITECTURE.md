@@ -21,8 +21,8 @@ flowchart LR
 * **Back-end (`backend/src/main/java/com/resumebuilder/`) :**
   * `config/` : `SecurityConfig` (JWT stateless, CORS), `JwtFilter`, `JwtUtils`.
   * `controller/` : `HealthController`, `AuthController`, `ResumeController`, `ApplicationController`, `LlmController`.
-  * `entity/` & `repository/` : `User`, `Resume`, `ResumeVersion`, `JobApplication`, `InterviewStep`, `UserApiKey`, `UserTokensQuota`, `TokenUsageLog`.
-  * `service/` & `service/llm/` : `AiGatewayService`, `EncryptionService` (AES-256-GCM), `LlmClient` (`GeminiLlmClient`, `OpenAiLlmClient`).
+  * `entity/` & `repository/` : `User`, `PasswordResetToken`, `Resume`, `ResumeVersion`, `JobApplication`, `InterviewStep`, `UserApiKey`, `UserTokensQuota`, `TokenUsageLog`.
+  * `service/` & `service/llm/` : `PasswordResetService`, `AiGatewayService`, `EncryptionService` (AES-256-GCM), `LlmClient` (`GeminiLlmClient`, `OpenAiLlmClient`).
 
 ---
 
@@ -46,8 +46,8 @@ flowchart LR
 
 ### ADR-04 — Stack Back-end Moderne : Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7
 * **Besoin fonctionnel :** Garantir une stack pérenne, rapide et maintenable sans dette de dépendances (`EPIC-T1`, `EPIC-T4`).
-* **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, **Flyway** (`V1__init_schema.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`), PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
-* **Tests & CI :** Suite de 10 tests back-end (unitaires `EncryptionServiceTest`, `JwtUtilsTest`, `@WebMvcTest` sur `/api/health` & `/api/auth/*`, et `@SpringBootTest` Flyway + H2 `MODE=PostgreSQL` validant le schéma), exécutée en CI GitHub Actions (`.github/workflows/ci.yml`).
+* **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, **Flyway** (`V1__init_schema.sql`, `V2__password_reset_tokens.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`), PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
+* **Tests & CI :** Suite de 16 tests back-end (unitaires `EncryptionServiceTest`, `PasswordResetServiceTest`, `JwtUtilsTest`, `@WebMvcTest` sur `/api/health` & `/api/auth/*`, et `@SpringBootTest` Flyway + H2 `MODE=PostgreSQL` validant le schéma), exécutée en CI GitHub Actions (`.github/workflows/ci.yml`).
 
 ### ADR-05 — Passerelle IA Multi-Modèles & Sélection Dynamique Gemini
 * **Besoin fonctionnel :** Éviter les modèles dépréciés et permettre à l'utilisateur de choisir le compromis vitesse/qualité par tâche (`EPIC-F2`, `EPIC-F4`).

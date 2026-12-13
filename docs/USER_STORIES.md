@@ -99,7 +99,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | :--- | :--- | :---: | :---: | :--- |
 | **US-F11** | **En tant qu'** utilisateur auto-hébergé, **je veux** une page de connexion/inscription lorsque le serveur Cloud est détecté avec synchronisation PostgreSQL, **afin de** retrouver mes CVs et candidatures sur tous mes appareils. | `P0` | `L` | ✅ Livré |
 | **US-F12** | **En tant qu'** utilisateur mobile, **je veux** une interface responsive claire et lisible sur smartphone et petite fenêtre, **afin de** consulter et éditer mes candidatures partout. | `P0` | `M` | ✅ Livré |
-| **US-F23** | **En tant qu'** utilisateur Cloud, **je veux** disposer d'un workflow « Mot de passe oublié » (demande de réinitialisation par e-mail, jeton temporaire à usage unique avec expiration et formulaire de nouveau mot de passe), **afin de** retrouver l'accès à mon compte en toute sécurité. | `P1` | `M` | ⚪ Planifié |
+| **US-F23** | **En tant qu'** utilisateur Cloud, **je veux** disposer d'un workflow « Mot de passe oublié » (demande de réinitialisation par e-mail, jeton temporaire à usage unique avec expiration et formulaire de nouveau mot de passe), **afin de** retrouver l'accès à mon compte en toute sécurité. | `P1` | `M` | ✅ Livré |
 
 ---
 

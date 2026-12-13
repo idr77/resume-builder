@@ -111,6 +111,45 @@ class ApiService {
     window.dispatchEvent(new Event('ats_auth_changed'));
   }
 
+  async requestPasswordReset(email: string, language: 'fr' | 'en' = 'fr'): Promise<{ message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, language }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || `Impossible d'envoyer la demande (HTTP ${response.status})`);
+    }
+    return data;
+  }
+
+  async validateResetToken(token: string): Promise<{ valid: boolean; error?: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/reset-password/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+    });
+    const data = await this.parseJsonSafe(response);
+    return {
+      valid: response.ok && data?.valid === true,
+      error: data?.error,
+    };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, newPassword }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || `Impossible de réinitialiser le mot de passe (HTTP ${response.status})`);
+    }
+    return data;
+  }
+
   isLoggedIn(): boolean {
     return !!localStorage.getItem('ats_backend_jwt');
   }

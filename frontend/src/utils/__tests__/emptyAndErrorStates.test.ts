@@ -83,6 +83,7 @@ describe('Pedagogical error classifier & formatter (US-F22)', () => {
     expect(classifyErrorPreset('HTTP 429 Too Many Requests / Quota exceeded')).toBe('quota');
     expect(classifyErrorPreset('Identifiants invalides (HTTP 401)')).toBe('auth');
     expect(classifyErrorPreset('Email already exists')).toBe('auth');
+    expect(classifyErrorPreset('Ce jeton de réinitialisation est invalide ou expiré.')).toBe('auth');
     expect(classifyErrorPreset('Failed to fetch')).toBe('network');
     expect(classifyErrorPreset('Unexpected end of JSON input')).toBe('network');
     expect(resolveTrackerErrorPreset('401 Unauthorized')).toBe('auth');

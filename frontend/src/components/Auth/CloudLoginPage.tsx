@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   Cloud,
+  Eye,
+  EyeOff,
   HardDrive,
+  KeyRound,
   Loader2,
   Lock,
   Mail,
@@ -12,9 +17,12 @@ import {
 } from 'lucide-react';
 import { apiService } from '../../utils/apiService';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
+import { getTranslation } from '../../i18n/translations';
 import type { Language } from '../../types/resume';
 import { AppIcon } from '../Common/AppIcon';
 import { ErrorState } from '../Common/ErrorState';
+
+export type CloudAuthMode = 'login' | 'signup' | 'forgot' | 'reset';
 
 interface Props {
   language: Language;
@@ -24,6 +32,9 @@ interface Props {
   onLoginSuccess: () => void;
   onContinueOffline: () => void;
   initialError?: string;
+  initialMode?: CloudAuthMode;
+  initialResetToken?: string;
+  onClearResetToken?: () => void;
 }
 
 export default function CloudLoginPage({
@@ -34,20 +45,149 @@ export default function CloudLoginPage({
   onLoginSuccess,
   onContinueOffline,
   initialError = '',
+  initialMode,
+  initialResetToken = '',
+  onClearResetToken,
 }: Props) {
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [authMode, setAuthMode] = useState<CloudAuthMode>(() => {
+    if (initialMode) return initialMode;
+    return initialResetToken ? 'reset' : 'login';
+  });
   const [email, setEmail] = useState(() => localStorage.getItem('ats_backend_email') || '');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState(initialResetToken);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [error, setError] = useState(initialError);
+  const [forgotSent, setForgotSent] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState(false);
+  const [isValidatingToken, setIsValidatingToken] = useState(false);
+  const [isTokenValidated, setIsTokenValidated] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isFr = language === 'fr';
+  const tAuth = getTranslation(language).cloudAuth;
+
+  useEffect(() => {
+    const trimmed = initialResetToken.trim();
+    if (!trimmed) return;
+    setResetToken(trimmed);
+    setAuthMode('reset');
+    setError('');
+    setResetSuccess(false);
+
+    let cancelled = false;
+    setIsValidatingToken(true);
+    apiService
+      .validateResetToken(trimmed)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.valid) {
+          setIsTokenValidated(true);
+        } else {
+          setIsTokenValidated(false);
+          setError(
+            res.error ||
+              (isFr
+                ? 'Ce jeton de réinitialisation est invalide ou expiré.'
+                : 'This reset token is invalid or has expired.')
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsTokenValidated(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsValidatingToken(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialResetToken, isFr]);
+
+  const switchMode = (nextMode: CloudAuthMode) => {
+    setAuthMode(nextMode);
+    setError('');
+    if (nextMode !== 'forgot') {
+      setForgotSent(false);
+    }
+    if (nextMode !== 'login') {
+      setResetSuccess(false);
+    }
+    if (nextMode === 'login' || nextMode === 'signup') {
+      onClearResetToken?.();
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setIsSubmitting(true);
 
+    if (authMode === 'forgot') {
+      setIsSubmitting(true);
+      try {
+        await apiService.requestPasswordReset(email.trim(), language);
+        setForgotSent(true);
+      } catch (err: any) {
+        setError(
+          err.message ||
+            (isFr
+              ? "Impossible d'envoyer la demande de réinitialisation."
+              : 'Could not send password reset request.')
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    if (authMode === 'reset') {
+      const trimmedToken = resetToken.trim();
+      if (!trimmedToken) {
+        setError(tAuth.tokenInvalidClient);
+        return;
+      }
+      if (newPassword.length < 8) {
+        setError(tAuth.passwordTooShortClient);
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setError(tAuth.passwordsMismatchClient);
+        return;
+      }
+
+      setIsSubmitting(true);
+      try {
+        await apiService.resetPassword(trimmedToken, newPassword);
+        setPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setResetToken('');
+        setIsTokenValidated(false);
+        setForgotSent(false);
+        onClearResetToken?.();
+        setAuthMode('login');
+        setResetSuccess(true);
+      } catch (err: any) {
+        setError(
+          err.message ||
+            (isFr
+              ? 'Ce jeton de réinitialisation est invalide ou expiré.'
+              : 'This reset token is invalid or has expired.')
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       if (authMode === 'login') {
         await apiService.login(email.trim(), password);
@@ -63,6 +203,23 @@ export default function CloudLoginPage({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const renderHeaderTitle = () => {
+    if (authMode === 'forgot') return tAuth.forgotTitle;
+    if (authMode === 'reset') return tAuth.resetTitle;
+    if (authMode === 'signup') {
+      return isFr ? 'Créer votre compte Cloud' : 'Create your Cloud account';
+    }
+    return isFr ? 'Connexion à votre espace' : 'Sign in to your workspace';
+  };
+
+  const renderHeaderSubtitle = () => {
+    if (authMode === 'forgot') return tAuth.forgotSubtitle;
+    if (authMode === 'reset') return tAuth.resetSubtitle;
+    return isFr
+      ? 'Retrouvez et synchronisez tous vos CV et candidatures en sécurité sur votre serveur.'
+      : 'Access and synchronize all your resumes and job applications securely on your server.';
   };
 
   return (
@@ -132,7 +289,10 @@ export default function CloudLoginPage({
           {/* Card Header */}
           <div className="px-6 sm:px-8 pt-7 pb-5 bg-surface-subtle/50 dark:bg-gray-900/70 border-b border-border-subtle dark:border-gray-800 text-center space-y-2.5">
             <div className="w-11 h-11 rounded-[var(--radius-card)] bg-accent-subtle dark:bg-indigo-950/70 border border-accent-border dark:border-indigo-800/70 text-accent dark:text-indigo-400 flex items-center justify-center mx-auto">
-              <AppIcon icon={Cloud} size={22} />
+              <AppIcon
+                icon={authMode === 'forgot' || authMode === 'reset' ? KeyRound : Cloud}
+                size={22}
+              />
             </div>
 
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-success-subtle dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-status-success dark:text-emerald-300 text-[11px] font-medium">
@@ -143,56 +303,75 @@ export default function CloudLoginPage({
             </div>
 
             <h1 className="text-lg font-semibold tracking-tight text-ink-primary dark:text-white pt-0.5">
-              {authMode === 'login'
-                ? isFr
-                  ? 'Connexion à votre espace'
-                  : 'Sign in to your workspace'
-                : isFr
-                ? 'Créer votre compte Cloud'
-                : 'Create your Cloud account'}
+              {renderHeaderTitle()}
             </h1>
             <p className="text-xs text-ink-muted dark:text-gray-400 leading-relaxed">
-              {isFr
-                ? 'Retrouvez et synchronisez tous vos CV et candidatures en sécurité sur votre serveur.'
-                : 'Access and synchronize all your resumes and job applications securely on your server.'}
+              {renderHeaderSubtitle()}
             </p>
           </div>
 
           {/* Auth Form */}
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
-            {/* Mode Switcher */}
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-surface-subtle dark:bg-gray-950 border border-border-subtle dark:border-gray-800 gap-1">
+            {(authMode === 'login' || authMode === 'signup') && (
+              <div className="grid grid-cols-2 p-1 rounded-xl bg-surface-subtle dark:bg-gray-950 border border-border-subtle dark:border-gray-800 gap-1">
+                <button
+                  type="button"
+                  aria-pressed={authMode === 'login'}
+                  onClick={() => switchMode('login')}
+                  className={`py-2 text-xs rounded-lg transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                    authMode === 'login'
+                      ? 'bg-surface-card dark:bg-gray-800 text-accent dark:text-indigo-300 shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                      : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
+                  }`}
+                >
+                  {isFr ? 'Se connecter' : 'Sign In'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={authMode === 'signup'}
+                  onClick={() => switchMode('signup')}
+                  className={`py-2 text-xs rounded-lg transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                    authMode === 'signup'
+                      ? 'bg-surface-card dark:bg-gray-800 text-accent dark:text-indigo-300 shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                      : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
+                  }`}
+                >
+                  {isFr ? 'Créer un compte' : 'Sign Up'}
+                </button>
+              </div>
+            )}
+
+            {(authMode === 'forgot' || authMode === 'reset') && (
               <button
                 type="button"
-                aria-pressed={authMode === 'login'}
-                onClick={() => {
-                  setAuthMode('login');
-                  setError('');
-                }}
-                className={`py-2 text-xs rounded-lg transition-all duration-[var(--duration-fast)] cursor-pointer ${
-                  authMode === 'login'
-                    ? 'bg-surface-card dark:bg-gray-800 text-accent dark:text-indigo-300 shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
-                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
-                }`}
+                data-testid="back-to-login-btn"
+                onClick={() => switchMode('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] cursor-pointer"
               >
-                {isFr ? 'Se connecter' : 'Sign In'}
+                <AppIcon icon={ArrowLeft} size={14} />
+                <span>{tAuth.backToLogin}</span>
               </button>
-              <button
-                type="button"
-                aria-pressed={authMode === 'signup'}
-                onClick={() => {
-                  setAuthMode('signup');
-                  setError('');
-                }}
-                className={`py-2 text-xs rounded-lg transition-all duration-[var(--duration-fast)] cursor-pointer ${
-                  authMode === 'signup'
-                    ? 'bg-surface-card dark:bg-gray-800 text-accent dark:text-indigo-300 shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
-                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
-                }`}
+            )}
+
+            {resetSuccess && authMode === 'login' && (
+              <div
+                role="status"
+                data-testid="reset-password-success"
+                className="p-3.5 rounded-[var(--radius-card)] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5 text-xs"
               >
-                {isFr ? 'Créer un compte' : 'Sign Up'}
-              </button>
-            </div>
+                <AppIcon
+                  icon={CheckCircle2}
+                  size={16}
+                  className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">{tAuth.resetSuccessTitle}</p>
+                  <p className="text-emerald-800/90 dark:text-emerald-200/90 leading-relaxed">
+                    {tAuth.resetSuccessDescription}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {error && (() => {
               const resolved = formatPedagogicalError(error, language, 'auth');
@@ -203,90 +382,325 @@ export default function CloudLoginPage({
                   preset={resolved.preset}
                   title={resolved.title}
                   description={resolved.description}
-                  action={{
-                    label: isFr ? 'Continuer hors-ligne' : 'Continue offline',
-                    icon: HardDrive,
-                    onClick: onContinueOffline,
-                  }}
+                  action={
+                    authMode === 'reset'
+                      ? {
+                          label: tAuth.requestNewToken,
+                          icon: Mail,
+                          onClick: () => switchMode('forgot'),
+                        }
+                      : {
+                          label: isFr ? 'Continuer hors-ligne' : 'Continue offline',
+                          icon: HardDrive,
+                          onClick: onContinueOffline,
+                        }
+                  }
                   onDismiss={() => setError('')}
                 />
               );
             })()}
 
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="cloud-login-email"
-                  className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
+            {authMode === 'forgot' ? (
+              forgotSent ? (
+                <div
+                  role="status"
+                  data-testid="forgot-password-sent"
+                  className="space-y-4"
                 >
-                  {isFr ? 'Adresse e-mail' : 'Email address'}
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
-                    <AppIcon icon={Mail} size={15} />
-                  </span>
-                  <input
-                    id="cloud-login-email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nom@exemple.com"
-                    required
-                    autoFocus
-                    className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
-                  />
-                </div>
-              </div>
+                  <div className="p-4 rounded-[var(--radius-card)] bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 text-emerald-900 dark:text-emerald-200 flex items-start gap-2.5 text-xs">
+                    <AppIcon
+                      icon={CheckCircle2}
+                      size={17}
+                      className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5"
+                    />
+                    <div className="space-y-1">
+                      <p className="font-semibold">{tAuth.forgotSentTitle}</p>
+                      <p className="text-emerald-800/90 dark:text-emerald-200/90 leading-relaxed">
+                        {tAuth.forgotSentDescription}
+                      </p>
+                    </div>
+                  </div>
 
-              <div>
-                <label
-                  htmlFor="cloud-login-password"
-                  className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
-                >
-                  {isFr ? 'Mot de passe' : 'Password'}
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
-                    <AppIcon icon={Lock} size={15} />
-                  </span>
-                  <input
-                    id="cloud-login-password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    required
-                    className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
-                  />
+                  <button
+                    type="button"
+                    data-testid="proceed-to-reset-btn"
+                    onClick={() => switchMode('reset')}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                  >
+                    <AppIcon icon={KeyRound} size={15} />
+                    <span>{tAuth.haveTokenCta}</span>
+                  </button>
                 </div>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
-            >
-              {isSubmitting ? (
-                <>
-                  <AppIcon icon={Loader2} size={16} className="animate-spin" />
-                  <span>{isFr ? 'Authentification...' : 'Authenticating...'}</span>
-                </>
               ) : (
                 <>
-                  <span>
-                    {authMode === 'login'
-                      ? isFr
-                        ? 'Se connecter'
-                        : 'Sign In'
-                      : isFr
-                      ? 'Créer mon compte'
-                      : 'Create Account'}
-                  </span>
-                  <AppIcon icon={ArrowRight} size={15} />
+                  <div>
+                    <label
+                      htmlFor="cloud-forgot-email"
+                      className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
+                    >
+                      {isFr ? 'Adresse e-mail' : 'Email address'}
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={Mail} size={15} />
+                      </span>
+                      <input
+                        id="cloud-forgot-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="nom@exemple.com"
+                        required
+                        autoFocus
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <AppIcon icon={Loader2} size={16} className="animate-spin" />
+                        <span>{tAuth.forgotSubmitting}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{tAuth.forgotSubmit}</span>
+                        <AppIcon icon={ArrowRight} size={15} />
+                      </>
+                    )}
+                  </button>
+
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('reset')}
+                      className="text-xs font-medium text-accent dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      {tAuth.alreadyHaveToken}
+                    </button>
+                  </div>
                 </>
-              )}
-            </button>
+              )
+            ) : authMode === 'reset' ? (
+              <>
+                {isValidatingToken && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-xs text-ink-secondary dark:text-gray-300">
+                    <AppIcon icon={Loader2} size={14} className="animate-spin text-accent" />
+                    <span>{tAuth.validatingToken}</span>
+                  </div>
+                )}
+
+                <div className="space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="cloud-reset-token"
+                        className="block text-xs font-medium text-ink-secondary dark:text-gray-300"
+                      >
+                        {tAuth.tokenLabel}
+                      </label>
+                      {isTokenValidated && !error && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-status-success dark:text-emerald-400">
+                          <AppIcon icon={CheckCircle2} size={12} />
+                          <span>{isFr ? 'Jeton valide' : 'Token verified'}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={KeyRound} size={15} />
+                      </span>
+                      <input
+                        id="cloud-reset-token"
+                        data-testid="reset-token-input"
+                        type="text"
+                        value={resetToken}
+                        onChange={(e) => {
+                          setResetToken(e.target.value);
+                          setIsTokenValidated(false);
+                        }}
+                        placeholder={tAuth.tokenPlaceholder}
+                        required
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm font-mono bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 placeholder:font-sans border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="cloud-reset-new-password"
+                        className="block text-xs font-medium text-ink-secondary dark:text-gray-300"
+                      >
+                        {tAuth.newPasswordLabel}
+                      </label>
+                      <span className="text-[11px] text-ink-muted dark:text-gray-400">
+                        {tAuth.passwordMinHint}
+                      </span>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={Lock} size={15} />
+                      </span>
+                      <input
+                        id="cloud-reset-new-password"
+                        type={showNewPassword ? 'text' : 'password'}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="••••••••"
+                        minLength={8}
+                        required
+                        className="w-full pl-10 pr-10 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((prev) => !prev)}
+                        aria-label={showNewPassword ? tAuth.hidePassword : tAuth.showPassword}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 cursor-pointer"
+                      >
+                        <AppIcon icon={showNewPassword ? EyeOff : Eye} size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cloud-reset-confirm-password"
+                      className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
+                    >
+                      {tAuth.confirmPasswordLabel}
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={Lock} size={15} />
+                      </span>
+                      <input
+                        id="cloud-reset-confirm-password"
+                        type={showNewPassword ? 'text' : 'password'}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••••"
+                        minLength={8}
+                        required
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isValidatingToken}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <AppIcon icon={Loader2} size={16} className="animate-spin" />
+                      <span>{tAuth.resetSubmitting}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{tAuth.resetSubmit}</span>
+                      <AppIcon icon={ArrowRight} size={15} />
+                    </>
+                  )}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="cloud-login-email"
+                      className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
+                    >
+                      {isFr ? 'Adresse e-mail' : 'Email address'}
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={Mail} size={15} />
+                      </span>
+                      <input
+                        id="cloud-login-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="nom@exemple.com"
+                        required
+                        autoFocus
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="cloud-login-password"
+                        className="block text-xs font-medium text-ink-secondary dark:text-gray-300"
+                      >
+                        {isFr ? 'Mot de passe' : 'Password'}
+                      </label>
+                      {authMode === 'login' && (
+                        <button
+                          type="button"
+                          data-testid="forgot-password-link"
+                          onClick={() => switchMode('forgot')}
+                          className="text-[11px] font-medium text-accent dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          {tAuth.forgotPasswordLink}
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
+                        <AppIcon icon={Lock} size={15} />
+                      </span>
+                      <input
+                        id="cloud-login-password"
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        required
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] disabled:opacity-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <AppIcon icon={Loader2} size={16} className="animate-spin" />
+                      <span>{isFr ? 'Authentification...' : 'Authenticating...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {authMode === 'login'
+                          ? isFr
+                            ? 'Se connecter'
+                            : 'Sign In'
+                          : isFr
+                          ? 'Créer mon compte'
+                          : 'Create Account'}
+                      </span>
+                      <AppIcon icon={ArrowRight} size={15} />
+                    </>
+                  )}
+                </button>
+              </>
+            )}
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800 flex flex-col gap-3">
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted dark:text-gray-400">

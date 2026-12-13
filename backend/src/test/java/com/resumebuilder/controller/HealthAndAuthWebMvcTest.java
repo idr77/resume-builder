@@ -7,6 +7,7 @@ import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import com.resumebuilder.service.PasswordResetService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -20,6 +21,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,6 +47,9 @@ class HealthAndAuthWebMvcTest {
 
     @MockitoBean
     private JwtUtils jwtUtils;
+
+    @MockitoBean
+    private PasswordResetService passwordResetService;
 
     @Test
     void healthEndpointShouldReturnUpWithoutAuthentication() throws Exception {
@@ -103,6 +109,58 @@ class HealthAndAuthWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"jane@example.com\",\"password\":\"BadPassword\"}"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void forgotPasswordShouldReturnGenericSuccessOr400OnInvalidEmail() throws Exception {
+        doNothing().when(passwordResetService).requestPasswordReset("jane@example.com", "fr");
+        doThrow(new IllegalArgumentException("Adresse e-mail invalide."))
+                .when(passwordResetService).requestPasswordReset("invalid", "fr");
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"jane@example.com\",\"language\":\"fr\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").exists());
+
+        mockMvc.perform(post("/api/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"invalid\",\"language\":\"fr\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void validateAndResetPasswordEndpointsShouldWorkWithoutJwt() throws Exception {
+        when(passwordResetService.isTokenValid("good-token")).thenReturn(true);
+        when(passwordResetService.isTokenValid("bad-token")).thenReturn(false);
+        doNothing().when(passwordResetService).resetPassword("good-token", "NewStrongPass123!");
+        doThrow(new IllegalArgumentException("Ce jeton de réinitialisation est invalide, expiré ou déjà utilisé."))
+                .when(passwordResetService).resetPassword("bad-token", "NewStrongPass123!");
+
+        mockMvc.perform(post("/api/auth/reset-password/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"good-token\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+
+        mockMvc.perform(post("/api/auth/reset-password/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"bad-token\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.valid").value(false));
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"good-token\",\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").exists());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"bad-token\",\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
     }
 }

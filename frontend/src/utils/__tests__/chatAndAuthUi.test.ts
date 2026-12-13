@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import AIChatWidget from '../../components/Chat/AIChatWidget';
 import MarkdownRenderer from '../../components/Common/MarkdownRenderer';
 import CloudLoginPage from '../../components/Auth/CloudLoginPage';
+import { extractResetTokenFromSearch } from '../../App';
+import { apiService } from '../apiService';
 import { initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 
@@ -185,5 +187,92 @@ describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
 
     expect(enHtml).toContain('Sign in to your workspace');
     expect(enHtml).toContain('Continue offline (Browser storage only)');
+    expect(enHtml).toContain('Forgot password?');
+    expect(frHtml).toContain('Mot de passe oublié ?');
+  });
+
+  it('renders CloudLoginPage forgot-password and reset-password workflows cleanly in FR/EN and dark mode (US-F23)', () => {
+    const forgotFrHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'fr',
+        onLanguageChange: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+        initialMode: 'forgot',
+      })
+    );
+
+    expect(forgotFrHtml).toContain('Mot de passe oublié ?');
+    expect(forgotFrHtml).toContain('Envoyer le lien de réinitialisation');
+    expect(forgotFrHtml).toContain('Retour à la connexion');
+    expect(forgotFrHtml).toContain('Déjà un jeton de réinitialisation ?');
+    expect(forgotFrHtml).toContain('dark:bg-gray-950');
+    expect(forgotFrHtml).toContain('stroke-width="1.75"');
+    expect(forgotFrHtml).not.toContain('data-icon-variant="filled"');
+
+    const resetEnHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'en',
+        onLanguageChange: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+        initialResetToken: 'tok-abc-123',
+      })
+    );
+
+    expect(resetEnHtml).toContain('Set a new password');
+    expect(resetEnHtml).toContain('data-testid="reset-token-input"');
+    expect(resetEnHtml).toContain('value="tok-abc-123"');
+    expect(resetEnHtml).toContain('New password');
+    expect(resetEnHtml).toContain('Confirm new password');
+    expect(resetEnHtml).toContain('Reset password');
+    expect(resetEnHtml).toContain('Back to sign in');
+  });
+
+  it('extracts resetToken from URL search params and calls password-reset API endpoints (US-F23)', async () => {
+    expect(extractResetTokenFromSearch('')).toBe('');
+    expect(extractResetTokenFromSearch('?tab=editor')).toBe('');
+    expect(extractResetTokenFromSearch('?resetToken=abc_123-xyz')).toBe('abc_123-xyz');
+    expect(extractResetTokenFromSearch('?foo=1&resetToken=%20tok99%20')).toBe('tok99');
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ message: 'Envoyé' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ valid: true }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ message: 'Réinitialisé' }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        text: async () => JSON.stringify({ error: 'Jeton expiré' }),
+      });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const forgotRes = await apiService.requestPasswordReset('jane@example.com', 'fr');
+    expect(forgotRes.message).toBe('Envoyé');
+
+    const validateRes = await apiService.validateResetToken('tok-valid');
+    expect(validateRes.valid).toBe(true);
+
+    const resetOk = await apiService.resetPassword('tok-valid', 'StrongPass123!');
+    expect(resetOk.message).toBe('Réinitialisé');
+
+    await expect(apiService.resetPassword('tok-expired', 'StrongPass123!')).rejects.toThrow('Jeton expiré');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

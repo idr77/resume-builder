@@ -74,7 +74,12 @@ export function classifyErrorPreset(
     lower.includes('authentication') ||
     lower.includes('already exists') ||
     lower.includes('déjà utilisé') ||
-    lower.includes('inscription')
+    lower.includes('inscription') ||
+    lower.includes('jeton') ||
+    lower.includes('expiré') ||
+    lower.includes('expired') ||
+    lower.includes('réinitialis') ||
+    lower.includes('reset')
   ) {
     return 'auth';
   }

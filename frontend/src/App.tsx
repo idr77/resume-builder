@@ -39,6 +39,19 @@ export function resolvePreviewTabOnWorkflowChange(
   return currentPreviewTab;
 }
 
+/**
+ * Extrait un éventuel jeton de réinitialisation de mot de passe depuis la query string (`?resetToken=...`).
+ */
+export function extractResetTokenFromSearch(search: string): string {
+  if (!search) return '';
+  try {
+    const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+    return (params.get('resetToken') || '').trim();
+  } catch {
+    return '';
+  }
+}
+
 // Heuristic to extract target company from Job Description
 export const extractTargetCompany = (jdText: string): string => {
   if (!jdText) return '';
@@ -92,6 +105,12 @@ function App() {
   const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => apiService.isLoggedIn());
   const [offlineBypass, setOfflineBypass] = useState<boolean>(false);
+  const [pendingResetToken, setPendingResetToken] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return extractResetTokenFromSearch(window.location.search);
+    }
+    return '';
+  });
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('app_theme') as 'light' | 'dark') || 'light';
   });
@@ -574,15 +593,32 @@ function App() {
     );
   }
 
-  if (cloudState === 'online' && !isLoggedIn && !offlineBypass) {
+  const handleClearResetToken = () => {
+    setPendingResetToken('');
+    if (typeof window !== 'undefined' && window.location.search.includes('resetToken')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('resetToken');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  if (cloudState === 'online' && ((!isLoggedIn && !offlineBypass) || Boolean(pendingResetToken))) {
     return (
       <CloudLoginPage
         language={resumeData.language}
         onLanguageChange={(lang) => setResumeData({ ...resumeData, language: lang })}
         theme={theme}
         onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-        onLoginSuccess={() => setIsLoggedIn(true)}
-        onContinueOffline={() => setOfflineBypass(true)}
+        onLoginSuccess={() => {
+          handleClearResetToken();
+          setIsLoggedIn(true);
+        }}
+        onContinueOffline={() => {
+          handleClearResetToken();
+          setOfflineBypass(true);
+        }}
+        initialResetToken={pendingResetToken}
+        onClearResetToken={handleClearResetToken}
       />
     );
   }

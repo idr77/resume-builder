@@ -75,6 +75,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 * **Points d'entrée :** [`frontend/src/components/Auth/CloudLoginPage.tsx`](../frontend/src/components/Auth/CloudLoginPage.tsx), [`frontend/src/utils/apiService.ts`](../frontend/src/utils/apiService.ts), [`backend/`](../backend/)
 * **Fonctionnalités :**
   * Détection automatique du serveur back-end au démarrage (`/api/health`) avec écran de connexion / inscription JWT et option hors-ligne.
+  * **Réinitialisation de mot de passe (« Mot de passe oublié » — `US-F23`) :** demande par e-mail sans fuite d'existence de compte, génération d'un jeton temporaire à usage unique (30 min par défaut, stocké sous forme de hash SHA-256 dans `password_reset_tokens` via Flyway `V2`), envoi optionnel par SMTP (`MAIL_HOST`) ou journalisation serveur en mode auto-hébergé sans SMTP, validation et formulaire de nouveau mot de passe (lien `?resetToken=...` ou saisie manuelle du jeton).
   * Persistance PostgreSQL 17 des versions de CV, candidatures, étapes d'entretien et clés API chiffrées (AES-256-GCM).
   * Proxy LLM back-end (`POST /api/llm/proxy`) avec suivi d'utilisation de jetons (`TokenUsageLog` / `UserTokensQuota`).
 
