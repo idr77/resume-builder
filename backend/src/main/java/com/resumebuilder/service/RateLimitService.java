@@ -23,14 +23,17 @@ public class RateLimitService {
     private static final long LLM_WINDOW_SECONDS = 60;
 
     private final TokenUsageLogRepository tokenUsageLogRepository;
+    private final FreemiumSettingsService settingsService;
     private final ConcurrentHashMap<String, Deque<Instant>> signupBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Deque<Instant>> llmBuckets = new ConcurrentHashMap<>();
 
     @Value("${app.freemium.global-daily-token-cap:500000}")
     private long globalDailyTokenCap;
 
-    public RateLimitService(TokenUsageLogRepository tokenUsageLogRepository) {
+    public RateLimitService(TokenUsageLogRepository tokenUsageLogRepository,
+                            FreemiumSettingsService settingsService) {
         this.tokenUsageLogRepository = tokenUsageLogRepository;
+        this.settingsService = settingsService;
     }
 
     public void checkSignupRateLimit(String clientIp) {
@@ -47,11 +50,12 @@ public class RateLimitService {
     }
 
     public void checkGlobalDailyTokenCap() {
-        if (globalDailyTokenCap <= 0) {
+        long effectiveCap = getGlobalDailyTokenCap();
+        if (effectiveCap <= 0) {
             return;
         }
         long consumedToday = getGlobalTokensConsumedToday();
-        if (consumedToday >= globalDailyTokenCap) {
+        if (consumedToday >= effectiveCap) {
             throw new QuotaLimitExceededException(
                     "GLOBAL_AI_CAP_REACHED",
                     "Le plafond quotidien global d'IA du serveur a été atteint. Ajoutez votre clé API personnelle dans les paramètres ou réessayez demain."
@@ -68,6 +72,12 @@ public class RateLimitService {
     }
 
     public long getGlobalDailyTokenCap() {
+        if (settingsService != null) {
+            Long liveCap = settingsService.getSettings().getGlobalDailyTokenCap();
+            if (liveCap != null) {
+                return liveCap;
+            }
+        }
         return globalDailyTokenCap;
     }
 

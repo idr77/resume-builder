@@ -8,9 +8,10 @@ import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
-import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown } from 'lucide-react';
+import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown, Shield, Eye } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
 import { UpgradeModal } from './components/Billing/UpgradeModal';
+import { AdminDashboardModal } from './components/Billing/AdminDashboardModal';
 import { BillingApiError } from './types/billing';
 import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
 import { ToastContainer } from './components/Common/Toast';
@@ -121,9 +122,13 @@ function App({
   const [showVersionModal, setShowVersionModal] = useState<boolean>(false);
   const [requestedEditorSection, setRequestedEditorSection] = useState<{ section: string; nonce: number } | null>(null);
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
+  const [showAdminModal, setShowAdminModal] = useState(false);
   const {
     isPro,
+    isAdmin,
     freemiumEnabled,
+    adminSimulateFree,
+    setAdminSimulateFree,
     canUseFeature,
     refreshEntitlements,
     upgradeModalOpen,
@@ -880,8 +885,30 @@ function App({
           })}
         </nav>
 
-        {/* Right: Utility Controls (Plan Badge, UI Mode, AI Translate, Theme, Settings, Cloud, UI Language) */}
+        {/* Right: Utility Controls (Admin, Plan Badge, UI Mode, AI Translate, Theme, Settings, Cloud, UI Language) */}
         <div className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAdminModal(true)}
+              className="btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-control)] text-[11px] font-semibold border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 cursor-pointer"
+              title={resumeData.language === 'fr' ? 'Ouvrir le Centre d’Administration' : 'Open Admin Control Center'}
+            >
+              <AppIcon icon={Shield} size={12} />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+          )}
+          {adminSimulateFree && (
+            <button
+              type="button"
+              onClick={() => setAdminSimulateFree(false)}
+              className="btn-press inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-control)] text-[11px] font-semibold border border-amber-300 dark:border-amber-700 bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-900/70 cursor-pointer"
+              title={resumeData.language === 'fr' ? 'Quitter l’aperçu Gratuit' : 'Exit Free preview'}
+            >
+              <AppIcon icon={Eye} size={12} />
+              <span>{resumeData.language === 'fr' ? 'Aperçu Free ✕' : 'Free Preview ✕'}</span>
+            </button>
+          )}
           {freemiumEnabled && (
             <button
               type="button"
@@ -1348,6 +1375,14 @@ function App({
         triggeredFeature={upgradeModalFeature}
         customMessage={upgradeModalMessage}
       />
+
+      {isAdmin && (
+        <AdminDashboardModal
+          isOpen={showAdminModal}
+          onClose={() => setShowAdminModal(false)}
+          language={resumeData.language}
+        />
+      )}
     </div>
     <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />
     </ToastContext.Provider>

@@ -5,8 +5,10 @@ import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import com.resumebuilder.service.FreemiumSettingsService;
 import com.resumebuilder.service.PlanEntitlementsService;
 import com.resumebuilder.service.RateLimitService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,17 +25,23 @@ public class AdminController {
     private final TokenUsageLogRepository tokenUsageLogRepository;
     private final PlanEntitlementsService entitlementsService;
     private final RateLimitService rateLimitService;
+    private final FreemiumSettingsService settingsService;
+
+    @Value("${app.security.global-gemini-key:}")
+    private String globalGeminiKey;
 
     public AdminController(UserRepository userRepository,
                            UserTokensQuotaRepository quotaRepository,
                            TokenUsageLogRepository tokenUsageLogRepository,
                            PlanEntitlementsService entitlementsService,
-                           RateLimitService rateLimitService) {
+                           RateLimitService rateLimitService,
+                           FreemiumSettingsService settingsService) {
         this.userRepository = userRepository;
         this.quotaRepository = quotaRepository;
         this.tokenUsageLogRepository = tokenUsageLogRepository;
         this.entitlementsService = entitlementsService;
         this.rateLimitService = rateLimitService;
+        this.settingsService = settingsService;
     }
 
     @GetMapping("/users")
@@ -135,7 +143,23 @@ public class AdminController {
         summary.put("freemiumEnabled", entitlementsService.isFreemiumEnabled());
         summary.put("freeGlobalAiEnabled", entitlementsService.isFreeGlobalAiEnabled());
         summary.put("stripeConfigured", entitlementsService.isStripeConfigured());
+        summary.put("globalGeminiKeyConfigured", globalGeminiKey != null && !globalGeminiKey.isBlank());
         summary.put("totalUsers", totalUsers);
         return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/settings")
+    public ResponseEntity<Map<String, Object>> getFreemiumSettings() {
+        return ResponseEntity.ok(settingsService.toDto(settingsService.getSettings()));
+    }
+
+    @PutMapping("/settings")
+    public ResponseEntity<Map<String, Object>> updateFreemiumSettings(@RequestBody Map<String, Object> payload) {
+        return ResponseEntity.ok(settingsService.toDto(settingsService.updateSettings(payload)));
+    }
+
+    @PostMapping("/settings/reset")
+    public ResponseEntity<Map<String, Object>> resetFreemiumSettings() {
+        return ResponseEntity.ok(settingsService.toDto(settingsService.resetToDefaults()));
     }
 }

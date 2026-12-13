@@ -10,6 +10,7 @@ import {
 import { ProBadge } from '../../components/Billing/ProBadge';
 import { UpgradeModal } from '../../components/Billing/UpgradeModal';
 import { AdminUsersSection } from '../../components/Billing/AdminUsersSection';
+import { AdminDashboardModal } from '../../components/Billing/AdminDashboardModal';
 
 describe('Freemium billing types & helpers', () => {
   it('recognizes all backend entitlement error codes', () => {
@@ -98,5 +99,16 @@ describe('Freemium UI components (Light/Dark + FR/EN)', () => {
     expect(html).toContain('Administration Freemium');
     expect(html).toContain('dark:bg-gray-850');
     expect(html).toContain('dark:text-gray-100');
+  });
+
+  it('hides AdminDashboardModal completely for non-admin users', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AdminDashboardModal, {
+        isOpen: true,
+        onClose: () => {},
+        language: 'fr',
+      })
+    );
+    expect(html).toBe('');
   });
 });

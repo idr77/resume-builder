@@ -14,6 +14,8 @@ interface EntitlementsContextValue {
   isAdmin: boolean;
   freemiumEnabled: boolean;
   stripeConfigured: boolean;
+  adminSimulateFree: boolean;
+  setAdminSimulateFree: (enabled: boolean) => void;
   canUseFeature: (feature: FeatureKey) => boolean;
   canUseTemplate: (template: string) => boolean;
   canUseColor: (color: string) => boolean;
@@ -29,7 +31,8 @@ interface EntitlementsContextValue {
 const EntitlementsContext = createContext<EntitlementsContextValue | null>(null);
 
 export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [entitlements, setEntitlements] = useState<EntitlementsResponse>(DEFAULT_OFFLINE_ENTITLEMENTS);
+  const [rawEntitlements, setRawEntitlements] = useState<EntitlementsResponse>(DEFAULT_OFFLINE_ENTITLEMENTS);
+  const [adminSimulateFree, setAdminSimulateFreeState] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [upgradeModalFeature, setUpgradeModalFeature] = useState<FeatureKey | null>(null);
@@ -37,24 +40,27 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const refreshEntitlements = useCallback(async () => {
     if (!apiService.isLoggedIn()) {
+      setAdminSimulateFreeState(false);
       const online = await apiService.checkHealth();
       if (online && apiService.isServerFreemiumEnabled()) {
-        setEntitlements({
+        setRawEntitlements({
           ...DEFAULT_FREE_GUEST_ENTITLEMENTS,
           stripeConfigured: apiService.isServerStripeConfigured(),
         });
       } else {
-        setEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
+        setRawEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
       }
       return;
     }
     setIsLoading(true);
     try {
       const data = await apiService.getEntitlements();
-      setEntitlements(data);
+      setRawEntitlements(data);
+      if (!data.admin) {
+        setAdminSimulateFreeState(false);
+      }
     } catch {
-      // Keep safe fallback if backend is unreachable
-      setEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
+      setRawEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
     } finally {
       setIsLoading(false);
     }
@@ -68,6 +74,33 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     window.addEventListener('ats_auth_changed', handleAuthChange);
     return () => window.removeEventListener('ats_auth_changed', handleAuthChange);
   }, [refreshEntitlements]);
+
+  const setAdminSimulateFree = useCallback(
+    (enabled: boolean) => {
+      if (!rawEntitlements.admin) {
+        setAdminSimulateFreeState(false);
+        return;
+      }
+      setAdminSimulateFreeState(enabled);
+    },
+    [rawEntitlements.admin]
+  );
+
+  // When an Admin enables "Simulate Free", project a Free-tier view while preserving admin=true
+  const entitlements = useMemo<EntitlementsResponse>(() => {
+    if (adminSimulateFree && rawEntitlements.admin) {
+      return {
+        ...DEFAULT_FREE_GUEST_ENTITLEMENTS,
+        admin: true,
+        freemiumEnabled: true,
+        stripeConfigured: rawEntitlements.stripeConfigured,
+        freeGlobalAiEnabled: rawEntitlements.freeGlobalAiEnabled,
+        tokenBalance: Math.min(rawEntitlements.tokenBalance, 30000),
+        monthlyTokenLimit: 30000,
+      };
+    }
+    return rawEntitlements;
+  }, [adminSimulateFree, rawEntitlements]);
 
   const openUpgradeModal = useCallback((feature: FeatureKey | null = null, customMessage: string | null = null) => {
     setUpgradeModalFeature(feature);
@@ -129,6 +162,8 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
       isAdmin: entitlements.admin,
       freemiumEnabled: entitlements.freemiumEnabled,
       stripeConfigured: entitlements.stripeConfigured,
+      adminSimulateFree: adminSimulateFree && rawEntitlements.admin,
+      setAdminSimulateFree,
       canUseFeature,
       canUseTemplate,
       canUseColor,
@@ -143,6 +178,9 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     [
       entitlements,
       isLoading,
+      adminSimulateFree,
+      rawEntitlements.admin,
+      setAdminSimulateFree,
       canUseFeature,
       canUseTemplate,
       canUseColor,
@@ -169,6 +207,8 @@ export function useEntitlements(): EntitlementsContextValue {
       isAdmin: false,
       freemiumEnabled: false,
       stripeConfigured: false,
+      adminSimulateFree: false,
+      setAdminSimulateFree: () => {},
       canUseFeature: () => true,
       canUseTemplate: () => true,
       canUseColor: () => true,

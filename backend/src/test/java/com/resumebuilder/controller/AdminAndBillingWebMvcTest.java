@@ -10,6 +10,7 @@ import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
 import com.resumebuilder.service.BillingService;
+import com.resumebuilder.service.FreemiumSettingsService;
 import com.resumebuilder.service.PlanEntitlementsService;
 import com.resumebuilder.service.RateLimitService;
 import com.stripe.exception.SignatureVerificationException;
@@ -64,6 +65,9 @@ class AdminAndBillingWebMvcTest {
     private RateLimitService rateLimitService;
 
     @MockitoBean
+    private FreemiumSettingsService freemiumSettingsService;
+
+    @MockitoBean
     private JwtUtils jwtUtils;
 
     private UsernamePasswordAuthenticationToken authFor(UUID userId, String role) {
@@ -101,6 +105,10 @@ class AdminAndBillingWebMvcTest {
 
         // Regular user gets 403
         mockMvc.perform(get("/api/admin/users")
+                        .with(authentication(authFor(regularUserId, "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/admin/settings")
                         .with(authentication(authFor(regularUserId, "ROLE_USER"))))
                 .andExpect(status().isForbidden());
 

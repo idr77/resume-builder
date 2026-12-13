@@ -3,6 +3,7 @@ import type { JobApplication } from '../types/tracker';
 import {
   BillingApiError,
   isEntitlementErrorCode,
+  type AdminFreemiumSettings,
   type AdminUsageSummary,
   type AdminUserRow,
   type BillingCycle,
@@ -470,6 +471,43 @@ class ApiService {
       throw new Error(data.error || 'Impossible de charger le résumé d’utilisation IA');
     }
     return data as AdminUsageSummary;
+  }
+
+  async getAdminSettings(): Promise<AdminFreemiumSettings> {
+    const response = await fetch(`${API_BASE_URL}/admin/settings`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de charger les réglages Freemium');
+    }
+    return data as AdminFreemiumSettings;
+  }
+
+  async updateAdminSettings(payload: Partial<AdminFreemiumSettings>): Promise<AdminFreemiumSettings> {
+    const response = await fetch(`${API_BASE_URL}/admin/settings`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de sauvegarder les réglages Freemium');
+    }
+    return data as AdminFreemiumSettings;
+  }
+
+  async resetAdminSettings(): Promise<AdminFreemiumSettings> {
+    const response = await fetch(`${API_BASE_URL}/admin/settings/reset`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de réinitialiser les réglages Freemium');
+    }
+    return data as AdminFreemiumSettings;
   }
 
   // Proxy LLM Service

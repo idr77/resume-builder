@@ -56,6 +56,20 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
     }
   };
 
+  const handleSetTokens = async (row: AdminUserRow, tokenBalance: number) => {
+    setBusyUserId(row.userId);
+    setError(null);
+    try {
+      await apiService.updateAdminUserPlan(row.userId, { tokenBalance });
+      await loadData(search);
+      onPlanUpdated?.();
+    } catch (err: any) {
+      setError(err?.message || (isFrench ? 'Échec de mise à jour des tokens.' : 'Token update failed.'));
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
   const dailyPct =
     summary && summary.globalDailyTokenCap > 0
       ? Math.min(100, Math.round((summary.tokensConsumedToday / summary.globalDailyTokenCap) * 100))
@@ -182,31 +196,51 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={isBusy}
-                onClick={() => handleTogglePlan(row)}
-                className={`btn-press inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border cursor-pointer disabled:opacity-50 shrink-0 ${
-                  isRowPro
-                    ? 'border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800'
-                    : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'
-                }`}
-              >
-                {isBusy ? (
-                  <AppIcon icon={Loader2} size={13} className="animate-spin" />
-                ) : (
-                  <AppIcon icon={Crown} size={13} />
-                )}
-                <span>
-                  {isRowPro
-                    ? isFrench
-                      ? 'Repasser Free'
-                      : 'Set Free'
-                    : isFrench
-                      ? 'Offrir Pro'
-                      : 'Grant Pro'}
-                </span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleSetTokens(row, 0)}
+                  title={isFrench ? 'Mettre à 0 tokens (tester le blocage quota)' : 'Set to 0 tokens (test quota block)'}
+                  className="px-2 py-1 text-[11px] font-mono rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-subtle dark:bg-gray-850 text-ink-secondary dark:text-gray-300 hover:bg-surface-muted dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50"
+                >
+                  0
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleSetTokens(row, isRowPro ? 500000 : 30000)}
+                  title={isFrench ? 'Recharger le quota par défaut' : 'Refill default token quota'}
+                  className="px-2 py-1 text-[11px] font-mono rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-subtle dark:bg-gray-850 text-ink-secondary dark:text-gray-300 hover:bg-surface-muted dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50"
+                >
+                  {isRowPro ? '+500k' : '+30k'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => handleTogglePlan(row)}
+                  className={`btn-press inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-[var(--radius-control)] border cursor-pointer disabled:opacity-50 shrink-0 ${
+                    isRowPro
+                      ? 'border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                      : 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                  }`}
+                >
+                  {isBusy ? (
+                    <AppIcon icon={Loader2} size={13} className="animate-spin" />
+                  ) : (
+                    <AppIcon icon={Crown} size={13} />
+                  )}
+                  <span>
+                    {isRowPro
+                      ? isFrench
+                        ? 'Repasser Free'
+                        : 'Set Free'
+                      : isFrench
+                        ? 'Offrir Pro'
+                        : 'Grant Pro'}
+                  </span>
+                </button>
+              </div>
             </div>
           );
         })}

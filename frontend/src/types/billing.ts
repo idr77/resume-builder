@@ -64,7 +64,21 @@ export interface AdminUsageSummary {
   freemiumEnabled: boolean;
   freeGlobalAiEnabled: boolean;
   stripeConfigured: boolean;
+  globalGeminiKeyConfigured?: boolean;
   totalUsers: number;
+}
+
+export interface AdminFreemiumSettings {
+  freemiumEnabled: boolean;
+  freeGlobalAiEnabled: boolean;
+  freeTokenAllowance: number;
+  proTokenAllowance: number;
+  globalDailyTokenCap: number;
+  freeMaxVersions: number;
+  freeMaxApplications: number;
+  proFeatures: FeatureKey[];
+  allFeatures: FeatureKey[];
+  updatedAt?: string;
 }
 
 export const DEFAULT_OFFLINE_ENTITLEMENTS: EntitlementsResponse = {

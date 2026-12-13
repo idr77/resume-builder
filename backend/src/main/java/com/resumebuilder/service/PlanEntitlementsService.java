@@ -1,12 +1,14 @@
 package com.resumebuilder.service;
 
 import com.resumebuilder.dto.EntitlementsResponse;
+import com.resumebuilder.entity.FreemiumSettings;
 import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.exception.FeatureLockedException;
 import com.resumebuilder.repository.UserApiKeyRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,14 +21,14 @@ public class PlanEntitlementsService {
 
     public static final int UNLIMITED = -1;
 
-    private static final Set<String> PRO_ONLY_AI_FEATURES = Set.of(
-            "GLOBAL_OPTIMIZE",
-            "TRANSLATE_CV",
-            "COVER_LETTER",
-            "INTERVIEW_PREP",
-            "SALARY_ESTIMATE",
-            "ATS_ADVISOR",
-            "CHAT_MULTIMODAL"
+    private static final Map<String, String> AI_FEATURE_TO_ENTITLEMENT_KEY = Map.of(
+            "GLOBAL_OPTIMIZE", "global_optimize",
+            "TRANSLATE_CV", "translate_cv",
+            "COVER_LETTER", "cover_letter",
+            "INTERVIEW_PREP", "interview_prep",
+            "SALARY_ESTIMATE", "salary_estimate",
+            "ATS_ADVISOR", "ats_advisor",
+            "CHAT_MULTIMODAL", "chat_multimodal"
     );
 
     private static final List<String> FREE_TEMPLATES = List.of("classic");
@@ -41,6 +43,7 @@ public class PlanEntitlementsService {
     private final UserRepository userRepository;
     private final UserTokensQuotaRepository quotaRepository;
     private final UserApiKeyRepository apiKeyRepository;
+    private final FreemiumSettingsService settingsService;
 
     @Value("${app.freemium.enabled:false}")
     private boolean freemiumEnabled;
@@ -66,28 +69,64 @@ public class PlanEntitlementsService {
     @Value("${app.stripe.secret-key:}")
     private String stripeSecretKey;
 
+    @Autowired
     public PlanEntitlementsService(UserRepository userRepository,
                                    UserTokensQuotaRepository quotaRepository,
-                                   UserApiKeyRepository apiKeyRepository) {
+                                   UserApiKeyRepository apiKeyRepository,
+                                   FreemiumSettingsService settingsService) {
         this.userRepository = userRepository;
         this.quotaRepository = quotaRepository;
         this.apiKeyRepository = apiKeyRepository;
+        this.settingsService = settingsService;
+    }
+
+    /** Convenience constructor for unit tests without DB-backed FreemiumSettingsService. */
+    public PlanEntitlementsService(UserRepository userRepository,
+                                   UserTokensQuotaRepository quotaRepository,
+                                   UserApiKeyRepository apiKeyRepository) {
+        this(userRepository, quotaRepository, apiKeyRepository, null);
+    }
+
+    private FreemiumSettings currentSettingsOrNull() {
+        return settingsService != null ? settingsService.getSettings() : null;
     }
 
     public boolean isFreemiumEnabled() {
-        return freemiumEnabled;
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null ? Boolean.TRUE.equals(s.getFreemiumEnabled()) : freemiumEnabled;
     }
 
     public boolean isFreeGlobalAiEnabled() {
-        return freeGlobalAiEnabled;
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null ? Boolean.TRUE.equals(s.getFreeGlobalAiEnabled()) : freeGlobalAiEnabled;
     }
 
     public int getFreeTokenAllowance() {
-        return freeTokenAllowance;
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null && s.getFreeTokenAllowance() != null ? s.getFreeTokenAllowance() : freeTokenAllowance;
     }
 
     public int getProTokenAllowance() {
-        return proTokenAllowance;
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null && s.getProTokenAllowance() != null ? s.getProTokenAllowance() : proTokenAllowance;
+    }
+
+    public int getFreeMaxVersions() {
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null && s.getFreeMaxVersions() != null ? s.getFreeMaxVersions() : freeMaxVersions;
+    }
+
+    public int getFreeMaxApplications() {
+        FreemiumSettings s = currentSettingsOrNull();
+        return s != null && s.getFreeMaxApplications() != null ? s.getFreeMaxApplications() : freeMaxApplications;
+    }
+
+    private Set<String> getProOnlyFeatures() {
+        FreemiumSettings s = currentSettingsOrNull();
+        if (s != null && settingsService != null) {
+            return settingsService.getProOnlyFeatures(s);
+        }
+        return new LinkedHashSet<>(FreemiumSettingsService.ALL_CONFIGURABLE_FEATURES);
     }
 
     public boolean isStripeConfigured() {
@@ -107,9 +146,6 @@ public class PlanEntitlementsService {
         return false;
     }
 
-    /**
-     * Synchronizes ROLE_ADMIN and complimentary PRO status for emails configured in APP_ADMIN_EMAILS.
-     */
     @Transactional
     public User syncAdminBootstrapIfNeeded(User user) {
         if (user == null) {
@@ -123,7 +159,7 @@ public class PlanEntitlementsService {
             }
             UserTokensQuota quota = getOrCreateQuota(user);
             if (!quota.isEffectivePro(OffsetDateTime.now())) {
-                grantComplimentaryPro(quota, proTokenAllowance, null);
+                grantComplimentaryPro(quota, getProTokenAllowance(), null);
                 quotaRepository.save(quota);
             }
         }
@@ -132,12 +168,13 @@ public class PlanEntitlementsService {
 
     @Transactional
     public UserTokensQuota getOrCreateQuota(User user) {
+        int defaultFree = getFreeTokenAllowance();
         UserTokensQuota quota = quotaRepository.findByUserId(user.getId())
                 .orElseGet(() -> {
-                    UserTokensQuota created = new UserTokensQuota(user, freeTokenAllowance, "FREE");
+                    UserTokensQuota created = new UserTokensQuota(user, defaultFree, "FREE");
                     created.setPlanTier("FREE");
                     created.setBillingCycle("NONE");
-                    created.setMonthlyTokenLimit(freeTokenAllowance);
+                    created.setMonthlyTokenLimit(defaultFree);
                     return quotaRepository.save(created);
                 });
         return refreshMonthlyQuotaIfDue(quota);
@@ -150,23 +187,21 @@ public class PlanEntitlementsService {
         return getOrCreateQuota(user);
     }
 
-    /**
-     * Resets monthly PRO token balance automatically when quotaResetAt has passed.
-     */
     @Transactional
     public UserTokensQuota refreshMonthlyQuotaIfDue(UserTokensQuota quota) {
         OffsetDateTime now = OffsetDateTime.now();
+        int proAllowance = getProTokenAllowance();
         if (quota.isEffectivePro(now)) {
             if (quota.getQuotaResetAt() == null) {
                 quota.setQuotaResetAt(now.plusMonths(1));
-                quota.setMonthlyTokenLimit(proTokenAllowance);
+                quota.setMonthlyTokenLimit(proAllowance);
                 quota.setUpdatedAt(now);
                 return quotaRepository.save(quota);
             }
             if (!quota.getQuotaResetAt().isAfter(now)) {
                 quota.setTokenBalance(quota.getMonthlyTokenLimit() != null && quota.getMonthlyTokenLimit() > 0
                         ? quota.getMonthlyTokenLimit()
-                        : proTokenAllowance);
+                        : proAllowance);
                 quota.setQuotaResetAt(now.plusMonths(1));
                 quota.setUpdatedAt(now);
                 return quotaRepository.save(quota);
@@ -191,6 +226,7 @@ public class PlanEntitlementsService {
 
     public void revokeToFree(UserTokensQuota quota, Integer customBalance) {
         OffsetDateTime now = OffsetDateTime.now();
+        int freeAllowance = getFreeTokenAllowance();
         quota.setPlanTier("FREE");
         quota.setSubscriptionStatus("FREE");
         quota.setBillingCycle("NONE");
@@ -198,12 +234,12 @@ public class PlanEntitlementsService {
         quota.setCancelAtPeriodEnd(false);
         quota.setSubscriptionEndsAt(null);
         quota.setQuotaResetAt(null);
-        quota.setMonthlyTokenLimit(freeTokenAllowance);
+        quota.setMonthlyTokenLimit(freeAllowance);
         if (customBalance != null) {
             quota.setTokenBalance(Math.max(0, customBalance));
         } else {
             int current = quota.getTokenBalance() != null ? quota.getTokenBalance() : 0;
-            quota.setTokenBalance(Math.min(current, freeTokenAllowance));
+            quota.setTokenBalance(Math.min(current, freeAllowance));
         }
         quota.setUpdatedAt(now);
     }
@@ -215,26 +251,23 @@ public class PlanEntitlementsService {
         user = syncAdminBootstrapIfNeeded(user);
         UserTokensQuota quota = getOrCreateQuota(user);
 
-        boolean effectivePro = !freemiumEnabled || quota.isEffectivePro(OffsetDateTime.now());
+        boolean activeFreemium = isFreemiumEnabled();
+        boolean effectivePro = !activeFreemium || quota.isEffectivePro(OffsetDateTime.now());
         boolean isAdmin = "ROLE_ADMIN".equals(user.getRole());
         boolean hasPersonalKey = !apiKeyRepository.findByUserId(userId).isEmpty();
+        Set<String> proOnlyFeatures = getProOnlyFeatures();
 
         Map<String, Boolean> features = new LinkedHashMap<>();
-        features.put("templates_premium", effectivePro);
-        features.put("colors_premium", effectivePro);
-        features.put("unlimited_versions", effectivePro);
-        features.put("version_locking", effectivePro);
-        features.put("unlimited_applications", effectivePro);
-        features.put("global_optimize", effectivePro);
-        features.put("translate_cv", effectivePro);
-        features.put("cover_letter", effectivePro);
-        features.put("ats_advisor", effectivePro);
-        features.put("interview_prep", effectivePro);
-        features.put("salary_estimate", effectivePro);
-        features.put("skills_dossier", effectivePro);
-        features.put("onenote_export", effectivePro);
-        features.put("chat_multimodal", effectivePro);
-        features.put("advanced_ai_models", effectivePro);
+        for (String key : FreemiumSettingsService.ALL_CONFIGURABLE_FEATURES) {
+            boolean unlocked = effectivePro || !proOnlyFeatures.contains(key);
+            features.put(key, unlocked);
+        }
+
+        boolean templatesUnlocked = Boolean.TRUE.equals(features.get("templates_premium"));
+        boolean colorsUnlocked = Boolean.TRUE.equals(features.get("colors_premium"));
+        boolean modelsUnlocked = Boolean.TRUE.equals(features.get("advanced_ai_models"));
+        boolean versionsUnlimited = Boolean.TRUE.equals(features.get("unlimited_versions"));
+        boolean appsUnlimited = Boolean.TRUE.equals(features.get("unlimited_applications"));
 
         return new EntitlementsResponse(
                 quota.isEffectivePro(OffsetDateTime.now()) ? "PRO" : "FREE",
@@ -242,71 +275,74 @@ public class PlanEntitlementsService {
                 quota.getBillingCycle(),
                 effectivePro,
                 isAdmin,
-                freemiumEnabled,
-                freeGlobalAiEnabled,
+                activeFreemium,
+                isFreeGlobalAiEnabled(),
                 isStripeConfigured(),
                 hasPersonalKey,
                 Boolean.TRUE.equals(quota.getGrantedByAdmin()),
                 Boolean.TRUE.equals(quota.getCancelAtPeriodEnd()),
                 quota.getTokenBalance() != null ? quota.getTokenBalance() : 0,
-                quota.getMonthlyTokenLimit() != null ? quota.getMonthlyTokenLimit() : freeTokenAllowance,
+                quota.getMonthlyTokenLimit() != null ? quota.getMonthlyTokenLimit() : getFreeTokenAllowance(),
                 quota.getQuotaResetAt(),
                 quota.getSubscriptionEndsAt(),
-                effectivePro ? UNLIMITED : freeMaxVersions,
-                effectivePro ? UNLIMITED : freeMaxApplications,
-                effectivePro ? PRO_TEMPLATES : FREE_TEMPLATES,
-                effectivePro ? PRO_COLORS : FREE_COLORS,
-                effectivePro ? PRO_MODELS : FREE_MODELS,
+                versionsUnlimited ? UNLIMITED : getFreeMaxVersions(),
+                appsUnlimited ? UNLIMITED : getFreeMaxApplications(),
+                templatesUnlocked ? PRO_TEMPLATES : FREE_TEMPLATES,
+                colorsUnlocked ? PRO_COLORS : FREE_COLORS,
+                modelsUnlocked ? PRO_MODELS : FREE_MODELS,
                 features
         );
     }
 
     @Transactional
     public void assertCanCreateVersion(UUID userId, long currentVersionCount) {
-        if (!freemiumEnabled) {
+        if (!isFreemiumEnabled()) {
+            return;
+        }
+        if (!getProOnlyFeatures().contains("unlimited_versions")) {
             return;
         }
         UserTokensQuota quota = getOrCreateQuota(userId);
         if (quota.isEffectivePro(OffsetDateTime.now())) {
             return;
         }
-        if (currentVersionCount >= freeMaxVersions) {
+        int limit = getFreeMaxVersions();
+        if (currentVersionCount >= limit) {
             throw new FeatureLockedException(
                     "VERSION_LIMIT_REACHED",
                     "unlimited_versions",
-                    freeMaxVersions,
-                    "Le plan Gratuit est limité à " + freeMaxVersions + " versions de CV dans le Cloud. Passez à Pro pour des versions illimitées."
+                    limit,
+                    "Le plan Gratuit est limité à " + limit + " versions de CV dans le Cloud. Passez à Pro pour des versions illimitées."
             );
         }
     }
 
     @Transactional
     public void assertCanCreateApplication(UUID userId, long currentApplicationCount) {
-        if (!freemiumEnabled) {
+        if (!isFreemiumEnabled()) {
+            return;
+        }
+        if (!getProOnlyFeatures().contains("unlimited_applications")) {
             return;
         }
         UserTokensQuota quota = getOrCreateQuota(userId);
         if (quota.isEffectivePro(OffsetDateTime.now())) {
             return;
         }
-        if (currentApplicationCount >= freeMaxApplications) {
+        int limit = getFreeMaxApplications();
+        if (currentApplicationCount >= limit) {
             throw new FeatureLockedException(
                     "APPLICATION_LIMIT_REACHED",
                     "unlimited_applications",
-                    freeMaxApplications,
-                    "Le plan Gratuit est limité à " + freeMaxApplications + " candidatures actives. Passez à Pro pour un suivi illimité."
+                    limit,
+                    "Le plan Gratuit est limité à " + limit + " candidatures actives. Passez à Pro pour un suivi illimité."
             );
         }
     }
 
-    /**
-     * Option A BYOK enforcement:
-     * Personal API keys bypass token balance consumption on Free features,
-     * but PRO-only features, multimodal attachments, and advanced models remain locked to PRO.
-     */
     @Transactional
     public void assertCanUseAiFeature(UUID userId, String featureUsed, String model, boolean hasAttachments) {
-        if (!freemiumEnabled) {
+        if (!isFreemiumEnabled()) {
             return;
         }
         UserTokensQuota quota = getOrCreateQuota(userId);
@@ -314,16 +350,18 @@ public class PlanEntitlementsService {
             return;
         }
 
+        Set<String> proOnly = getProOnlyFeatures();
         String normalizedFeature = normalizeFeature(featureUsed);
-        if (PRO_ONLY_AI_FEATURES.contains(normalizedFeature)) {
+        String mappedKey = AI_FEATURE_TO_ENTITLEMENT_KEY.get(normalizedFeature);
+        if (mappedKey != null && proOnly.contains(mappedKey)) {
             throw new FeatureLockedException(
                     "FEATURE_REQUIRES_PRO",
-                    normalizedFeature.toLowerCase(Locale.ROOT),
+                    mappedKey,
                     "Cette fonctionnalité IA avancée est réservée au plan Pro."
             );
         }
 
-        if (hasAttachments) {
+        if (hasAttachments && proOnly.contains("chat_multimodal")) {
             throw new FeatureLockedException(
                     "FEATURE_REQUIRES_PRO",
                     "chat_multimodal",
@@ -331,7 +369,7 @@ public class PlanEntitlementsService {
             );
         }
 
-        if (model != null && !model.isBlank()) {
+        if (model != null && !model.isBlank() && proOnly.contains("advanced_ai_models")) {
             String normalizedModel = model.trim().toLowerCase(Locale.ROOT);
             boolean allowed = FREE_MODELS.stream().anyMatch(m -> m.equalsIgnoreCase(normalizedModel));
             if (!allowed) {
