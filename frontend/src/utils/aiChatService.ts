@@ -215,3 +215,19 @@ export const sendAiChatMessage = async ({
 
   return text.trim();
 };
+
+/**
+ * Restores a previously cleared chat history without losing any newer messages
+ * sent during the Undo window, avoiding duplicate message IDs.
+ */
+export const restoreClearedChatMessages = (
+  currentMessages: ChatMessage[],
+  previousMessages: ChatMessage[]
+): ChatMessage[] => {
+  if (currentMessages.length === 0) {
+    return [...previousMessages];
+  }
+  const existingIds = new Set(currentMessages.map((m) => m.id));
+  const missingPrevious = previousMessages.filter((m) => !existingIds.has(m.id));
+  return [...missingPrevious, ...currentMessages];
+};

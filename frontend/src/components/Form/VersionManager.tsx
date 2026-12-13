@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { ResumeData } from '../../types/resume';
 import {
   Save,
@@ -16,13 +16,20 @@ import {
 } from 'lucide-react';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiService, type SavedVersion } from '../../utils/apiService';
-import { AppIcon } from '../Common/AppIcon';
+import {
+  UNDO_TOAST_DURATION_MS,
+  restoreItemAtIndex,
+  type ToastInput,
+} from '../../utils/toastQueue';
+import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import {
   Modal,
   MODAL_INPUT_CLASS,
   MODAL_PRIMARY_BTN_CLASS,
   MODAL_SECONDARY_BTN_CLASS,
 } from '../Common/Modal';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   data: ResumeData;
@@ -32,6 +39,7 @@ interface Props {
   setActiveVersion: (ver: { id: string; name: string; isLocked?: boolean } | null) => void;
   isOpenModal?: boolean;
   onCloseModal?: () => void;
+  onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
 }
 
 export default function VersionManager({
@@ -42,34 +50,55 @@ export default function VersionManager({
   setActiveVersion,
   isOpenModal,
   onCloseModal,
+  onNavigateWorkflow,
 }: Props) {
   const [versions, setVersions] = useState<SavedVersion[]>([]);
   const [newVersionName, setNewVersionName] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
-  const [message, setMessage] = useState('');
   const [isCloud, setIsCloud] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [defaultVersionId, setDefaultVersionId] = useState<string | null>(() => {
     return localStorage.getItem('ats_default_cv_version_id');
   });
 
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const pendingCloudDeletesRef = useRef<Set<string>>(new Set());
+
+  const isFrench = language === 'fr';
+
+  const buildNextStepAction = (targetTab: WorkflowNavTab, labelFr: string, labelEn: string) => {
+    if (!onNavigateWorkflow) return undefined;
+    return {
+      label: isFrench ? labelFr : labelEn,
+      onClick: () => {
+        onCloseModal?.();
+        onNavigateWorkflow(targetTab);
+      },
+    };
+  };
+
   const handleSetDefault = (versionId: string) => {
     if (defaultVersionId === versionId) {
       localStorage.removeItem('ats_default_cv_version_id');
       setDefaultVersionId(null);
-      showNotification(
-        language === 'fr'
-          ? 'Option retirée : le dernier CV modifié sera chargé au démarrage.'
-          : 'Default unset: the latest modified CV will load on startup.'
-      );
+      pushToast({
+        variant: 'info',
+        message: isFrench
+          ? 'Version par défaut retirée'
+          : 'Default startup version cleared',
+        description: isFrench
+          ? 'Le dernier CV modifié sera chargé au démarrage.'
+          : 'The latest modified CV will load on startup.',
+      });
     } else {
       localStorage.setItem('ats_default_cv_version_id', versionId);
       setDefaultVersionId(versionId);
-      showNotification(
-        language === 'fr'
-          ? 'Version définie par défaut pour le démarrage !'
-          : 'Version set as default for startup!'
-      );
+      pushToast({
+        variant: 'success',
+        message: isFrench
+          ? 'Version définie par défaut au démarrage'
+          : 'Version set as default for startup',
+      });
     }
   };
 
@@ -100,7 +129,8 @@ export default function VersionManager({
               showNotification(
                 language === 'fr'
                   ? `Mémoire saturée : la version "${oldest.name}" a été nettoyée.`
-                  : `Storage full: version "${oldest.name}" was automatically pruned.`
+                  : `Storage full: version "${oldest.name}" was automatically pruned.`,
+                'warning'
               );
               return true;
             }
@@ -113,8 +143,11 @@ export default function VersionManager({
           language === 'fr'
             ? "La mémoire locale est saturée (Quota de 5 Mo dépassé). Veuillez supprimer d'anciennes versions pour libérer de l'espace ou vider le stockage."
             : 'Local storage is full (5MB quota exceeded). Please delete older versions or clear the storage in settings.';
-        alert(errorMsg);
-        setMessage(language === 'fr' ? 'Erreur : Mémoire saturée !' : 'Error: Storage full!');
+        pushToast({
+          variant: 'error',
+          message: language === 'fr' ? 'Mémoire locale saturée' : 'Local storage is full',
+          description: errorMsg,
+        });
       } else {
         console.error('LocalStorage write failed:', e);
       }
@@ -145,13 +178,16 @@ export default function VersionManager({
       const online = await apiService.checkHealth();
       if (online && apiService.isLoggedIn()) {
         const cloudVersions = await apiService.fetchVersions();
-        setVersions(cloudVersions);
+        const visibleCloudVersions = cloudVersions.filter(
+          (v) => !pendingCloudDeletesRef.current.has(v.id)
+        );
+        setVersions(visibleCloudVersions);
         setIsCloud(true);
-        if (!activeVersion && cloudVersions.length > 0) {
+        if (!activeVersion && visibleCloudVersions.length > 0) {
           setActiveVersion({
-            id: cloudVersions[0].id,
-            name: cloudVersions[0].name,
-            isLocked: cloudVersions[0].isLocked,
+            id: visibleCloudVersions[0].id,
+            name: visibleCloudVersions[0].name,
+            isLocked: visibleCloudVersions[0].isLocked,
           });
         }
         setIsLoading(false);
@@ -246,6 +282,21 @@ export default function VersionManager({
     return initialVersion ? [initialVersion, ...keptOthers] : keptOthers;
   };
 
+  const filterVisibleCloudVersions = (list: SavedVersion[]): SavedVersion[] =>
+    list.filter((v) => !pendingCloudDeletesRef.current.has(v.id));
+
+  const showNotification = (
+    msg: string,
+    variant: ToastInput['variant'] = 'info',
+    action?: ToastInput['action']
+  ) => {
+    pushToast({
+      variant,
+      message: msg,
+      action,
+    });
+  };
+
   const handleManualUpdate = async () => {
     if (!activeVersion) return;
     setIsLoading(true);
@@ -262,11 +313,12 @@ export default function VersionManager({
     try {
       if (isCloud) {
         await apiService.saveVersion(activeVersion.name, targetData, activeVersion.isLocked);
-        // Refresh version list
-        const cloudVersions = await apiService.fetchVersions();
+        const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
         setVersions(cloudVersions);
         showNotification(
-          language === 'fr' ? 'Version active mise à jour sur le Cloud !' : 'Active version updated on Cloud!'
+          isFrench ? 'Version active enregistrée sur le Cloud' : 'Active version saved to Cloud',
+          'success',
+          buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
         );
       } else {
         const stored = localStorage.getItem('ats_resumes_history');
@@ -277,22 +329,25 @@ export default function VersionManager({
               ? {
                   ...v,
                   data: targetData,
-                  updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
+                  updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
                     hour: '2-digit',
                     minute: '2-digit',
                   }),
                 }
               : v
           );
-          safeSetLocalStorage('ats_resumes_history', JSON.stringify(updated));
-          setVersions(updated);
-          showNotification(
-            language === 'fr' ? 'Version active mise à jour localement !' : 'Active version updated locally!'
-          );
+          if (safeSetLocalStorage('ats_resumes_history', JSON.stringify(updated))) {
+            setVersions(updated);
+            showNotification(
+              isFrench ? 'Version active enregistrée localement' : 'Active version saved locally',
+              'success',
+              buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
+            );
+          }
         }
       }
-    } catch (err) {
-      showNotification(language === 'fr' ? 'Échec de la mise à jour' : 'Update failed');
+    } catch {
+      showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
     } finally {
       setIsLoading(false);
     }
@@ -302,6 +357,7 @@ export default function VersionManager({
     e.preventDefault();
     if (!newVersionName.trim()) return;
 
+    const trimmedName = newVersionName.trim();
     const targetData = {
       ...data,
       styleSettings: data.styleSettings || {
@@ -315,11 +371,10 @@ export default function VersionManager({
     if (isCloud) {
       setIsLoading(true);
       try {
-        const saved = await apiService.saveVersion(newVersionName.trim(), targetData);
-        // Refresh version list
-        const cloudVersions = await apiService.fetchVersions();
+        const saved = await apiService.saveVersion(trimmedName, targetData);
+        const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
         setVersions(cloudVersions);
-        const matched = cloudVersions.find((v) => v.name === newVersionName.trim());
+        const matched = cloudVersions.find((v) => v.name === trimmedName);
         if (matched) {
           setActiveVersion({ id: matched.id, name: matched.name, isLocked: matched.isLocked });
         } else {
@@ -327,10 +382,14 @@ export default function VersionManager({
         }
         setNewVersionName('');
         showNotification(
-          language === 'fr' ? 'Nouvelle version sauvegardée sur le Cloud !' : 'New version saved to Cloud!'
+          isFrench
+            ? `Version « ${trimmedName} » enregistrée sur le Cloud`
+            : `Version "${trimmedName}" saved to Cloud`,
+          'success',
+          buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
         );
-      } catch (err: any) {
-        showNotification(language === 'fr' ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed');
+      } catch {
+        showNotification(isFrench ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed', 'error');
       } finally {
         setIsLoading(false);
       }
@@ -340,8 +399,8 @@ export default function VersionManager({
     // Local Storage Save
     const newVersion: SavedVersion = {
       id: Date.now().toString(),
-      name: newVersionName.trim(),
-      updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
+      name: trimmedName,
+      updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -355,7 +414,11 @@ export default function VersionManager({
       setActiveVersion({ id: newVersion.id, name: newVersion.name, isLocked: false });
       setNewVersionName('');
       showNotification(
-        language === 'fr' ? 'Nouvelle version sauvegardée localement !' : 'New version saved locally!'
+        isFrench
+          ? `Version « ${trimmedName} » enregistrée localement`
+          : `Version "${trimmedName}" saved locally`,
+        'success',
+        buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
       );
     }
   };
@@ -363,17 +426,21 @@ export default function VersionManager({
   const handleLoad = (version: SavedVersion) => {
     onLoad(version.data);
     setActiveVersion({ id: version.id, name: version.name, isLocked: version.isLocked });
-    showNotification(language === 'fr' ? `Version "${version.name}" chargée !` : `Loaded "${version.name}"!`);
+    showNotification(
+      isFrench ? `Version « ${version.name} » chargée` : `Loaded "${version.name}"`,
+      'success',
+      buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
+    );
   };
 
   const handleDuplicate = async (version: SavedVersion) => {
-    const duplicatedName = `${version.name} (${language === 'fr' ? 'Copie' : 'Copy'})`;
+    const duplicatedName = `${version.name} (${isFrench ? 'Copie' : 'Copy'})`;
 
     if (isCloud) {
       setIsLoading(true);
       try {
         const saved = await apiService.saveVersion(duplicatedName, version.data);
-        const cloudVersions = await apiService.fetchVersions();
+        const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
         setVersions(cloudVersions);
         const matched = cloudVersions.find((v) => v.name === duplicatedName);
         if (matched) {
@@ -381,9 +448,15 @@ export default function VersionManager({
         } else {
           setActiveVersion({ id: saved.id, name: saved.name, isLocked: saved.isLocked });
         }
-        showNotification(language === 'fr' ? 'Version dupliquée sur le Cloud !' : 'Version duplicated on Cloud!');
-      } catch (err) {
-        showNotification(language === 'fr' ? 'Échec de duplication Cloud' : 'Cloud duplication failed');
+        showNotification(
+          isFrench
+            ? `Version dupliquée : « ${duplicatedName} »`
+            : `Version duplicated: "${duplicatedName}"`,
+          'success',
+          buildNextStepAction('editor', 'Éditer le CV', 'Edit CV')
+        );
+      } catch {
+        showNotification(isFrench ? 'Échec de duplication Cloud' : 'Cloud duplication failed', 'error');
       } finally {
         setIsLoading(false);
       }
@@ -394,7 +467,7 @@ export default function VersionManager({
     const duplicated: SavedVersion = {
       id: Date.now().toString(),
       name: duplicatedName,
-      updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
+      updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -406,20 +479,26 @@ export default function VersionManager({
       setVersions(updated);
       setActiveVersion({ id: duplicated.id, name: duplicated.name, isLocked: false });
       showNotification(
-        language === 'fr' ? 'Version dupliquée localement !' : 'Version duplicated locally!'
+        isFrench
+          ? `Version dupliquée : « ${duplicatedName} »`
+          : `Version duplicated: "${duplicatedName}"`,
+        'success',
+        buildNextStepAction('editor', 'Éditer le CV', 'Edit CV')
       );
     }
   };
 
   const handleRename = async (id: string, currentName: string) => {
     if (id === 'initial') {
-      alert(language === 'fr' ? 'Impossible de renommer la version initiale.' : 'Cannot rename the initial version.');
+      showNotification(
+        isFrench ? 'Impossible de renommer la version initiale.' : 'Cannot rename the initial version.',
+        'warning'
+      );
       return;
     }
-    const promptMsg =
-      language === 'fr'
-        ? `Entrez le nouveau nom pour la version "${currentName}" :`
-        : `Enter the new name for version "${currentName}":`;
+    const promptMsg = isFrench
+      ? `Entrez le nouveau nom pour la version "${currentName}" :`
+      : `Enter the new name for version "${currentName}":`;
     const newName = window.prompt(promptMsg, currentName);
     if (newName === null) return; // Cancelled
 
@@ -429,7 +508,10 @@ export default function VersionManager({
     // Check if duplicate name in local state
     const isDuplicate = versions.some((v) => v.name.toLowerCase() === trimmed.toLowerCase());
     if (isDuplicate) {
-      alert(language === 'fr' ? 'Une version avec ce nom existe déjà.' : 'A version with this name already exists.');
+      showNotification(
+        isFrench ? 'Une version avec ce nom existe déjà.' : 'A version with this name already exists.',
+        'warning'
+      );
       return;
     }
 
@@ -444,7 +526,7 @@ export default function VersionManager({
           await apiService.deleteVersion(id);
 
           // Refresh from cloud to get updated IDs and order
-          const cloudVersions = await apiService.fetchVersions();
+          const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
           setVersions(cloudVersions);
 
           // If the renamed version was the active one, update its name and active state
@@ -456,7 +538,10 @@ export default function VersionManager({
               isLocked: matched ? matched.isLocked : saved.isLocked,
             });
           }
-          showNotification(language === 'fr' ? 'Version renommée sur le Cloud !' : 'Version renamed on Cloud!');
+          showNotification(
+            isFrench ? `Version renommée en « ${trimmed} »` : `Version renamed to "${trimmed}"`,
+            'success'
+          );
         }
       } else {
         // Local Storage Rename
@@ -468,89 +553,152 @@ export default function VersionManager({
               ? {
                   ...v,
                   name: trimmed,
-                  updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
+                  updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
                     hour: '2-digit',
                     minute: '2-digit',
                   }),
                 }
               : v
           );
-          safeSetLocalStorage('ats_resumes_history', JSON.stringify(updated));
-          setVersions(updated);
-
-          if (activeVersion?.id === id) {
-            setActiveVersion({ ...activeVersion, name: trimmed });
+          if (safeSetLocalStorage('ats_resumes_history', JSON.stringify(updated))) {
+            setVersions(updated);
+            if (activeVersion?.id === id) {
+              setActiveVersion({ ...activeVersion, name: trimmed });
+            }
+            showNotification(
+              isFrench ? `Version renommée en « ${trimmed} »` : `Version renamed to "${trimmed}"`,
+              'success'
+            );
           }
-          showNotification(language === 'fr' ? 'Version renommée localement !' : 'Version renamed locally!');
         }
       }
 
       // Dispatch storage change event to sync with other components
       window.dispatchEvent(new Event('ats_resumes_history_changed'));
-    } catch (err) {
-      showNotification(language === 'fr' ? 'Échec du renommage' : 'Rename failed');
+    } catch {
+      showNotification(isFrench ? 'Échec du renommage' : 'Rename failed', 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleDelete = (id: string, name: string) => {
     if (id === 'initial') {
-      alert(language === 'fr' ? 'Impossible de supprimer la version initiale.' : 'Cannot delete the initial version.');
+      showNotification(
+        isFrench ? 'Impossible de supprimer la version initiale.' : 'Cannot delete the initial version.',
+        'warning'
+      );
       return;
     }
-    const confirmMsg =
-      language === 'fr'
-        ? `Supprimer définitivement la version "${name}" ?`
-        : `Are you sure you want to delete "${name}"?`;
-    if (!window.confirm(confirmMsg)) return;
 
+    const deletedIndex = versions.findIndex((v) => v.id === id);
+    if (deletedIndex === -1) return;
+
+    const deletedVersion = versions[deletedIndex];
+    if (deletedVersion.isLocked) return;
+
+    const wasActive = activeVersion?.id === id;
+    const previousActive = activeVersion;
+    const wasDefault = defaultVersionId === id;
     const remainingVersions = versions.filter((v) => v.id !== id);
 
-    if (isCloud) {
-      setIsLoading(true);
-      try {
-        const success = await apiService.deleteVersion(id);
-        if (success) {
-          setVersions(remainingVersions);
-          if (activeVersion?.id === id && remainingVersions.length > 0) {
-            setActiveVersion({
-              id: remainingVersions[0].id,
-              name: remainingVersions[0].name,
-              isLocked: remainingVersions[0].isLocked,
-            });
-            onLoad(remainingVersions[0].data);
-          }
-          showNotification(language === 'fr' ? 'Version supprimée du Cloud.' : 'Version deleted from Cloud.');
-        }
-      } catch (err) {
-        showNotification(language === 'fr' ? 'Échec de suppression Cloud' : 'Cloud deletion failed');
-      } finally {
-        setIsLoading(false);
+    if (!isCloud) {
+      if (!safeSetLocalStorage('ats_resumes_history', JSON.stringify(remainingVersions))) {
+        return;
       }
-      return;
+    } else {
+      pendingCloudDeletesRef.current.add(id);
     }
 
-    // Local Storage Delete
-    if (safeSetLocalStorage('ats_resumes_history', JSON.stringify(remainingVersions))) {
-      setVersions(remainingVersions);
-      if (activeVersion?.id === id && remainingVersions.length > 0) {
-        setActiveVersion({
-          id: remainingVersions[0].id,
-          name: remainingVersions[0].name,
-          isLocked: remainingVersions[0].isLocked,
-        });
-        onLoad(remainingVersions[0].data);
-      }
-      showNotification(language === 'fr' ? 'Version locale supprimée.' : 'Local version deleted.');
+    setVersions(remainingVersions);
+    if (wasDefault) {
+      localStorage.removeItem('ats_default_cv_version_id');
+      setDefaultVersionId(null);
     }
+    if (wasActive && remainingVersions.length > 0) {
+      setActiveVersion({
+        id: remainingVersions[0].id,
+        name: remainingVersions[0].name,
+        isLocked: remainingVersions[0].isLocked,
+      });
+      onLoad(remainingVersions[0].data);
+    }
+
+    const restoreDeletedVersion = () => {
+      pendingCloudDeletesRef.current.delete(id);
+
+      if (!isCloud) {
+        let baseList = remainingVersions;
+        try {
+          const stored = localStorage.getItem('ats_resumes_history');
+          if (stored) {
+            baseList = JSON.parse(stored) as SavedVersion[];
+          }
+        } catch {
+          // Fallback to remainingVersions snapshot
+        }
+        const restored = restoreItemAtIndex(baseList, deletedVersion, deletedIndex, (v) => v.id);
+        safeSetLocalStorage('ats_resumes_history', JSON.stringify(restored));
+        setVersions(restored);
+      } else {
+        setVersions((prev) =>
+          restoreItemAtIndex(prev, deletedVersion, deletedIndex, (v) => v.id)
+        );
+      }
+
+      if (wasDefault) {
+        localStorage.setItem('ats_default_cv_version_id', deletedVersion.id);
+        setDefaultVersionId(deletedVersion.id);
+      }
+      if (wasActive && previousActive) {
+        setActiveVersion(previousActive);
+        onLoad(deletedVersion.data);
+      }
+    };
+
+    pushToast({
+      variant: 'warning',
+      message: isFrench ? `Version « ${name} » supprimée` : `Version "${name}" deleted`,
+      description: isFrench
+        ? 'Cliquez sur Annuler pour restaurer cette version.'
+        : 'Click Undo to restore this version.',
+      durationMs: UNDO_TOAST_DURATION_MS,
+      onUndo: restoreDeletedVersion,
+      onCommit: isCloud
+        ? async () => {
+            pendingCloudDeletesRef.current.delete(id);
+            try {
+              const success = await apiService.deleteVersion(id);
+              if (!success) {
+                throw new Error('Delete failed');
+              }
+            } catch {
+              setVersions((prev) =>
+                restoreItemAtIndex(prev, deletedVersion, deletedIndex, (v) => v.id)
+              );
+              if (wasDefault) {
+                localStorage.setItem('ats_default_cv_version_id', deletedVersion.id);
+                setDefaultVersionId(deletedVersion.id);
+              }
+              pushToast({
+                variant: 'error',
+                message: isFrench
+                  ? 'Échec de la suppression Cloud — version restaurée'
+                  : 'Cloud deletion failed — version restored',
+              });
+            }
+          }
+        : undefined,
+    });
   };
 
   const handleToggleLock = async (versionId: string) => {
     setIsLoading(true);
+    let toggledLocked = false;
     const updatedVersions = versions.map((v) => {
       if (v.id === versionId) {
         const nextLock = !v.isLocked;
+        toggledLocked = nextLock;
         // If currently active, sync the activeVersion state
         if (activeVersion?.id === versionId) {
           setActiveVersion({ ...activeVersion, isLocked: nextLock });
@@ -562,32 +710,33 @@ export default function VersionManager({
 
     try {
       if (isCloud) {
-        // Sync to cloud
         const target = updatedVersions.find((v) => v.id === versionId);
         if (target) {
           await apiService.saveVersion(target.name, target.data, target.isLocked);
         }
-        const cloudVersions = await apiService.fetchVersions();
+        const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
         setVersions(cloudVersions);
-        showNotification(language === 'fr' ? 'Statut de verrouillage mis à jour !' : 'Lock status updated!');
       } else {
         safeSetLocalStorage('ats_resumes_history', JSON.stringify(updatedVersions));
         setVersions(updatedVersions);
-        showNotification(language === 'fr' ? 'Statut de verrouillage mis à jour !' : 'Lock status updated!');
       }
-    } catch (err) {
-      showNotification(language === 'fr' ? 'Échec de la mise à jour' : 'Update failed');
+      showNotification(
+        toggledLocked
+          ? isFrench
+            ? 'Version verrouillée (protégée contre l’écrasement)'
+            : 'Version locked (protected from overwrite)'
+          : isFrench
+          ? 'Version déverrouillée'
+          : 'Version unlocked',
+        'info'
+      );
+    } catch {
+      showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const showNotification = (msg: string) => {
-    setMessage(msg);
-    setTimeout(() => setMessage(''), 3000);
-  };
-
-  const isFrench = language === 'fr';
   const titleText = isCloud
     ? isFrench
       ? 'Gestionnaire de Versions (Cloud)'
@@ -598,14 +747,6 @@ export default function VersionManager({
 
   const renderInnerContent = () => (
     <div className="space-y-4">
-      {message && (
-        <div
-          role="status"
-          className="p-2.5 bg-accent-subtle/70 dark:bg-indigo-950/40 text-accent dark:text-indigo-300 border border-accent-border dark:border-indigo-900/60 rounded-[var(--radius-control)] text-xs text-center font-medium"
-        >
-          {message}
-        </div>
-      )}
 
       {activeVersion && (
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-3.5 bg-accent-subtle/50 dark:bg-indigo-950/25 border border-accent-border/80 dark:border-indigo-900/60 rounded-[var(--radius-card)]">
@@ -800,26 +941,29 @@ export default function VersionManager({
 
   if (isOpenModal !== undefined) {
     return (
-      <Modal
-        isOpen={isOpenModal}
-        onClose={() => onCloseModal?.()}
-        title={titleText}
-        icon={isCloud ? Cloud : Database}
-        iconClassName={isCloud ? 'text-status-success dark:text-emerald-400 shrink-0' : 'text-accent shrink-0'}
-        size="lg"
-        language={language}
-        footer={
-          <button
-            type="button"
-            onClick={() => onCloseModal?.()}
-            className={MODAL_SECONDARY_BTN_CLASS}
-          >
-            {isFrench ? 'Fermer' : 'Close'}
-          </button>
-        }
-      >
-        {renderInnerContent()}
-      </Modal>
+      <>
+        <Modal
+          isOpen={isOpenModal}
+          onClose={() => onCloseModal?.()}
+          title={titleText}
+          icon={isCloud ? Cloud : Database}
+          iconClassName={isCloud ? 'text-status-success dark:text-emerald-400 shrink-0' : 'text-accent shrink-0'}
+          size="lg"
+          language={language}
+          footer={
+            <button
+              type="button"
+              onClick={() => onCloseModal?.()}
+              className={MODAL_SECONDARY_BTN_CLASS}
+            >
+              {isFrench ? 'Fermer' : 'Close'}
+            </button>
+          }
+        >
+          {renderInnerContent()}
+        </Modal>
+        {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
+      </>
     );
   }
 
@@ -850,6 +994,7 @@ export default function VersionManager({
           {renderInnerContent()}
         </div>
       )}
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </div>
   );
 }

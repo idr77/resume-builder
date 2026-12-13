@@ -15,8 +15,10 @@ import type { ResumeData } from '../../types/resume';
 import PDFTemplate from './PDFTemplate';
 import CoverLetterPDFTemplate from './CoverLetterPDFTemplate';
 import StyleControls from './StyleControls';
-import { AppIcon } from '../Common/AppIcon';
+import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -32,6 +34,7 @@ export interface PdfStudioProps {
   downloadPdfLabel: string;
   compactHeader?: boolean;
   onGoToCoverLetterEditor?: () => void;
+  onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
 }
 
 /**
@@ -55,10 +58,32 @@ export default function PdfStudio({
   downloadPdfLabel,
   compactHeader = false,
   onGoToCoverLetterEditor,
+  onNavigateWorkflow,
 }: PdfStudioProps) {
   const isFrench = resumeData.language === 'fr';
   const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
   const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+
+  const handlePdfDownloadClick = () => {
+    pushToast({
+      variant: 'success',
+      message:
+        previewTab === 'cv'
+          ? isFrench
+            ? 'PDF du CV téléchargé'
+            : 'CV PDF downloaded'
+          : isFrench
+          ? 'PDF de la lettre téléchargé'
+          : 'Cover letter PDF downloaded',
+      action: onNavigateWorkflow
+        ? {
+            label: isFrench ? 'Suivre une candidature' : 'Track application',
+            onClick: () => onNavigateWorkflow('tracker'),
+          }
+        : undefined,
+    });
+  };
 
   const memoizedPdfDocument = useMemo(() => {
     return previewTab === 'cv'
@@ -203,6 +228,7 @@ export default function PdfStudio({
                 ? `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Resume.pdf`
                 : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
             }
+            onClick={handlePdfDownloadClick}
             className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 sm:px-4 py-1.5 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold transition-colors duration-[var(--duration-fast)] shrink-0 cursor-pointer"
           >
             {({ loading }) => (
@@ -277,6 +303,7 @@ export default function PdfStudio({
           </PDFViewer>
         )}
       </main>
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />}
     </div>
   );
 }

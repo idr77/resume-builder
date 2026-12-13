@@ -10,6 +10,9 @@ import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
 import { Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp } from 'lucide-react';
 import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
+import { ToastContainer } from './components/Common/Toast';
+import { ToastContext } from './components/Common/ToastContext';
+import { useToastQueue } from './utils/toastQueue';
 
 const PdfStudio = lazy(() => import('./components/Preview/PdfStudio'));
 import VersionManager from './components/Form/VersionManager';
@@ -91,6 +94,11 @@ function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('app_theme') as 'light' | 'dark') || 'light';
   });
+  const { toasts, pushToast, dismissToast, clearToasts } = useToastQueue();
+  const toastContextValue = useMemo(
+    () => ({ pushToast, dismissToast, clearToasts }),
+    [pushToast, dismissToast, clearToasts]
+  );
 
   useEffect(() => {
     if (theme === 'dark') {
@@ -254,6 +262,15 @@ function App() {
             setActiveVersion({ id: saved.id, name: saved.name, isLocked: false });
             setCvSaveStatus('saved');
             window.dispatchEvent(new Event('ats_resumes_history_changed'));
+            pushToast({
+              variant: 'info',
+              message: resumeData.language === 'fr'
+                ? `Nouvelle branche « ${saved.name} » créée`
+                : `New branch "${saved.name}" created`,
+              description: resumeData.language === 'fr'
+                ? 'La version verrouillée d’origine reste intacte.'
+                : 'The original locked version remains untouched.',
+            });
           } else {
             const stored = localStorage.getItem('ats_resumes_history');
             const history = stored ? JSON.parse(stored) as any[] : [];
@@ -274,6 +291,15 @@ function App() {
             setCvSaveStatus('saved');
             // Force a reload of versions list in VersionManager component
             window.dispatchEvent(new Event('ats_resumes_history_changed'));
+            pushToast({
+              variant: 'info',
+              message: resumeData.language === 'fr'
+                ? `Nouvelle branche « ${nextName} » créée`
+                : `New branch "${nextName}" created`,
+              description: resumeData.language === 'fr'
+                ? 'La version verrouillée d’origine reste intacte.'
+                : 'The original locked version remains untouched.',
+            });
           }
         } catch (err) {
           console.error("Auto-branch save failed", err);
@@ -337,6 +363,15 @@ function App() {
   const atsResult = useMemo(() => analyzeResumeMatch(resumeData, aiKeywords), [resumeData, aiKeywords]);
 
   const handleImport = async (text: string) => {
+    const isFr = resumeData.language === 'fr';
+    if (!text.trim()) {
+      pushToast({
+        variant: 'warning',
+        message: isFr ? 'Aucun texte à importer' : 'No text to import',
+      });
+      return;
+    }
+
     try {
       const parsed = JSON.parse(text);
       if (parsed && typeof parsed === 'object' && parsed.personalInfo) {
@@ -362,6 +397,17 @@ function App() {
         };
         setResumeData(nextData);
         setDebouncedResumeData(nextData);
+        pushToast({
+          variant: 'success',
+          message: isFr ? 'CV JSON importé avec succès' : 'JSON CV imported successfully',
+          description: isFr
+            ? 'Vérifiez vos rubriques ou lancez un matching ATS.'
+            : 'Review your sections or run ATS matching.',
+          action: {
+            label: isFr ? 'Matching ATS' : 'ATS Matching',
+            onClick: () => handleSelectWorkflowTab('ats'),
+          },
+        });
         return;
       }
     } catch (e) {
@@ -392,9 +438,21 @@ function App() {
       personalInfo: { ...resumeData.personalInfo, fullName, email },
       summary: summaryParts.join('\n') || resumeData.summary
     });
+    pushToast({
+      variant: 'success',
+      message: isFr ? 'CV importé avec succès' : 'CV imported successfully',
+      description: isFr
+        ? 'Complétez les sections puis testez le matching ATS.'
+        : 'Complete your sections and test ATS matching.',
+      action: {
+        label: isFr ? 'Matching ATS' : 'ATS Matching',
+        onClick: () => handleSelectWorkflowTab('ats'),
+      },
+    });
   };
 
   const handleExport = () => {
+    const isFr = resumeData.language === 'fr';
     // Remove the targetJobDescription from export to keep it strictly resume content
     const { targetJobDescription, ...exportData } = resumeData;
     const dataStr = encodeURIComponent(JSON.stringify(exportData, null, 2));
@@ -404,17 +462,38 @@ function App() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    pushToast({
+      variant: 'success',
+      message: isFr ? 'CV exporté en JSON' : 'CV exported to JSON',
+      description: isFr ? 'Fichier resume_data.json téléchargé.' : 'File resume_data.json downloaded.',
+      action: workflowTab !== 'preview'
+        ? {
+            label: isFr ? 'Aperçu PDF' : 'PDF Preview',
+            onClick: () => handleSelectWorkflowTab('preview'),
+          }
+        : undefined,
+    });
   };
 
   const t = getTranslation(resumeData.language).app;
 
   const handleTranslate = async (targetLang: 'en' | 'fr') => {
+    const isFr = resumeData.language === 'fr';
     const online = await apiService.checkHealth();
     const isCloudConnected = online && apiService.isLoggedIn();
     const apiKey = localStorage.getItem('gemini_api_key');
 
     if (!apiKey && !isCloudConnected) {
-      alert(t.translationError);
+      pushToast({
+        variant: 'warning',
+        message: isFr
+          ? 'Clé API Gemini requise pour traduire le CV'
+          : 'Gemini API key required to translate CV',
+        action: {
+          label: isFr ? 'Paramètres' : 'Settings',
+          onClick: () => setShowSettings(true),
+        },
+      });
       setShowSettings(true);
       return;
     }
@@ -446,8 +525,21 @@ function App() {
         targetJobDescription: resumeData.targetJobDescription,
         language: targetLang,
       });
+      pushToast({
+        variant: 'success',
+        message: targetLang === 'fr' ? 'CV traduit en français' : 'CV translated to English',
+        action: workflowTab !== 'preview'
+          ? {
+              label: targetLang === 'fr' ? 'Aperçu PDF' : 'PDF Preview',
+              onClick: () => handleSelectWorkflowTab('preview'),
+            }
+          : undefined,
+      });
     } catch (e) {
-      alert(t.translationError);
+      pushToast({
+        variant: 'error',
+        message: t.translationError,
+      });
     } finally {
       setIsTranslating(false);
     }
@@ -556,11 +648,13 @@ function App() {
         downloadPdfLabel={t.downloadPdf}
         compactHeader={compactHeader}
         onGoToCoverLetterEditor={handleGoToCoverLetterEditor}
+        onNavigateWorkflow={handleSelectWorkflowTab}
       />
     </Suspense>
   );
 
   return (
+    <ToastContext.Provider value={toastContextValue}>
     <div className="flex flex-col h-[100dvh] bg-surface-canvas dark:bg-gray-950 text-ink-primary dark:text-gray-100 font-sans overflow-hidden transition-colors duration-[var(--duration-base)]">
       {/* Top Main Navigation Bar */}
       <header className="px-3 sm:px-5 h-14 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center gap-2 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 z-20 shrink-0">
@@ -806,6 +900,7 @@ function App() {
                   setActiveVersion={setActiveVersion}
                   onOpenVersions={() => setShowVersionModal(true)}
                   requestedSection={requestedEditorSection}
+                  onNavigateWorkflow={handleSelectWorkflowTab}
                 />
               </div>
             </div>
@@ -844,7 +939,8 @@ function App() {
                 data={resumeData} 
                 onChange={setResumeData} 
                 result={atsResult} 
-                setAiKeywords={setAiKeywords} 
+                setAiKeywords={setAiKeywords}
+                onNavigateWorkflow={handleSelectWorkflowTab}
               />
             </div>
 
@@ -871,12 +967,16 @@ function App() {
                 activeResumeData={resumeData}
                 onBack={() => setSelectedApplication(null)}
                 onUpdate={async (updated) => {
-                  setSelectedApplication(updated);
+                  setSelectedApplication((prev) =>
+                    prev && prev.id === updated.id ? updated : prev
+                  );
                   try {
                     const online = await apiService.checkHealth();
                     if (online && apiService.isLoggedIn()) {
                       const saved = await apiService.saveApplication(updated);
-                      setSelectedApplication(saved);
+                      setSelectedApplication((prev) =>
+                        prev && prev.id === saved.id ? saved : prev
+                      );
                       return;
                     }
                   } catch (err) {
@@ -892,9 +992,15 @@ function App() {
                     } catch (e: any) {
                       console.error('Error updating application in localStorage:', e);
                       if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
-                        alert(resumeData.language === 'fr'
-                          ? "Erreur : Mémoire locale saturée. Impossible d'enregistrer la candidature."
-                          : "Error: Local storage is full. Unable to save the application updates.");
+                        pushToast({
+                          variant: 'error',
+                          message: resumeData.language === 'fr'
+                            ? 'Mémoire locale saturée'
+                            : 'Local storage is full',
+                          description: resumeData.language === 'fr'
+                            ? "Impossible d'enregistrer les modifications de la candidature."
+                            : 'Unable to save the application updates.',
+                        });
                       }
                     }
                   }
@@ -980,8 +1086,11 @@ function App() {
         setActiveVersion={setActiveVersion}
         isOpenModal={showVersionModal}
         onCloseModal={() => setShowVersionModal(false)}
+        onNavigateWorkflow={handleSelectWorkflowTab}
       />
     </div>
+    <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />
+    </ToastContext.Provider>
   );
 }
 

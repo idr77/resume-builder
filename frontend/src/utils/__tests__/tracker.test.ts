@@ -12,6 +12,8 @@ import {
 } from '../trackerHelpers';
 import ApplicationTracker from '../../components/Tracker/ApplicationTracker';
 import ApplicationDetail from '../../components/Tracker/ApplicationDetail';
+import { ToastProvider } from '../../components/Common/ToastContext';
+import { restoreItemAtIndex } from '../toastQueue';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -311,5 +313,35 @@ describe('Job Tracker & Application Detail UI (US-F18)', () => {
     expect(html).toContain('dark:bg-gray-900');
     expect(html).toContain('dark:text-gray-100');
     expect(html).toContain('stroke-width="1.75"');
+  });
+
+  it('supports reversible undo restoration for deleted applications and interview steps inside ToastProvider (US-F20)', () => {
+    const remainingApps = sampleApps.filter((a) => a.id !== 'app-interview');
+    const restoredApps = restoreItemAtIndex(remainingApps, sampleApps[1], 1, (a) => a.id);
+    expect(restoredApps.map((a) => a.id)).toEqual([
+      'app-draft',
+      'app-interview',
+      'app-offer',
+      'app-rejected',
+    ]);
+
+    const steps = sampleApps[1].interviewSteps;
+    const remainingSteps = steps.filter((s) => s.id !== 's1');
+    const restoredSteps = restoreItemAtIndex(remainingSteps, steps[0], 0, (s) => s.id);
+    expect(restoredSteps.map((s) => s.id)).toEqual(['s1', 's2']);
+
+    const hostedTrackerHtml = renderToStaticMarkup(
+      React.createElement(
+        ToastProvider,
+        { language: 'fr' },
+        React.createElement(ApplicationTracker, {
+          activeResumeData: baseResume,
+          onSelectApplication: () => {},
+          language: 'fr',
+          initialApplications: sampleApps,
+        })
+      )
+    );
+    expect(hostedTrackerHtml).toContain('data-testid="tracker-applications-grid"');
   });
 });

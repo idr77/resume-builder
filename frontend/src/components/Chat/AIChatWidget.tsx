@@ -16,6 +16,7 @@ import {
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import {
+  restoreClearedChatMessages,
   sendAiChatMessage,
   type ChatMessage,
 } from '../../utils/aiChatService';
@@ -26,7 +27,10 @@ import {
 } from '../../utils/geminiApiService';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon } from '../Common/AppIcon';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 import { apiService } from '../../utils/apiService';
+import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 
 interface Props {
   resumeData: ResumeData;
@@ -63,6 +67,8 @@ export default function AIChatWidget({
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -190,16 +196,51 @@ export default function AIChatWidget({
   };
 
   const handleClearHistory = () => {
+    const previousMessages = messages;
     setMessages([]);
     setError(null);
     setConfirmClear(false);
     sessionStorage.removeItem(STORAGE_KEY);
+
+    if (previousMessages.length > 0) {
+      pushToast({
+        variant: 'warning',
+        message: isFr ? 'Conversation effacée' : 'Conversation cleared',
+        description: isFr
+          ? `${previousMessages.length} message(s) supprimé(s).`
+          : `${previousMessages.length} message(s) removed.`,
+        durationMs: UNDO_TOAST_DURATION_MS,
+        onUndo: () => {
+          setMessages((prev) => {
+            const restored = restoreClearedChatMessages(prev, previousMessages);
+            try {
+              sessionStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+            } catch (e) {
+              console.warn('Could not restore chat messages to sessionStorage:', e);
+            }
+            return restored;
+          });
+          setIsOpen(true);
+        },
+      });
+    }
   };
 
-  const handleCopyMessage = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
+  const handleCopyMessage = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId(null), 2000);
+      pushToast({
+        variant: 'success',
+        message: isFr ? 'Réponse copiée dans le presse-papiers' : 'Reply copied to clipboard',
+      });
+    } catch {
+      pushToast({
+        variant: 'error',
+        message: isFr ? 'Impossible de copier la réponse.' : 'Could not copy reply.',
+      });
+    }
   };
 
   const handleSaveInlineApiKey = (e: React.FormEvent) => {
@@ -210,6 +251,10 @@ export default function AIChatWidget({
     setShowKeyInput(false);
     setKeyDraft('');
     setError(null);
+    pushToast({
+      variant: 'success',
+      message: isFr ? 'Clé API Gemini enregistrée' : 'Gemini API key saved',
+    });
   };
 
   // Quick suggestion prompts
@@ -610,6 +655,7 @@ export default function AIChatWidget({
           </div>
         </div>
       )}
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />}
     </>
   );
 }

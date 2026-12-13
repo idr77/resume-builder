@@ -19,7 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiService } from '../../utils/apiService';
-import { UNDO_TOAST_DURATION_MS, useToastQueue } from '../../utils/toastQueue';
+import { UNDO_TOAST_DURATION_MS, restoreItemAtIndex } from '../../utils/toastQueue';
 import {
   computeTrackerStatusCounts,
   filterApplications,
@@ -39,6 +39,7 @@ import {
   MODAL_TEXTAREA_CLASS,
 } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   activeResumeData: ResumeData;
@@ -75,24 +76,13 @@ export default function ApplicationTracker({
   const [roleTitle, setRoleTitle] = useState('');
   const [jobDescription, setJobDescription] = useState(activeResumeData.targetJobDescription || '');
 
-  const { toasts, pushToast, dismissToast } = useToastQueue();
-  const pendingCloudDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const pendingCloudDeletesRef = useRef<Set<string>>(new Set());
 
   const isFrench = language === 'fr';
 
   useEffect(() => {
     loadApplications();
-    const pendingDeletes = pendingCloudDeletesRef.current;
-    return () => {
-      // Flush any pending cloud deletes if user leaves the tracker view before the undo window ends
-      pendingDeletes.forEach((timerId, appId) => {
-        clearTimeout(timerId);
-        apiService.deleteApplication(appId).catch((err) => {
-          console.error('Failed to flush pending cloud deletion:', err);
-        });
-      });
-      pendingDeletes.clear();
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -122,7 +112,7 @@ export default function ApplicationTracker({
       const online = await apiService.checkHealth();
       if (online && apiService.isLoggedIn()) {
         const cloudApps = await apiService.fetchApplications();
-        setApplications(cloudApps);
+        setApplications(cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id)));
         setIsCloud(true);
         setIsLoading(false);
         return;
@@ -204,9 +194,9 @@ export default function ApplicationTracker({
     if (isCloud) {
       setIsLoading(true);
       try {
-        await apiService.saveApplication(newApp);
+        const savedApp = await apiService.saveApplication(newApp);
         const cloudApps = await apiService.fetchApplications();
-        setApplications(cloudApps);
+        setApplications(cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id)));
         setCompanyName('');
         setRoleTitle('');
         setJobDescription('');
@@ -216,6 +206,10 @@ export default function ApplicationTracker({
           message: isFrench
             ? `Candidature « ${createdCompany} » ajoutée`
             : `Application "${createdCompany}" added`,
+          action: {
+            label: isFrench ? 'Ouvrir la fiche' : 'Open details',
+            onClick: () => onSelectApplication(savedApp),
+          },
         });
       } catch {
         setTrackerError(
@@ -241,6 +235,10 @@ export default function ApplicationTracker({
       message: isFrench
         ? `Candidature « ${createdCompany} » ajoutée`
         : `Application "${createdCompany}" added`,
+      action: {
+        label: isFrench ? 'Ouvrir la fiche' : 'Open details',
+        onClick: () => onSelectApplication(newApp),
+      },
     });
   };
 
@@ -256,31 +254,7 @@ export default function ApplicationTracker({
     if (!isCloud) {
       persistLocalApplications(nextApps);
     } else {
-      // Deferred DELETE in Cloud mode so Undo cancels cleanly without losing DB record ID
-      const existingTimer = pendingCloudDeletesRef.current.get(id);
-      if (existingTimer) clearTimeout(existingTimer);
-
-      const timerId = setTimeout(async () => {
-        pendingCloudDeletesRef.current.delete(id);
-        try {
-          await apiService.deleteApplication(id);
-        } catch {
-          setApplications((prev) => {
-            if (prev.some((a) => a.id === deletedApp.id)) return prev;
-            const restored = [...prev];
-            restored.splice(Math.min(deletedIndex, restored.length), 0, deletedApp);
-            return restored;
-          });
-          pushToast({
-            variant: 'error',
-            message: isFrench
-              ? 'Échec de la suppression Cloud.'
-              : 'Cloud deletion failed.',
-          });
-        }
-      }, UNDO_TOAST_DURATION_MS + 350);
-
-      pendingCloudDeletesRef.current.set(id, timerId);
+      pendingCloudDeletesRef.current.add(id);
     }
 
     pushToast({
@@ -288,24 +262,57 @@ export default function ApplicationTracker({
       message: isFrench
         ? `Candidature « ${deletedApp.companyName} » supprimée`
         : `Application "${deletedApp.companyName}" deleted`,
+      description: isFrench
+        ? 'Cliquez sur Annuler pour restaurer cette candidature.'
+        : 'Click Undo to restore this application.',
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: () => {
-        const pendingTimer = pendingCloudDeletesRef.current.get(id);
-        if (pendingTimer) {
-          clearTimeout(pendingTimer);
-          pendingCloudDeletesRef.current.delete(id);
+        pendingCloudDeletesRef.current.delete(id);
+
+        if (!isCloud) {
+          let baseList = nextApps;
+          try {
+            const stored = localStorage.getItem('ats_applications_tracker');
+            if (stored) {
+              baseList = JSON.parse(stored) as JobApplication[];
+            }
+          } catch {
+            // Fallback to nextApps snapshot
+          }
+          const restoredLocal = restoreItemAtIndex(
+            baseList,
+            deletedApp,
+            deletedIndex,
+            (a) => a.id
+          );
+          persistLocalApplications(restoredLocal);
         }
 
-        setApplications((prev) => {
-          if (prev.some((a) => a.id === deletedApp.id)) return prev;
-          const restored = [...prev];
-          restored.splice(Math.min(deletedIndex, restored.length), 0, deletedApp);
-          if (!isCloud) {
-            persistLocalApplications(restored);
-          }
-          return restored;
-        });
+        setApplications((prev) =>
+          restoreItemAtIndex(prev, deletedApp, deletedIndex, (a) => a.id)
+        );
       },
+      onCommit: isCloud
+        ? async () => {
+            pendingCloudDeletesRef.current.delete(id);
+            try {
+              const ok = await apiService.deleteApplication(id);
+              if (!ok) {
+                throw new Error('Cloud delete failed');
+              }
+            } catch {
+              setApplications((prev) =>
+                restoreItemAtIndex(prev, deletedApp, deletedIndex, (a) => a.id)
+              );
+              pushToast({
+                variant: 'error',
+                message: isFrench
+                  ? 'Échec de la suppression Cloud — candidature restaurée'
+                  : 'Cloud deletion failed — application restored',
+              });
+            }
+          }
+        : undefined,
     });
   };
 
@@ -321,6 +328,9 @@ export default function ApplicationTracker({
     pushToast({
       variant: 'success',
       message: isFrench ? 'Export JSON téléchargé' : 'JSON export downloaded',
+      description: isFrench
+        ? `${applications.length} candidature(s) exportée(s).`
+        : `${applications.length} application(s) exported.`,
     });
   };
 
@@ -891,7 +901,7 @@ export default function ApplicationTracker({
         </p>
       </Modal>
 
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </div>
   );
 }

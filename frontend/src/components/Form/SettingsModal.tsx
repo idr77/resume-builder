@@ -30,6 +30,8 @@ import {
   MODAL_PRIMARY_BTN_CLASS,
   MODAL_SECONDARY_BTN_CLASS,
 } from '../Common/Modal';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   isOpen: boolean;
@@ -56,6 +58,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const [authError, setAuthError] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   const calculateStorageSizes = () => {
     let total = 0;
@@ -113,6 +116,10 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         console.warn('Could not sync API key to cloud:', e);
       }
     }
+    pushToast({
+      variant: 'success',
+      message: language === 'fr' ? 'Paramètres enregistrés' : 'Settings saved',
+    });
     onClose();
   };
 
@@ -208,6 +215,10 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    pushToast({
+      variant: 'success',
+      message: language === 'fr' ? 'Sauvegarde complète exportée' : 'Full backup exported',
+    });
   };
 
   const handleImportFullBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -288,6 +299,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -654,5 +666,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         </button>
       </div>
     </Modal>
+    {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
+    </>
   );
 }

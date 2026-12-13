@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Plus, Settings } from 'lucide-react';
 import { Toast, ToastContainer } from '../../components/Common/Toast';
+import { ToastProvider, useScopedToast } from '../../components/Common/ToastContext';
 import {
   DEFAULT_TOAST_DURATION_MS,
   MAX_VISIBLE_TOASTS,
@@ -12,6 +13,7 @@ import {
   enqueueToast,
   resolveToastDuration,
   resolveToastRole,
+  restoreItemAtIndex,
   scheduleToastDismissal,
   type ToastItem,
 } from '../toastQueue';
@@ -154,6 +156,60 @@ describe('Toast queue, timers & presentation (US-T08)', () => {
     );
     expect(populatedHtml).toContain('aria-label="Notifications"');
     expect(populatedHtml).toContain('Sauvegardé');
+    expect(populatedHtml).toContain('z-[60]');
+  });
+
+  it('restores deleted items at their original index without duplicates (US-F20)', () => {
+    const initial = [
+      { id: 'v1', name: 'Version 1' },
+      { id: 'v2', name: 'Version 2' },
+      { id: 'v3', name: 'Version 3' },
+    ];
+    const withoutMiddle = initial.filter((v) => v.id !== 'v2');
+
+    const restoredMiddle = restoreItemAtIndex(withoutMiddle, initial[1], 1, (v) => v.id);
+    expect(restoredMiddle.map((v) => v.id)).toEqual(['v1', 'v2', 'v3']);
+
+    // Idempotent when already present
+    const deduplicated = restoreItemAtIndex(restoredMiddle, initial[1], 0, (v) => v.id);
+    expect(deduplicated.map((v) => v.id)).toEqual(['v1', 'v2', 'v3']);
+
+    // Clamps out-of-range indices safely
+    const restoredEnd = restoreItemAtIndex(withoutMiddle, initial[1], 99, (v) => v.id);
+    expect(restoredEnd.map((v) => v.id)).toEqual(['v1', 'v3', 'v2']);
+  });
+
+  it('exposes hosted status via ToastProvider + useScopedToast and supports next-step actions (US-F20)', () => {
+    const Probe: React.FC = () => {
+      const { isHosted } = useScopedToast();
+      return React.createElement('span', { 'data-hosted': String(isHosted) });
+    };
+
+    const standaloneHtml = renderToStaticMarkup(React.createElement(Probe));
+    expect(standaloneHtml).toContain('data-hosted="false"');
+
+    const hostedHtml = renderToStaticMarkup(
+      React.createElement(
+        ToastProvider,
+        { language: 'fr' },
+        React.createElement(Probe)
+      )
+    );
+    expect(hostedHtml).toContain('data-hosted="true"');
+
+    const nextStepToastHtml = renderToStaticMarkup(
+      React.createElement(Toast, {
+        toast: createToastItem({
+          message: 'CV exporté en JSON',
+          variant: 'success',
+          action: { label: 'Aperçu PDF', onClick: () => {} },
+        }),
+        onDismiss: () => {},
+        lang: 'fr',
+      })
+    );
+    expect(nextStepToastHtml).toContain('CV exporté en JSON');
+    expect(nextStepToastHtml).toContain('Aperçu PDF');
   });
 });
 

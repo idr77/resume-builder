@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ResumeData } from '../../types/resume';
 import { deduplicateSynonyms } from '../../utils/atsOptimizer';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
@@ -21,15 +21,18 @@ import {
   Zap,
 } from 'lucide-react';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
-import { AppIcon } from '../Common/AppIcon';
+import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   data: ResumeData;
   onChange: (data: ResumeData) => void;
   result: OptimizationResult;
   setAiKeywords: (keywords: string[]) => void;
+  onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
 }
 
 const CARD_CLASS =
@@ -38,7 +41,13 @@ const CARD_CLASS =
 const SUB_CARD_CLASS =
   'bg-surface-subtle/60 dark:bg-gray-850/75 p-3.5 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 flex flex-col justify-between transition-colors duration-[var(--duration-fast)]';
 
-export default function OptimizationDashboard({ data, onChange, result, setAiKeywords }: Props) {
+export default function OptimizationDashboard({
+  data,
+  onChange,
+  result,
+  setAiKeywords,
+  onNavigateWorkflow,
+}: Props) {
   const lang = data.language;
   const isFrench = lang === 'fr';
   const [isExtracting, setIsExtracting] = useState(false);
@@ -49,6 +58,10 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
   const [aiAdvice, setAiAdvice] = useState<string>('');
   const [isGeneratingAdvice, setIsGeneratingAdvice] = useState(false);
   const [adviceError, setAdviceError] = useState<string>('');
+
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const latestDataRef = useRef<ResumeData>(data);
+  latestDataRef.current = data;
 
   const handleGenerateAiAdvice = async () => {
     setAdviceError('');
@@ -135,6 +148,16 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
       }
 
       setAiAdvice(response);
+      pushToast({
+        variant: 'success',
+        message: isFrench ? 'Audit ATS IA généré' : 'AI ATS audit generated',
+        action: onNavigateWorkflow
+          ? {
+              label: isFrench ? 'Éditer le CV' : 'Edit CV',
+              onClick: () => onNavigateWorkflow('editor'),
+            }
+          : undefined,
+      });
     } catch (err: any) {
       setAdviceError(err.message || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
     } finally {
@@ -203,6 +226,21 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
 
       const cleanedKeywords = deduplicateSynonyms(keywords);
       setAiKeywords(cleanedKeywords);
+      pushToast({
+        variant: 'success',
+        message: isFrench
+          ? `${cleanedKeywords.length} mot(s)-clé(s) extrait(s)`
+          : `${cleanedKeywords.length} keyword(s) extracted`,
+        description: isFrench
+          ? 'Ajoutez les compétences manquantes ou consultez l’aperçu PDF.'
+          : 'Add missing skills or check your PDF preview.',
+        action: onNavigateWorkflow
+          ? {
+              label: isFrench ? 'Aperçu & Export' : 'Preview & Export',
+              onClick: () => onNavigateWorkflow('preview'),
+            }
+          : undefined,
+      });
     } catch (e) {
       console.error('Failed to extract keywords:', e);
       setExtractError(
@@ -217,11 +255,29 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
 
   const alignJobTitle = () => {
     if (result.titleAnalysis && result.titleAnalysis.targetTitle) {
+      const targetTitle = result.titleAnalysis.targetTitle;
+      const previousJobTitle = data.personalInfo.jobTitle;
       onChange({
         ...data,
         personalInfo: {
           ...data.personalInfo,
-          jobTitle: result.titleAnalysis.targetTitle,
+          jobTitle: targetTitle,
+        },
+      });
+      pushToast({
+        variant: 'success',
+        message: isFrench
+          ? `Titre aligné sur « ${targetTitle} »`
+          : `Job title aligned to "${targetTitle}"`,
+        onUndo: () => {
+          const current = latestDataRef.current;
+          onChange({
+            ...current,
+            personalInfo: {
+              ...current.personalInfo,
+              jobTitle: previousJobTitle,
+            },
+          });
         },
       });
     }
@@ -242,6 +298,19 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
     onChange({
       ...data,
       skills: [...data.skills, newSkill],
+    });
+    pushToast({
+      variant: 'success',
+      message: isFrench
+        ? `Compétence « ${cleaned} » ajoutée au CV`
+        : `Skill "${cleaned}" added to CV`,
+      onUndo: () => {
+        const current = latestDataRef.current;
+        onChange({
+          ...current,
+          skills: current.skills.filter((s) => s.id !== newSkill.id),
+        });
+      },
     });
   };
 
@@ -714,6 +783,7 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
           </div>
         )}
       </section>
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />}
     </div>
   );
 }

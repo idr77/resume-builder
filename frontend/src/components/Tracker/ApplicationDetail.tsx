@@ -7,7 +7,7 @@ import {
   generateInterviewPrepWithGemini,
 } from '../../utils/geminiApiService';
 import { apiService } from '../../utils/apiService';
-import { UNDO_TOAST_DURATION_MS, useToastQueue } from '../../utils/toastQueue';
+import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import {
   getApplicationStatusMeta,
   resolveTrackerErrorPreset,
@@ -45,6 +45,7 @@ import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS, MODAL_TEXTAREA_CLASS } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   application: JobApplication;
@@ -213,7 +214,7 @@ export default function ApplicationDetail({
   const [notesMode, setNotesMode] = useState<'edit' | 'preview'>('edit');
 
   const isFrench = language === 'fr';
-  const { toasts, pushToast, dismissToast } = useToastQueue();
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   // CDI/Freelance Salary & TJM Estimation and Simulation States
   const [compCompanyType, setCompCompanyType] = useState<
@@ -381,6 +382,10 @@ export default function ApplicationDetail({
       await navigator.clipboard.writeText(getOneNotePageTitle());
       setCopiedTitle(true);
       setTimeout(() => setCopiedTitle(false), 2000);
+      pushToast({
+        variant: 'success',
+        message: isFrench ? 'Titre OneNote copié' : 'OneNote title copied',
+      });
     } catch (err) {
       console.error('Failed to copy title', err);
       pushToast({
@@ -765,11 +770,13 @@ export default function ApplicationDetail({
 
       onUpdate(updatedApp);
       setSaveStatus('saved');
+      setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 3000);
+      return true;
     } catch (err) {
       console.error('Failed to save application changes', err);
       setSaveStatus('error');
+      return false;
     }
-    setTimeout(() => setSaveStatus((prev) => (prev === 'saved' ? 'idle' : prev)), 3000);
   };
 
   // Debounced Auto-save effect
@@ -881,6 +888,11 @@ export default function ApplicationDetail({
     const nextStatus = e.target.value as ApplicationStatus;
     setAppStatus(nextStatus);
     saveAllPendingChanges(notesText, dossierText, jdText, nextStatus);
+    const meta = getApplicationStatusMeta(nextStatus, language);
+    pushToast({
+      variant: 'info',
+      message: isFrench ? `Statut : ${meta.localizedLabel}` : `Status: ${meta.localizedLabel}`,
+    });
   };
 
   // Add Step to Recruitment Timeline
@@ -888,10 +900,11 @@ export default function ApplicationDetail({
     e.preventDefault();
     if (!newStepTitle.trim()) return;
 
+    const createdTitle = newStepTitle.trim();
     const newStepId = Date.now().toString();
     const newStep: InterviewStep = {
       id: newStepId,
-      title: newStepTitle.trim(),
+      title: createdTitle,
       status: 'pending',
       notes: '',
       aiPrep: '',
@@ -906,6 +919,10 @@ export default function ApplicationDetail({
     setNotesText('');
     updateApplication({ interviewSteps: updatedSteps });
     setNewStepTitle('');
+    pushToast({
+      variant: 'success',
+      message: isFrench ? `Étape « ${createdTitle} » ajoutée` : `Step "${createdTitle}" added`,
+    });
   };
 
   const handleDeleteStep = (stepId: string) => {
@@ -1102,6 +1119,27 @@ export default function ApplicationDetail({
       pushToast({
         variant: 'success',
         message: isFrench ? 'Lettre de motivation générée' : 'Cover letter generated',
+        action: {
+          label: isFrench ? 'Copier' : 'Copy',
+          onClick: async () => {
+            try {
+              await navigator.clipboard.writeText(letter);
+              setCopiedCoverLetter(true);
+              setTimeout(() => setCopiedCoverLetter(false), 2000);
+              pushToast({
+                variant: 'success',
+                message: isFrench ? 'Lettre de motivation copiée' : 'Cover letter copied',
+              });
+            } catch {
+              pushToast({
+                variant: 'error',
+                message: isFrench
+                  ? 'Impossible de copier la lettre dans le presse-papiers.'
+                  : 'Could not copy cover letter to clipboard.',
+              });
+            }
+          },
+        },
       });
     } catch (err: unknown) {
       const error = err as { message?: string };
@@ -1173,6 +1211,12 @@ export default function ApplicationDetail({
       }
 
       handleUpdateStepField(stepId, 'aiPrep', prepGuide);
+      pushToast({
+        variant: 'success',
+        message: isFrench
+          ? `Préparation générée pour « ${stepTitle} »`
+          : `Prep guide generated for "${stepTitle}"`,
+      });
     } catch (err: unknown) {
       const error = err as { message?: string };
       setAiError(error?.message || 'An error occurred.');
@@ -1285,6 +1329,10 @@ export default function ApplicationDetail({
         compTjmOffer,
         resultText
       );
+      pushToast({
+        variant: 'success',
+        message: isFrench ? 'Estimation salariale générée' : 'Salary estimate generated',
+      });
     } catch (err: unknown) {
       const error = err as { message?: string };
       setAiError(error?.message || 'An error occurred.');
@@ -1343,7 +1391,15 @@ export default function ApplicationDetail({
 
           <button
             type="button"
-            onClick={() => saveAllPendingChanges()}
+            onClick={async () => {
+              const saved = await saveAllPendingChanges();
+              if (saved) {
+                pushToast({
+                  variant: 'success',
+                  message: isFrench ? 'Candidature enregistrée' : 'Application saved',
+                });
+              }
+            }}
             disabled={saveStatus === 'saving'}
             className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
           >
@@ -2423,9 +2479,21 @@ export default function ApplicationDetail({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() =>
-                    saveAllPendingChanges(notesText, dossierText, jdText, appStatus, appNotes)
-                  }
+                  onClick={async () => {
+                    const saved = await saveAllPendingChanges(
+                      notesText,
+                      dossierText,
+                      jdText,
+                      appStatus,
+                      appNotes
+                    );
+                    if (saved) {
+                      pushToast({
+                        variant: 'success',
+                        message: isFrench ? 'Notes enregistrées' : 'Notes saved',
+                      });
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium transition-colors cursor-pointer"
                 >
                   <AppIcon icon={Save} size={13} />
@@ -2437,7 +2505,7 @@ export default function ApplicationDetail({
         </div>
       </div>
 
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </div>
   );
 }

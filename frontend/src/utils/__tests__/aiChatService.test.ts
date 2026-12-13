@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildAiChatSystemPrompt,
   buildChatPromptWithHistory,
+  restoreClearedChatMessages,
   type ChatMessage,
 } from '../aiChatService';
 import { initialResumeState, type ResumeData } from '../../types/resume';
@@ -94,5 +95,32 @@ describe('aiChatService', () => {
   it('handles empty chat history gracefully', () => {
     const prompt = buildChatPromptWithHistory([], 'Question directe');
     expect(prompt).toBe('Question directe');
+  });
+
+  it('restores cleared chat messages on Undo without losing new messages or duplicating IDs (US-F20)', () => {
+    const previous: ChatMessage[] = [
+      { id: 'm1', role: 'user', content: 'Bonjour', timestamp: '2026-12-13T01:00:00Z' },
+      { id: 'm2', role: 'assistant', content: 'Salut !', timestamp: '2026-12-13T01:00:01Z' },
+    ];
+
+    // Restoring when conversation is still empty
+    expect(restoreClearedChatMessages([], previous)).toEqual(previous);
+
+    // Restoring after user sent a follow-up message during the Undo window
+    const newer: ChatMessage[] = [
+      { id: 'm3', role: 'user', content: 'Nouvelle question', timestamp: '2026-12-13T01:00:05Z' },
+    ];
+    expect(restoreClearedChatMessages(newer, previous).map((m) => m.id)).toEqual([
+      'm1',
+      'm2',
+      'm3',
+    ]);
+
+    // Deduplicates if an ID already exists
+    expect(restoreClearedChatMessages([previous[0], newer[0]], previous).map((m) => m.id)).toEqual([
+      'm2',
+      'm1',
+      'm3',
+    ]);
   });
 });

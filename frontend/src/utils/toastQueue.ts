@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 export type ToastVariant = 'info' | 'success' | 'warning' | 'error';
 
@@ -25,6 +25,8 @@ export interface ToastItem {
   durationMs?: number;
   /** Callback d'annulation réversible (affiche le bouton « Annuler » / « Undo »). */
   onUndo?: () => void;
+  /** Callback exécuté lorsque le toast se ferme définitivement sans annulation (ex. suppression Cloud différée). */
+  onCommit?: () => void;
   /** Libellé personnalisé du bouton d'annulation. */
   undoLabel?: string;
   /** Action secondaire optionnelle (ex. lien vers l'aperçu PDF). */
@@ -99,6 +101,25 @@ export function dismissToastFromQueue(queue: ToastItem[], id: string): ToastItem
 }
 
 /**
+ * Restaure un élément supprimé à son index d'origine dans une liste sans créer de doublon.
+ */
+export function restoreItemAtIndex<T>(
+  items: T[],
+  item: T,
+  originalIndex: number,
+  getId: (entry: T) => string
+): T[] {
+  const targetId = getId(item);
+  if (items.some((existing) => getId(existing) === targetId)) {
+    return items;
+  }
+  const restored = [...items];
+  const clampedIndex = Math.min(Math.max(0, originalIndex), restored.length);
+  restored.splice(clampedIndex, 0, item);
+  return restored;
+}
+
+/**
  * Planifie l'auto-fermeture d'un toast et retourne une fonction de nettoyage.
  * Si `durationMs <= 0`, aucun timer n'est créé.
  */
@@ -119,21 +140,38 @@ export function scheduleToastDismissal(
  */
 export function useToastQueue(maxItems: number = MAX_VISIBLE_TOASTS) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const queueRef = useRef<ToastItem[]>([]);
 
   const pushToast = useCallback(
     (input: ToastInput): string => {
       const item = createToastItem(input);
-      setToasts((prev) => enqueueToast(prev, item, maxItems));
+      const deduped = queueRef.current.filter((existing) => existing.id !== item.id);
+      const combined = [...deduped, item];
+      const evicted =
+        maxItems <= 0
+          ? combined
+          : combined.length > maxItems
+          ? combined.slice(0, combined.length - maxItems)
+          : [];
+      const next = enqueueToast(queueRef.current, item, maxItems);
+      queueRef.current = next;
+      setToasts(next);
+      evicted.forEach((evictedItem) => {
+        evictedItem.onCommit?.();
+      });
       return item.id;
     },
     [maxItems]
   );
 
   const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => dismissToastFromQueue(prev, id));
+    const next = dismissToastFromQueue(queueRef.current, id);
+    queueRef.current = next;
+    setToasts(next);
   }, []);
 
   const clearToasts = useCallback(() => {
+    queueRef.current = [];
     setToasts([]);
   }, []);
 

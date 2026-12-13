@@ -22,7 +22,9 @@ import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini }
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
-import { AppIcon } from '../Common/AppIcon';
+import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
+import { ToastContainer } from '../Common/Toast';
+import { useScopedToast } from '../Common/ToastContext';
 
 interface Props {
   data: ResumeData;
@@ -32,6 +34,7 @@ interface Props {
   setActiveVersion: (ver: { id: string; name: string } | null) => void;
   onOpenVersions?: () => void;
   requestedSection?: { section: string; nonce: number } | null;
+  onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
 }
 
 const SECTION_CARD_CLASS =
@@ -80,9 +83,19 @@ const ADD_ITEM_BTN_CLASS =
 const DELETE_ICON_BTN_CLASS =
   'p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors duration-[var(--duration-fast)] cursor-pointer';
 
-export default function ResumeForm({ data, onChange, missingKeywords = [], activeVersion, setActiveVersion, onOpenVersions, requestedSection }: Props) {
+export default function ResumeForm({
+  data,
+  onChange,
+  missingKeywords = [],
+  activeVersion,
+  setActiveVersion,
+  onOpenVersions,
+  requestedSection,
+  onNavigateWorkflow,
+}: Props) {
   const [openSection, setOpenSection] = useState<string | null>('personal');
   const coverLetterSectionRef = useRef<HTMLDivElement | null>(null);
+  const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   useEffect(() => {
     if (!requestedSection) return;
@@ -207,19 +220,44 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
     try {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) {
-        alert(data.language === 'fr' ? "Clé API Gemini manquante. Allez dans les paramètres." : "Missing Gemini API Key. Go to Settings.");
+        pushToast({
+          variant: 'warning',
+          message:
+            data.language === 'fr'
+              ? 'Clé API Gemini manquante. Allez dans les paramètres.'
+              : 'Missing Gemini API Key. Go to Settings.',
+        });
         return;
       }
       setIsGeneratingSkills(true);
       const newSkillsText = await generateSkillsFromExperienceWithGemini(apiKey, data.experience, data.language);
       if (newSkillsText) {
-         const newNames = newSkillsText.split(',').map(s => s.trim()).filter(Boolean);
-         const currentNames = data.skills.map(s => s.name);
-         const combined = Array.from(new Set([...currentNames, ...newNames]));
-         handleFieldChange('skills', combined.map((name, i) => ({ id: `sk-${i}`, name })));
+        const newNames = newSkillsText.split(',').map(s => s.trim()).filter(Boolean);
+        const currentNames = data.skills.map(s => s.name);
+        const combined = Array.from(new Set([...currentNames, ...newNames]));
+        handleFieldChange('skills', combined.map((name, i) => ({ id: `sk-${i}`, name })));
+        pushToast({
+          variant: 'success',
+          message:
+            data.language === 'fr'
+              ? 'Compétences extraites depuis vos expériences'
+              : 'Skills extracted from your experience',
+          action: onNavigateWorkflow
+            ? {
+                label: data.language === 'fr' ? 'Matching ATS' : 'ATS Matching',
+                onClick: () => onNavigateWorkflow('ats'),
+              }
+            : undefined,
+        });
       }
-    } catch (e) {
-      alert(data.language === 'fr' ? "Erreur lors de la génération." : "Error generating skills.");
+    } catch {
+      pushToast({
+        variant: 'error',
+        message:
+          data.language === 'fr'
+            ? 'Erreur lors de la génération des compétences.'
+            : 'Error generating skills.',
+      });
     } finally {
       setIsGeneratingSkills(false);
     }
@@ -229,7 +267,13 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
     try {
       const apiKey = localStorage.getItem('gemini_api_key');
       if (!apiKey) {
-        alert(data.language === 'fr' ? "Clé API Gemini manquante. Allez dans les paramètres." : "Missing Gemini API Key. Go to Settings.");
+        pushToast({
+          variant: 'warning',
+          message:
+            data.language === 'fr'
+              ? 'Clé API Gemini manquante. Allez dans les paramètres.'
+              : 'Missing Gemini API Key. Go to Settings.',
+        });
         return;
       }
       setIsGeneratingCoverLetter(true);
@@ -238,8 +282,27 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
       const letter = await generateCoverLetterWithGemini(apiKey, JSON.stringify(resumeJsonPayload), data.targetJobDescription || '', data.language);
       handleFieldChange('coverLetter', letter);
       setOpenSection('coverLetter');
-    } catch (e) {
-      alert(data.language === 'fr' ? "Erreur." : "Error generating cover letter.");
+      pushToast({
+        variant: 'success',
+        message:
+          data.language === 'fr'
+            ? 'Lettre de motivation générée'
+            : 'Cover letter generated',
+        action: onNavigateWorkflow
+          ? {
+              label: data.language === 'fr' ? 'Aperçu PDF' : 'PDF Preview',
+              onClick: () => onNavigateWorkflow('preview'),
+            }
+          : undefined,
+      });
+    } catch {
+      pushToast({
+        variant: 'error',
+        message:
+          data.language === 'fr'
+            ? 'Erreur lors de la génération de la lettre.'
+            : 'Error generating cover letter.',
+      });
     } finally {
       setIsGeneratingCoverLetter(false);
     }
@@ -1172,7 +1235,19 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
         isOpen={globalOptimizeOpen}
         onClose={() => setGlobalOptimizeOpen(false)}
         data={data}
-        onApply={(newData) => onChange({ ...data, ...newData })}
+        onApply={(newData) => {
+          onChange({ ...data, ...newData });
+          pushToast({
+            variant: 'success',
+            message: isFr ? 'Optimisation IA appliquée au CV' : 'AI optimization applied to CV',
+            action: onNavigateWorkflow
+              ? {
+                  label: isFr ? 'Aperçu PDF' : 'PDF Preview',
+                  onClick: () => onNavigateWorkflow('preview'),
+                }
+              : undefined,
+          });
+        }}
       />
 
       <AIRewriteModal
@@ -1201,6 +1276,7 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
           handleFieldChange('skills', items.map((name, i) => ({ id: `sk-${i}`, name: name.trim() })));
         }}
       />
+      {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={data.language} />}
     </div>
   );
 }

@@ -74,6 +74,11 @@ export const Toast: React.FC<ToastProps> = ({
 }) => {
   const [isPaused, setIsPaused] = useState(false);
   const undoExecutedRef = useRef(false);
+  const commitExecutedRef = useRef(false);
+  const onDismissRef = useRef(onDismiss);
+  const onCommitRef = useRef(toast.onCommit);
+  onDismissRef.current = onDismiss;
+  onCommitRef.current = toast.onCommit;
   const t = getTranslation(lang).toast;
 
   const variant: ToastVariant = toast.variant ?? 'info';
@@ -82,25 +87,40 @@ export const Toast: React.FC<ToastProps> = ({
   const durationMs = resolveToastDuration(toast);
   const visual = VARIANT_CONFIG[variant];
 
+  const dismissWithoutUndo = () => {
+    if (!undoExecutedRef.current && !commitExecutedRef.current) {
+      commitExecutedRef.current = true;
+      onCommitRef.current?.();
+    }
+    onDismissRef.current(toast.id);
+  };
+
   useEffect(() => {
     if (!autoDismiss || isPaused || durationMs <= 0) {
       return;
     }
-    return scheduleToastDismissal(durationMs, () => onDismiss(toast.id));
-  }, [autoDismiss, durationMs, isPaused, onDismiss, toast.id]);
+    return scheduleToastDismissal(durationMs, () => {
+      if (!undoExecutedRef.current && !commitExecutedRef.current) {
+        commitExecutedRef.current = true;
+        onCommitRef.current?.();
+      }
+      onDismissRef.current(toast.id);
+    });
+  }, [autoDismiss, durationMs, isPaused, toast.id]);
 
   const handleUndo = () => {
     if (undoExecutedRef.current) {
       return;
     }
     undoExecutedRef.current = true;
+    commitExecutedRef.current = true;
     toast.onUndo?.();
     onDismiss(toast.id);
   };
 
   const handleAction = () => {
     toast.action?.onClick();
-    onDismiss(toast.id);
+    dismissWithoutUndo();
   };
 
   return (
@@ -165,7 +185,7 @@ export const Toast: React.FC<ToastProps> = ({
 
       <button
         type="button"
-        onClick={() => onDismiss(toast.id)}
+        onClick={dismissWithoutUndo}
         aria-label={t.close}
         className="shrink-0 rounded-control p-1 text-ink-muted transition-colors duration-fast hover:bg-surface-subtle hover:text-ink-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
       >
@@ -204,7 +224,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({
   return (
     <section
       aria-label={t.regionLabel}
-      className={`pointer-events-none fixed right-4 bottom-20 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5 md:bottom-4 ${className}`.trim()}
+      className={`pointer-events-none fixed right-4 bottom-20 z-[60] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5 md:right-6 md:bottom-20 ${className}`.trim()}
     >
       {toasts.map((item) => (
         <Toast key={item.id} toast={item} onDismiss={onDismiss} lang={lang} />
