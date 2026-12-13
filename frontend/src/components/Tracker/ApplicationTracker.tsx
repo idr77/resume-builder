@@ -1,43 +1,123 @@
-import React, { useState, useEffect } from 'react';
-import type { JobApplication, ApplicationStatus } from '../../types/tracker';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { JobApplication } from '../../types/tracker';
 import type { ResumeData } from '../../types/resume';
-import { Search, Briefcase, Plus, Download, Upload, Trash2, Calendar, CheckSquare, Cloud, Database, Loader2 } from 'lucide-react';
+import {
+  Briefcase,
+  Calendar,
+  CheckSquare,
+  Cloud,
+  Database,
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  MoreVertical,
+  Plus,
+  RotateCcw,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { apiService } from '../../utils/apiService';
+import { UNDO_TOAST_DURATION_MS, useToastQueue } from '../../utils/toastQueue';
+import {
+  computeTrackerStatusCounts,
+  filterApplications,
+  getApplicationStatusMeta,
+  getInterviewStepSummary,
+  type TrackerFilter,
+} from '../../utils/trackerHelpers';
+import { AppIcon } from '../Common/AppIcon';
+import { EmptyState } from '../Common/EmptyState';
+import { ErrorState } from '../Common/ErrorState';
+import {
+  Modal,
+  MODAL_INPUT_CLASS,
+  MODAL_LABEL_CLASS,
+  MODAL_PRIMARY_BTN_CLASS,
+  MODAL_SECONDARY_BTN_CLASS,
+  MODAL_TEXTAREA_CLASS,
+} from '../Common/Modal';
+import { ToastContainer } from '../Common/Toast';
 
 interface Props {
   activeResumeData: ResumeData;
   onSelectApplication: (app: JobApplication) => void;
   language: 'en' | 'fr';
+  /** Liste initiale optionnelle (utile notamment pour le rendu serveur et les tests). */
+  initialApplications?: JobApplication[];
 }
 
-const statusColors: Record<ApplicationStatus, string> = {
-  draft: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700',
-  applied: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 border-blue-100 dark:border-blue-800',
-  interviewing: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border-amber-100 dark:border-amber-800',
-  offer: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border-emerald-100 dark:border-emerald-800',
-  rejected: 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300 border-red-100 dark:border-red-800'
-};
+const CARD_SURFACE_CLASS =
+  'bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]';
 
-export default function ApplicationTracker({ activeResumeData, onSelectApplication, language }: Props) {
-  const [applications, setApplications] = useState<JobApplication[]>([]);
-  const [filter, setFilter] = useState<string>('all');
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border border-border-default dark:border-gray-700 px-3 py-1.5 rounded-[var(--radius-control)] hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
+export default function ApplicationTracker({
+  activeResumeData,
+  onSelectApplication,
+  language,
+  initialApplications = [],
+}: Props) {
+  const [applications, setApplications] = useState<JobApplication[]>(initialApplications);
+  const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [isCloud, setIsCloud] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [trackerError, setTrackerError] = useState('');
+  const [openMenuAppId, setOpenMenuAppId] = useState<string | null>(null);
+  const [pendingImportApps, setPendingImportApps] = useState<JobApplication[] | null>(null);
 
   // New Application Form State
   const [companyName, setCompanyName] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [jobDescription, setJobDescription] = useState(activeResumeData.targetJobDescription || '');
 
+  const { toasts, pushToast, dismissToast } = useToastQueue();
+  const pendingCloudDeletesRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const isFrench = language === 'fr';
+
   useEffect(() => {
     loadApplications();
+    const pendingDeletes = pendingCloudDeletesRef.current;
+    return () => {
+      // Flush any pending cloud deletes if user leaves the tracker view before the undo window ends
+      pendingDeletes.forEach((timerId, appId) => {
+        clearTimeout(timerId);
+        apiService.deleteApplication(appId).catch((err) => {
+          console.error('Failed to flush pending cloud deletion:', err);
+        });
+      });
+      pendingDeletes.clear();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Close open card action menu on outside click or Escape
+  useEffect(() => {
+    if (!openMenuAppId) return;
+
+    const handleClickOutside = () => setOpenMenuAppId(null);
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenMenuAppId(null);
+      }
+    };
+
+    document.addEventListener('click', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('click', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuAppId]);
+
   const loadApplications = async () => {
     setIsLoading(true);
+    setTrackerError('');
     try {
       const online = await apiService.checkHealth();
       if (online && apiService.isLoggedIn()) {
@@ -48,7 +128,10 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
         return;
       }
     } catch (e) {
-      console.warn('Backend server offline or unauthenticated. Falling back to local applications tracker.', e);
+      console.warn(
+        'Backend server offline or unauthenticated. Falling back to local applications tracker.',
+        e
+      );
     }
 
     // Local Storage Fallback
@@ -60,22 +143,45 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
       }
     } catch (e) {
       console.error('Error loading applications tracker', e);
+      setTrackerError(
+        isFrench
+          ? 'Impossible de lire vos candidatures locales.'
+          : 'Unable to load your locally saved applications.'
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const saveApplications = (updated: JobApplication[]) => {
+  const persistLocalApplications = (updated: JobApplication[]): boolean => {
     try {
       localStorage.setItem('ats_applications_tracker', JSON.stringify(updated));
-    } catch (e: any) {
+      return true;
+    } catch (e: unknown) {
       console.error('Error saving applications tracker', e);
-      if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
-        alert(language === 'fr' 
-          ? "Erreur : La mémoire locale est saturée. Veuillez libérer de l'espace en supprimant de vieilles versions de CV." 
-          : "Error: Local storage is full. Please free up space by deleting older CV versions.");
+      const err = e as { name?: string; code?: number };
+      if (err?.name === 'QuotaExceededError' || err?.code === 22 || err?.code === 1014) {
+        pushToast({
+          variant: 'error',
+          message: isFrench ? 'Mémoire locale saturée' : 'Local storage is full',
+          description: isFrench
+            ? 'Veuillez libérer de l’espace en supprimant d’anciennes versions de CV.'
+            : 'Please free up space by deleting older CV versions.',
+        });
+      } else {
+        pushToast({
+          variant: 'error',
+          message: isFrench
+            ? 'Erreur lors de la sauvegarde locale.'
+            : 'Error saving applications locally.',
+        });
       }
+      return false;
     }
+  };
+
+  const saveApplications = (updated: JobApplication[]) => {
+    persistLocalApplications(updated);
     setApplications(updated);
   };
 
@@ -83,15 +189,16 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
     e.preventDefault();
     if (!companyName.trim() || !roleTitle.trim()) return;
 
+    const createdCompany = companyName.trim();
     const newApp: JobApplication = {
       id: Date.now().toString(),
-      companyName: companyName.trim(),
+      companyName: createdCompany,
       roleTitle: roleTitle.trim(),
       jobDescription: jobDescription.trim(),
-      appliedDate: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US'),
+      appliedDate: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US'),
       status: 'draft',
       interviewSteps: [],
-      resumeDataUsed: activeResumeData
+      resumeDataUsed: activeResumeData,
     };
 
     if (isCloud) {
@@ -104,8 +211,18 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
         setRoleTitle('');
         setJobDescription('');
         setShowAddForm(false);
-      } catch (err) {
-        alert(language === 'fr' ? "Erreur de sauvegarde Cloud." : "Cloud save failed.");
+        pushToast({
+          variant: 'success',
+          message: isFrench
+            ? `Candidature « ${createdCompany} » ajoutée`
+            : `Application "${createdCompany}" added`,
+        });
+      } catch {
+        setTrackerError(
+          isFrench
+            ? 'Échec de la sauvegarde Cloud de la candidature.'
+            : 'Cloud save failed for the new application.'
+        );
       } finally {
         setIsLoading(false);
       }
@@ -119,31 +236,77 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
     setRoleTitle('');
     setJobDescription('');
     setShowAddForm(false);
+    pushToast({
+      variant: 'success',
+      message: isFrench
+        ? `Candidature « ${createdCompany} » ajoutée`
+        : `Application "${createdCompany}" added`,
+    });
   };
 
-  const handleDeleteApplication = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Avoid triggering card selection click
-    const confirmMsg = language === 'fr' 
-      ? "Supprimer définitivement cette candidature ?" 
-      : "Are you sure you want to delete this application?";
-    if (!window.confirm(confirmMsg)) return;
+  const handleDeleteApplication = (id: string) => {
+    const deletedIndex = applications.findIndex((app) => app.id === id);
+    if (deletedIndex === -1) return;
 
-    if (isCloud) {
-      setIsLoading(true);
-      try {
-        await apiService.deleteApplication(id);
-        setApplications(applications.filter(app => app.id !== id));
-      } catch (err) {
-        alert(language === 'fr' ? "Échec de la suppression Cloud." : "Cloud deletion failed.");
-      } finally {
-        setIsLoading(false);
-      }
-      return;
+    const deletedApp = applications[deletedIndex];
+    const nextApps = applications.filter((app) => app.id !== id);
+    setOpenMenuAppId(null);
+    setApplications(nextApps);
+
+    if (!isCloud) {
+      persistLocalApplications(nextApps);
+    } else {
+      // Deferred DELETE in Cloud mode so Undo cancels cleanly without losing DB record ID
+      const existingTimer = pendingCloudDeletesRef.current.get(id);
+      if (existingTimer) clearTimeout(existingTimer);
+
+      const timerId = setTimeout(async () => {
+        pendingCloudDeletesRef.current.delete(id);
+        try {
+          await apiService.deleteApplication(id);
+        } catch {
+          setApplications((prev) => {
+            if (prev.some((a) => a.id === deletedApp.id)) return prev;
+            const restored = [...prev];
+            restored.splice(Math.min(deletedIndex, restored.length), 0, deletedApp);
+            return restored;
+          });
+          pushToast({
+            variant: 'error',
+            message: isFrench
+              ? 'Échec de la suppression Cloud.'
+              : 'Cloud deletion failed.',
+          });
+        }
+      }, UNDO_TOAST_DURATION_MS + 350);
+
+      pendingCloudDeletesRef.current.set(id, timerId);
     }
 
-    // Local Delete
-    const updated = applications.filter(app => app.id !== id);
-    saveApplications(updated);
+    pushToast({
+      variant: 'warning',
+      message: isFrench
+        ? `Candidature « ${deletedApp.companyName} » supprimée`
+        : `Application "${deletedApp.companyName}" deleted`,
+      durationMs: UNDO_TOAST_DURATION_MS,
+      onUndo: () => {
+        const pendingTimer = pendingCloudDeletesRef.current.get(id);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          pendingCloudDeletesRef.current.delete(id);
+        }
+
+        setApplications((prev) => {
+          if (prev.some((a) => a.id === deletedApp.id)) return prev;
+          const restored = [...prev];
+          restored.splice(Math.min(deletedIndex, restored.length), 0, deletedApp);
+          if (!isCloud) {
+            persistLocalApplications(restored);
+          }
+          return restored;
+        });
+      },
+    });
   };
 
   // Import / Export JSON Logic
@@ -155,6 +318,10 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    pushToast({
+      variant: 'success',
+      message: isFrench ? 'Export JSON téléchargé' : 'JSON export downloaded',
+    });
   };
 
   const handleImportData = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -162,240 +329,569 @@ export default function ApplicationTracker({ activeResumeData, onSelectApplicati
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = async (event) => {
+    reader.onload = (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (Array.isArray(parsed)) {
-          const confirmMsg = language === 'fr'
-            ? "Importer ces candidatures ? Cela écrasera votre liste actuelle."
-            : "Import applications? This will overwrite your current list.";
-          if (!window.confirm(confirmMsg)) return;
-
-          if (isCloud) {
-            setIsLoading(true);
-            try {
-              await apiService.syncApplications(parsed);
-              const cloudApps = await apiService.fetchApplications();
-              setApplications(cloudApps);
-            } catch (err) {
-              alert(language === 'fr' ? "Erreur de synchronisation Cloud." : "Cloud sync failed.");
-            } finally {
-              setIsLoading(false);
-            }
-          } else {
-            saveApplications(parsed);
-          }
+          setPendingImportApps(parsed as JobApplication[]);
         } else {
-          alert(language === 'fr' ? "Format JSON invalide. Doit être un tableau." : "Invalid JSON format. Must be an array.");
+          pushToast({
+            variant: 'error',
+            message: isFrench
+              ? 'Format JSON invalide. Le fichier doit contenir un tableau.'
+              : 'Invalid JSON format. File must contain an array.',
+          });
         }
-      } catch (err) {
-        alert(language === 'fr' ? "Échec de la lecture du fichier." : "Error reading file.");
+      } catch {
+        pushToast({
+          variant: 'error',
+          message: isFrench ? 'Échec de la lecture du fichier JSON.' : 'Error reading JSON file.',
+        });
       }
     };
     reader.readAsText(file);
-    e.target.value = ''; // Reset input uploader
+    e.target.value = '';
   };
 
-  const isFrench = language === 'fr';
+  const confirmImportData = async () => {
+    if (!pendingImportApps) return;
+    const imported = pendingImportApps;
+    setPendingImportApps(null);
 
-  const filteredApps = applications.filter(app => {
-    const matchesFilter = filter === 'all' || app.status === filter;
-    const searchLower = searchQuery.toLowerCase();
-    const matchesSearch = app.companyName.toLowerCase().includes(searchLower) ||
-                          app.roleTitle.toLowerCase().includes(searchLower);
-    return matchesFilter && matchesSearch;
-  });
+    if (isCloud) {
+      setIsLoading(true);
+      try {
+        await apiService.syncApplications(imported);
+        const cloudApps = await apiService.fetchApplications();
+        setApplications(cloudApps);
+        pushToast({
+          variant: 'success',
+          message: isFrench
+            ? `${cloudApps.length} candidature(s) importée(s)`
+            : `${cloudApps.length} application(s) imported`,
+        });
+      } catch {
+        setTrackerError(
+          isFrench
+            ? 'Erreur de synchronisation Cloud lors de l’import.'
+            : 'Cloud sync failed during import.'
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    } else {
+      saveApplications(imported);
+      pushToast({
+        variant: 'success',
+        message: isFrench
+          ? `${imported.length} candidature(s) importée(s)`
+          : `${imported.length} application(s) imported`,
+      });
+    }
+  };
+
+  const statusCounts = useMemo(() => computeTrackerStatusCounts(applications), [applications]);
+  const filteredApps = useMemo(
+    () => filterApplications(applications, filter, searchQuery),
+    [applications, filter, searchQuery]
+  );
+
+  const counterItems: Array<{
+    id: TrackerFilter;
+    label: string;
+    count: number;
+    dotClass?: string;
+  }> = [
+    {
+      id: 'all',
+      label: isFrench ? 'Total' : 'Total',
+      count: statusCounts.total,
+    },
+    {
+      id: 'in_progress',
+      label: isFrench ? 'En cours' : 'In progress',
+      count: statusCounts.inProgress,
+      dotClass: 'bg-status-warning',
+    },
+    {
+      id: 'offer',
+      label: isFrench ? 'Offres' : 'Offers',
+      count: statusCounts.offers,
+      dotClass: 'bg-status-success',
+    },
+    {
+      id: 'rejected',
+      label: isFrench ? 'Refusées' : 'Rejected',
+      count: statusCounts.rejected,
+      dotClass: 'bg-status-danger',
+    },
+  ];
+
+  const handleCounterClick = (targetFilter: TrackerFilter) => {
+    if (targetFilter === 'all') {
+      setFilter('all');
+      return;
+    }
+    setFilter((prev) => (prev === targetFilter ? 'all' : targetFilter));
+  };
 
   return (
-    <div className="space-y-4 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto pr-0.5 sm:pr-1">
-      
-      {/* Tracker Controls */}
-      <div className="flex flex-wrap justify-between items-center gap-2 bg-white dark:bg-gray-900 p-3 rounded-lg border border-gray-200 dark:border-gray-800 shadow-sm transition-colors">
-        <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          <button 
+    <div className="max-w-7xl mx-auto space-y-4 pb-6">
+      {/* Tracker Top Controls */}
+      <div className={`${CARD_SURFACE_CLASS} p-3.5 sm:px-4 flex flex-wrap justify-between items-center gap-3`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
             onClick={handleExportData}
             disabled={isLoading}
-            className="flex items-center gap-1 text-[10px] bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 px-2.5 py-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 font-bold transition cursor-pointer disabled:opacity-50"
-            title={isFrench ? "Exporter en JSON" : "Export to JSON"}
+            className={SECONDARY_BUTTON_CLASS}
+            title={isFrench ? 'Exporter en JSON' : 'Export to JSON'}
           >
-            <Download size={12} />
-            {isFrench ? 'Exporter' : 'Export'}
+            <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400" />
+            <span>{isFrench ? 'Exporter' : 'Export'}</span>
           </button>
-          <label className="flex items-center gap-1 text-[10px] bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 px-2.5 py-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 font-bold transition cursor-pointer">
-            <Upload size={12} />
-            {isFrench ? 'Importer' : 'Import'}
-            <input type="file" accept=".json" onChange={handleImportData} className="hidden" disabled={isLoading} />
+
+          <label className={SECONDARY_BUTTON_CLASS}>
+            <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400" />
+            <span>{isFrench ? 'Importer' : 'Import'}</span>
+            <input
+              type="file"
+              accept=".json"
+              onChange={handleImportData}
+              className="hidden"
+              disabled={isLoading}
+            />
           </label>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {isLoading && <Loader2 size={14} className="animate-spin text-indigo-500" />}
-          <div className="text-[10px] flex items-center gap-1 text-gray-400 font-semibold border border-gray-100 dark:border-gray-800 px-2.5 py-1 rounded-full">
-            {isCloud ? (
-              <>
-                <Cloud size={10} className="text-emerald-500" />
-                <span>Cloud</span>
-              </>
-            ) : (
-              <>
-                <Database size={10} className="text-gray-400" />
-                <span>Local</span>
-              </>
-            )}
-          </div>
-          
-          <button
-            onClick={() => setShowAddForm(!showAddForm)}
-            disabled={isLoading}
-            className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-full text-xs font-bold shadow-sm transition cursor-pointer disabled:opacity-50"
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isLoading && <AppIcon icon={Loader2} size={15} className="animate-spin text-accent" />}
+
+          <div
+            className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+              isCloud
+                ? 'bg-status-success-subtle text-status-success border-emerald-200 dark:border-emerald-900/60'
+                : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
+            }`}
           >
-            <Plus size={14} />
-            {isFrench ? 'Nouvelle Candidature' : 'New Application'}
+            <AppIcon icon={isCloud ? Cloud : Database} size={12} />
+            <span>{isCloud ? 'Cloud' : 'Local'}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            disabled={isLoading}
+            aria-expanded={showAddForm}
+            className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
+          >
+            <AppIcon icon={Plus} size={14} />
+            <span>{isFrench ? 'Nouvelle Candidature' : 'New Application'}</span>
           </button>
         </div>
       </div>
 
+      {trackerError && (
+        <ErrorState
+          compact
+          lang={language}
+          preset="network"
+          description={trackerError}
+          onRetry={loadApplications}
+          onDismiss={() => setTrackerError('')}
+        />
+      )}
+
       {/* Quick Add Application Form */}
       {showAddForm && (
-        <form onSubmit={handleCreateApplication} className="bg-white dark:bg-gray-900 border border-indigo-100 dark:border-indigo-950 p-4 rounded-lg shadow-md space-y-3 animate-fade-in transition-colors">
+        <form
+          onSubmit={handleCreateApplication}
+          className={`${CARD_SURFACE_CLASS} p-4 sm:p-5 space-y-3.5 border-accent-border dark:border-indigo-900/60`}
+        >
+          <div className="flex items-center justify-between border-b border-border-subtle dark:border-gray-800 pb-2.5">
+            <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
+              <AppIcon icon={Briefcase} size={15} className="text-accent" />
+              <span>{isFrench ? 'Ajouter une candidature' : 'Add a new application'}</span>
+            </h3>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[10px] font-bold text-gray-500 dark:text-gray-400 mb-1">{isFrench ? 'ENTREPRISE' : 'COMPANY'}</label>
-              <input 
-                type="text" 
+              <label htmlFor="tracker-new-company" className={MODAL_LABEL_CLASS}>
+                {isFrench ? 'Entreprise' : 'Company'}
+              </label>
+              <input
+                id="tracker-new-company"
+                type="text"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="Google, Stripe..."
-                className="w-full p-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+                className={MODAL_INPUT_CLASS}
                 required
               />
             </div>
+
             <div>
-              <label className="block text-[10px] font-bold text-gray-500 dark:text-gray-400 mb-1">{isFrench ? 'INTITULÉ DU POSTE' : 'ROLE TITLE'}</label>
-              <input 
-                type="text" 
+              <label htmlFor="tracker-new-role" className={MODAL_LABEL_CLASS}>
+                {isFrench ? 'Intitulé du poste' : 'Role title'}
+              </label>
+              <input
+                id="tracker-new-role"
+                type="text"
                 value={roleTitle}
                 onChange={(e) => setRoleTitle(e.target.value)}
                 placeholder="Senior React Developer..."
-                className="w-full p-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+                className={MODAL_INPUT_CLASS}
                 required
               />
             </div>
           </div>
+
           <div>
-            <label className="block text-[10px] font-bold text-gray-500 dark:text-gray-400 mb-1">{isFrench ? 'DESCRIPTION DE POSTE' : 'JOB DESCRIPTION'}</label>
-            <textarea 
+            <label htmlFor="tracker-new-jd" className={MODAL_LABEL_CLASS}>
+              {isFrench ? 'Description de poste' : 'Job description'}
+            </label>
+            <textarea
+              id="tracker-new-jd"
+              rows={3}
               value={jobDescription}
               onChange={(e) => setJobDescription(e.target.value)}
-              placeholder={isFrench ? "Collez la description ici..." : "Paste the job description here..."}
-              className="w-full h-16 p-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 resize-none transition-colors"
+              placeholder={isFrench ? 'Collez la description ici...' : 'Paste the job description here...'}
+              className={`${MODAL_TEXTAREA_CLASS} resize-y`}
             />
           </div>
-          <div className="flex justify-end gap-2 text-xs">
-            <button 
-              type="button" 
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
               onClick={() => setShowAddForm(false)}
-              className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 rounded hover:bg-gray-50 dark:hover:bg-gray-800"
+              className={MODAL_SECONDARY_BTN_CLASS}
             >
               {isFrench ? 'Annuler' : 'Cancel'}
             </button>
-            <button 
-              type="submit" 
-              className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded shadow-sm transition-colors"
-            >
-              {isFrench ? 'Ajouter' : 'Add Application'}
+            <button type="submit" className={MODAL_PRIMARY_BTN_CLASS}>
+              <AppIcon icon={Plus} size={14} />
+              <span>{isFrench ? 'Ajouter' : 'Add Application'}</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Filter and Search Panel */}
-      <div className="flex flex-col sm:flex-row gap-2">
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input 
-            type="text" 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={isFrench ? "Rechercher une entreprise, un poste..." : "Search company, job..."}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:border-indigo-500 transition shadow-sm"
-          />
+      {/* Search Bar & Clickable Status Counters */}
+      <div className="space-y-2.5">
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <AppIcon
+              icon={Search}
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-400 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label={isFrench ? 'Rechercher une candidature' : 'Search applications'}
+              placeholder={isFrench ? 'Rechercher une entreprise, un poste...' : 'Search company, job...'}
+              className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]"
+            />
+          </div>
+
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value as TrackerFilter)}
+            aria-label={isFrench ? 'Filtrer par statut' : 'Filter by status'}
+            className="px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
+          >
+            <option value="all">{isFrench ? 'Tous les statuts' : 'All Statuses'}</option>
+            <option value="in_progress">{isFrench ? 'En cours (Actives)' : 'In Progress (Active)'}</option>
+            <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
+            <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
+            <option value="interviewing">{isFrench ? 'Entretien en cours' : 'Interviewing'}</option>
+            <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
+            <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
+          </select>
         </div>
 
-        {/* Status Filter */}
-        <select 
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="p-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-100 rounded-lg focus:border-indigo-500 shadow-sm animate-fade-in"
+        {/* Clickable Status Counters Bar */}
+        <div
+          role="group"
+          data-testid="tracker-status-counters"
+          aria-label={isFrench ? 'Compteurs par statut' : 'Status counters'}
+          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2"
         >
-          <option value="all">{isFrench ? 'Tous les statuts' : 'All Status'}</option>
-          <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
-          <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
-          <option value="interviewing">{isFrench ? 'Entretien en cours' : 'Interviewing'}</option>
-          <option value="offer">{isFrench ? 'Offre Reçue 🎉' : 'Offer Received 🎉'}</option>
-          <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
-        </select>
+          {counterItems.map((item) => {
+            const isActive = filter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleCounterClick(item.id)}
+                className={`inline-flex items-center justify-between sm:justify-start gap-2 px-3 py-1.5 rounded-[var(--radius-control)] border text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                  isActive
+                    ? 'bg-accent-subtle dark:bg-indigo-950/60 border-accent-border dark:border-indigo-700 text-accent dark:text-indigo-300 font-semibold'
+                    : 'bg-surface-card dark:bg-gray-900 border-border-subtle dark:border-gray-800 text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-gray-100'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {item.dotClass && (
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${item.dotClass}`} />
+                  )}
+                  <span>{item.label}</span>
+                </span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[11px] leading-none tabular-nums font-semibold ${
+                    isActive
+                      ? 'bg-accent text-accent-foreground'
+                      : 'bg-surface-subtle dark:bg-gray-800 text-ink-primary dark:text-gray-200'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Applications list */}
-      <div className="space-y-3">
-        {filteredApps.length === 0 ? (
-          <div className="text-center py-12 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg text-gray-400 italic transition-colors">
-            <Briefcase size={36} className="mx-auto text-gray-300 dark:text-gray-700 mb-2" />
-            {isFrench ? 'Aucune candidature trouvée.' : 'No applications found.'}
-          </div>
-        ) : (
-          filteredApps.map(app => {
-            const stepsCount = app.interviewSteps?.length || 0;
-            const completedSteps = app.interviewSteps?.filter(s => s.status === 'completed').length || 0;
-            
+      {/* Applications Responsive Grid */}
+      {applications.length === 0 ? (
+        <EmptyState
+          icon={Briefcase}
+          lang={language}
+          title={isFrench ? 'Aucune candidature enregistrée' : 'No applications yet'}
+          description={
+            isFrench
+              ? 'Centralisez vos candidatures, suivez chaque étape d’entretien et préparez vos négociations salariales.'
+              : 'Track your job applications, manage interview steps, and prepare salary negotiations in one place.'
+          }
+          action={{
+            label: isFrench ? 'Nouvelle Candidature' : 'New Application',
+            icon: Plus,
+            onClick: () => setShowAddForm(true),
+          }}
+        />
+      ) : filteredApps.length === 0 ? (
+        <EmptyState
+          compact
+          icon={Search}
+          lang={language}
+          title={isFrench ? 'Aucun résultat pour ces critères' : 'No matching applications'}
+          description={
+            isFrench
+              ? 'Aucune candidature ne correspond à votre recherche ou au filtre sélectionné.'
+              : 'No application matches your current search query or status filter.'
+          }
+          action={{
+            label: isFrench ? 'Réinitialiser les filtres' : 'Reset filters',
+            icon: RotateCcw,
+            onClick: () => {
+              setFilter('all');
+              setSearchQuery('');
+            },
+          }}
+        />
+      ) : (
+        <div
+          data-testid="tracker-applications-grid"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"
+        >
+          {filteredApps.map((app) => {
+            const statusMeta = getApplicationStatusMeta(app.status, language);
+            const steps = app.interviewSteps || [];
+            const stepSummary = getInterviewStepSummary(steps);
+            const isMenuOpen = openMenuAppId === app.id;
+            const hasSavedResume = Boolean(
+              app.resumeDataUsed && Object.keys(app.resumeDataUsed).length > 0
+            );
+
             return (
-              <div
+              <article
                 key={app.id}
+                data-testid={`tracker-card-${app.id}`}
                 onClick={() => onSelectApplication(app)}
-                className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg p-4 shadow-sm hover:shadow-md hover:border-indigo-300 dark:hover:border-indigo-900 transition-all cursor-pointer flex justify-between items-start"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectApplication(app);
+                  }
+                }}
+                tabIndex={0}
+                role="button"
+                aria-label={`${app.companyName} — ${app.roleTitle}`}
+                className={`${CARD_SURFACE_CLASS} border-l-[3px] ${statusMeta.stripeClass} p-4 flex flex-col justify-between gap-3.5 cursor-pointer hover:border-border-strong dark:hover:border-gray-600 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent relative group`}
               >
-                <div className="space-y-2 min-w-0 mr-4">
-                  <div>
-                    <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100 truncate">{app.companyName}</h3>
-                    <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 truncate">{app.roleTitle}</p>
+                {/* Header: Company, Role, Status Pill & Protected Action Menu */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100 truncate group-hover:text-accent transition-colors duration-[var(--duration-fast)]">
+                      {app.companyName}
+                    </h3>
+                    <p className="text-xs text-ink-secondary dark:text-gray-400 truncate mt-0.5">
+                      {app.roleTitle}
+                    </p>
                   </div>
-                  
-                  <div className="flex flex-wrap items-center gap-3 text-[10px] text-gray-400">
-                    <span className="flex items-center gap-1">
-                      <Calendar size={11} />
-                      {app.appliedDate}
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] font-medium border rounded-full ${statusMeta.badgeClass}`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${statusMeta.dotClass}`}
+                      />
+                      <span>{statusMeta.localizedLabel}</span>
                     </span>
-                    {stepsCount > 0 && (
-                      <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/40 px-1.5 py-0.2 rounded">
-                        <CheckSquare size={11} />
-                        {completedSteps}/{stepsCount} {isFrench ? 'entretiens' : 'interviews'}
+
+                    {/* Protected Action Menu */}
+                    <div className="relative" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        aria-haspopup="menu"
+                        aria-expanded={isMenuOpen}
+                        aria-label={
+                          isFrench
+                            ? `Actions pour ${app.companyName}`
+                            : `Actions for ${app.companyName}`
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuAppId((prev) => (prev === app.id ? null : app.id));
+                        }}
+                        className="p-1 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                      >
+                        <AppIcon icon={MoreVertical} size={15} />
+                      </button>
+
+                      {isMenuOpen && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 mt-1 w-40 rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-elevated dark:bg-gray-850 shadow-[var(--shadow-popover)] py-1 z-20"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuAppId(null);
+                              onSelectApplication(app);
+                            }}
+                            className="w-full px-3 py-1.5 text-left text-xs font-medium text-ink-primary dark:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
+                          >
+                            <AppIcon icon={ExternalLink} size={13} className="text-ink-muted dark:text-gray-400" />
+                            <span>{isFrench ? 'Ouvrir la fiche' : 'Open details'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteApplication(app.id);
+                            }}
+                            disabled={isLoading}
+                            className="w-full px-3 py-1.5 text-left text-xs font-medium text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/30 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                          >
+                            <AppIcon icon={Trash2} size={13} />
+                            <span>{isFrench ? 'Supprimer' : 'Delete'}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interview Steps Mini-Timeline & Metadata */}
+                <div className="pt-2.5 border-t border-border-subtle dark:border-gray-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted dark:text-gray-400">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex items-center gap-1 shrink-0">
+                      <AppIcon icon={Calendar} size={12} />
+                      <span>{app.appliedDate}</span>
+                    </span>
+
+                    {hasSavedResume && (
+                      <span
+                        className="inline-flex items-center gap-1 text-ink-secondary dark:text-gray-300 shrink-0"
+                        title={isFrench ? 'CV associé' : 'Associated CV'}
+                      >
+                        <AppIcon icon={FileText} size={12} className="text-accent" />
+                        <span>CV</span>
                       </span>
                     )}
                   </div>
-                </div>
 
-                <div className="flex flex-col items-end justify-between h-full gap-4 shrink-0">
-                  <span className={`px-2 py-0.5 text-[9px] font-bold border rounded-full capitalize ${statusColors[app.status]}`}>
-                    {app.status}
-                  </span>
-                  
-                  <button
-                    onClick={(e) => handleDeleteApplication(app.id, e)}
-                    disabled={isLoading}
-                    className="p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded transition disabled:opacity-50"
-                    title={isFrench ? "Supprimer la candidature" : "Delete application"}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                  {stepSummary.total > 0 ? (
+                    <div className="inline-flex items-center gap-2 shrink-0">
+                      {/* Mini Step Timeline Dots */}
+                      <div className="flex items-center gap-1" aria-hidden="true">
+                        {steps.slice(0, 6).map((step) => (
+                          <span
+                            key={step.id}
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              step.status === 'completed'
+                                ? 'bg-status-success'
+                                : step.status === 'failed'
+                                ? 'bg-status-danger'
+                                : 'bg-status-warning'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-accent dark:text-indigo-300 font-medium bg-accent-subtle dark:bg-indigo-950/50 px-2 py-0.5 rounded-full">
+                        <AppIcon icon={CheckSquare} size={11} />
+                        <span className="tabular-nums">
+                          {stepSummary.completed}/{stepSummary.total}
+                        </span>
+                        <span>{isFrench ? 'entretiens' : 'interviews'}</span>
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-ink-muted dark:text-gray-500">
+                      {isFrench ? 'Aucune étape' : 'No steps yet'}
+                    </span>
+                  )}
                 </div>
-              </div>
+              </article>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
 
+      {/* Import Overwrite Confirmation Modal */}
+      <Modal
+        isOpen={pendingImportApps !== null}
+        onClose={() => setPendingImportApps(null)}
+        title={isFrench ? 'Confirmer l’importation' : 'Confirm import'}
+        icon={Upload}
+        size="md"
+        language={language}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setPendingImportApps(null)}
+              className={MODAL_SECONDARY_BTN_CLASS}
+            >
+              {isFrench ? 'Annuler' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              onClick={confirmImportData}
+              className={MODAL_PRIMARY_BTN_CLASS}
+            >
+              {isFrench ? 'Importer et remplacer' : 'Import and replace'}
+            </button>
+          </>
+        }
+      >
+        <p className="text-body text-ink-secondary dark:text-gray-300 leading-relaxed">
+          {isFrench
+            ? `Vous êtes sur le point d'importer ${pendingImportApps?.length ?? 0} candidature(s). Cette action remplacera votre liste actuelle.`
+            : `You are about to import ${pendingImportApps?.length ?? 0} application(s). This will replace your current list.`}
+        </p>
+      </Modal>
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />
     </div>
   );
 }
