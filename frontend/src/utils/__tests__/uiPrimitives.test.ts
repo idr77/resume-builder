@@ -245,7 +245,7 @@ describe('EmptyState primitive (US-T08)', () => {
 });
 
 describe('ErrorState primitive (US-T08)', () => {
-  const presets: ErrorStatePreset[] = ['generic', 'missingApiKey', 'quota', 'network'];
+  const presets: ErrorStatePreset[] = ['generic', 'missingApiKey', 'quota', 'network', 'auth'];
 
   it.each(presets)('renders FR and EN copy for preset "%s"', (preset) => {
     const frHtml = renderToStaticMarkup(React.createElement(ErrorState, { preset, lang: 'fr' }));

@@ -1,6 +1,7 @@
 import type { ApplicationStatus, InterviewStep, JobApplication } from '../types/tracker';
 import type { Language } from '../types/resume';
 import type { ErrorStatePreset } from '../components/Common/ErrorState';
+import { classifyErrorPreset } from './errorHelpers';
 
 export type TrackerFilter = 'all' | 'in_progress' | ApplicationStatus;
 
@@ -178,15 +179,5 @@ export function getInterviewStepSummary(steps: InterviewStep[] = []): InterviewS
  * Associe un message d'erreur technique à un préréglage pédagogique `ErrorState`.
  */
 export function resolveTrackerErrorPreset(message: string): ErrorStatePreset {
-  const lower = message.toLowerCase();
-  if (lower.includes('clé api') || lower.includes('api key')) {
-    return 'missingApiKey';
-  }
-  if (lower.includes('quota') || lower.includes('429')) {
-    return 'quota';
-  }
-  if (lower.includes('network') || lower.includes('réseau') || lower.includes('cloud')) {
-    return 'network';
-  }
-  return 'generic';
+  return classifyErrorPreset(message);
 }

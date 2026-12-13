@@ -80,7 +80,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 
 ---
 
-## 8. Refonte Visuelle & Expérience Utilisateur Premium *(Planifiée — `EPIC-F7` / `EPIC-T6`)*
+## 8. Refonte Visuelle & Expérience Utilisateur Premium *(En cours — `EPIC-F7` / `EPIC-T6`)*
 * **Points d'entrée :** [`frontend/src/index.css`](../frontend/src/index.css), [`frontend/src/components/Common/`](../frontend/src/components/Common/), [`frontend/src/App.tsx`](../frontend/src/App.tsx) et l'ensemble des vues applicatives (`Form/`, `Preview/`, `Tracker/`, `Chat/`, `Auth/`).
 * **Direction & Objectif :** Donner à ResumeBuilder une identité visuelle **épurée, originale et Premium** (en sortant d'un style générique généré par IA) tout en garantissant zéro régression sur les fonctionnalités métier, la conformité PDF ATS et les tests existants.
 
@@ -100,4 +100,4 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 ### Phase 3 — Micro-interactions, Feedback Réversible, États Vides & Gestion d'Erreurs
 * **Feedback immédiat & réversibilité :** confirmations claires après chaque action (sauvegarde, export, copie, duplication), **toasts avec bouton « Annuler »** sur les actions sensibles (suppression de version CV, candidature, étape d'entretien, réinitialisation du chat) et **guidage sur l'étape suivante** (ex. après optimisation ATS ou création de candidature).
 * **Micro-interactions fluides :** transitions douces (modales, popovers, changements d'onglets) et états de validation animés (boutons d'action, retours de sauvegarde/copie), découpés composant par composant et respectueux de `prefers-reduced-motion`.
-* **États vides (Empty States) & cas d'erreur soignés :** remplacement des messages secs, alertes navigateur brutes et erreurs techniques par des états vides utiles (icône fine, explication courte, action principale) et des états d'erreur rassurants avec piste de résolution (clé API absente, quota, perte réseau).
+* **États vides (Empty States) & cas d'erreur soignés :** remplacement des messages secs, alertes navigateur brutes (`alert`, `window.confirm`, `window.prompt`) et erreurs techniques par des états vides utiles (`EmptyState` avec icône fine, explication courte, CTA clair) et des états d'erreur rassurants (`ErrorState` + `errorHelpers.ts` avec piste de résolution : clé API absente, quota, perte réseau, authentification).

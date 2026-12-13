@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiService } from '../../utils/apiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS, restoreItemAtIndex } from '../../utils/toastQueue';
 import {
   computeTrackerStatusCounts,
@@ -501,16 +502,20 @@ export default function ApplicationTracker({
         </div>
       </div>
 
-      {trackerError && (
-        <ErrorState
-          compact
-          lang={language}
-          preset="network"
-          description={trackerError}
-          onRetry={loadApplications}
-          onDismiss={() => setTrackerError('')}
-        />
-      )}
+      {trackerError && (() => {
+        const resolved = formatPedagogicalError(trackerError, language, isCloud ? 'sync' : 'storage');
+        return (
+          <ErrorState
+            compact
+            lang={language}
+            preset={resolved.preset}
+            title={resolved.title}
+            description={resolved.description}
+            onRetry={loadApplications}
+            onDismiss={() => setTrackerError('')}
+          />
+        );
+      })()}
 
       {/* Quick Add Application Form */}
       {showAddForm && (

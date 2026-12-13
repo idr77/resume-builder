@@ -27,9 +27,12 @@ import {
 } from '../../utils/geminiApiService';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon } from '../Common/AppIcon';
+import { EmptyState } from '../Common/EmptyState';
+import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { apiService } from '../../utils/apiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
 
@@ -38,6 +41,7 @@ interface Props {
   selectedApplication?: JobApplication | null;
   onOpenSettings?: () => void;
   defaultOpen?: boolean;
+  initialError?: string | null;
 }
 
 const STORAGE_KEY = 'ats_ai_chat_session_history';
@@ -47,6 +51,7 @@ export default function AIChatWidget({
   selectedApplication,
   onOpenSettings,
   defaultOpen = false,
+  initialError = null,
 }: Props) {
   const isFr = resumeData.language !== 'en';
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -60,8 +65,9 @@ export default function AIChatWidget({
     return [];
   });
   const [inputMessage, setInputMessage] = useState('');
+  const [lastUserPrompt, setLastUserPrompt] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('gemini_api_key') || '');
   const [currentModel, setCurrentModel] = useState<string>(() => getSelectedGeminiModel());
@@ -139,13 +145,11 @@ export default function AIChatWidget({
 
     if (!hasApiKey) {
       setShowKeyInput(true);
-      setError(
-        isFr
-          ? 'Veuillez renseigner votre clé API Gemini pour démarrer le chat.'
-          : 'Please enter your Gemini API key to start chatting.'
-      );
+      setError('missing_api_key');
       return;
     }
+
+    setLastUserPrompt(textToSend);
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -487,31 +491,41 @@ export default function AIChatWidget({
           {/* Message History */}
           <div className="flex-1 p-3.5 overflow-y-auto space-y-3 text-xs bg-surface-canvas/70 dark:bg-gray-950/60">
             {messages.length === 0 && (
-              <div className="h-full flex flex-col items-center justify-center text-center p-4 text-ink-muted dark:text-gray-400">
-                <div className="w-11 h-11 rounded-[var(--radius-card)] bg-accent-subtle dark:bg-indigo-950/60 border border-accent-border/70 dark:border-indigo-800/60 flex items-center justify-center text-accent dark:text-indigo-400 mb-3">
-                  <AppIcon icon={Sparkles} size={22} />
-                </div>
-                <h4 className="font-semibold text-sm text-ink-primary dark:text-gray-100 mb-1">
-                  {isFr ? "Posez vos questions à l'IA" : 'Ask the AI anything'}
-                </h4>
-                <p className="text-[11px] leading-relaxed max-w-xs mb-4 text-ink-muted dark:text-gray-400">
-                  {isFr
-                    ? "Interrogez l'assistant sur l'adéquation de votre CV avec l'offre ciblée, vos compétences ou une estimation de salaire / TJM."
-                    : 'Ask about how your CV matches the target role, missing skills, or salary / daily rate benchmarks.'}
-                </p>
-                <div className="grid grid-cols-1 gap-1.5 w-full max-w-xs text-left">
-                  {suggestions.slice(0, 2).map((s, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleSendMessage(s.prompt)}
-                      className="text-[11px] p-2.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-secondary dark:text-gray-200 hover:border-accent dark:hover:border-indigo-500 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] flex items-center gap-2 cursor-pointer shadow-[var(--shadow-card)]"
-                    >
-                      <AppIcon icon={s.icon} size={13} className="text-accent dark:text-indigo-400 shrink-0" />
-                      <span className="truncate font-medium">{s.label}</span>
-                    </button>
-                  ))}
-                </div>
+              <div className="h-full flex items-center justify-center p-2">
+                <EmptyState
+                  compact
+                  icon={Sparkles}
+                  lang={resumeData.language}
+                  className="w-full"
+                  title={isFr ? "Posez vos questions à l'IA" : 'Ask the AI anything'}
+                  description={
+                    isFr
+                      ? "Interrogez l'assistant sur l'adéquation de votre CV avec l'offre ciblée, vos compétences ou une estimation de salaire / TJM."
+                      : 'Ask about how your CV matches the target role, missing skills, or salary / daily rate benchmarks.'
+                  }
+                  action={
+                    hasApiKey
+                      ? {
+                          label: suggestions[0].label,
+                          icon: suggestions[0].icon,
+                          onClick: () => handleSendMessage(suggestions[0].prompt),
+                        }
+                      : {
+                          label: isFr ? 'Configurer la clé API' : 'Configure API Key',
+                          icon: Key,
+                          onClick: () => (onOpenSettings ? onOpenSettings() : setShowKeyInput(true)),
+                        }
+                  }
+                  secondaryAction={
+                    hasApiKey
+                      ? {
+                          label: suggestions[1].label,
+                          icon: suggestions[1].icon,
+                          onClick: () => handleSendMessage(suggestions[1].prompt),
+                        }
+                      : undefined
+                  }
+                />
               </div>
             )}
 
@@ -586,17 +600,36 @@ export default function AIChatWidget({
               </div>
             )}
 
-            {error && (
-              <div
-                role="alert"
-                className="anim-section-enter p-2.5 rounded-[var(--radius-control)] bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-status-danger dark:text-rose-300 text-xs flex items-start gap-2"
-              >
-                <AppIcon icon={AlertCircle} size={14} className="shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p>{error}</p>
+            {error && (() => {
+              const resolved = formatPedagogicalError(error, resumeData.language, 'ai');
+              return (
+                <div className="anim-section-enter">
+                  <ErrorState
+                    compact
+                    lang={resumeData.language}
+                    preset={resolved.preset}
+                    title={resolved.title}
+                    description={resolved.description}
+                    onRetry={
+                      lastUserPrompt && resolved.preset !== 'missingApiKey'
+                        ? () => handleSendMessage(lastUserPrompt)
+                        : undefined
+                    }
+                    action={
+                      resolved.preset === 'missingApiKey'
+                        ? {
+                            label: isFr ? 'Configurer la clé API' : 'Configure API Key',
+                            icon: Key,
+                            onClick: () =>
+                              onOpenSettings ? onOpenSettings() : setShowKeyInput(true),
+                          }
+                        : undefined
+                    }
+                    onDismiss={() => setError(null)}
+                  />
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <div ref={messagesEndRef} />
           </div>

@@ -4,6 +4,7 @@ import {
   Gauge,
   KeyRound,
   RefreshCw,
+  ShieldAlert,
   WifiOff,
   X,
   type LucideIcon,
@@ -12,7 +13,7 @@ import type { Language } from '../../types/resume';
 import { getTranslation } from '../../i18n/translations';
 import { AppIcon } from './AppIcon';
 
-export type ErrorStatePreset = 'generic' | 'missingApiKey' | 'quota' | 'network';
+export type ErrorStatePreset = 'generic' | 'missingApiKey' | 'quota' | 'network' | 'auth';
 
 export interface ErrorStateAction {
   /** Libellé du bouton d'action (ex. ouvrir les paramètres). */
@@ -83,6 +84,12 @@ function resolveErrorPreset(
         icon: WifiOff,
         title: t.networkTitle,
         description: t.networkDescription,
+      };
+    case 'auth':
+      return {
+        icon: ShieldAlert,
+        title: t.authTitle,
+        description: t.authDescription,
       };
     case 'generic':
     default:

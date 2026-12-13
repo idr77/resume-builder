@@ -7,10 +7,10 @@ import {
   generateInterviewPrepWithGemini,
 } from '../../utils/geminiApiService';
 import { apiService } from '../../utils/apiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import {
   getApplicationStatusMeta,
-  resolveTrackerErrorPreset,
 } from '../../utils/trackerHelpers';
 import {
   AlertTriangle,
@@ -32,6 +32,7 @@ import {
   Pencil,
   Plus,
   Save,
+  Settings,
   Share2,
   Sparkles,
   StickyNote,
@@ -53,6 +54,7 @@ interface Props {
   onBack: () => void;
   onUpdate: (app: JobApplication) => void;
   language: 'en' | 'fr';
+  onOpenSettings?: () => void;
 }
 
 const CARD_CLASS =
@@ -172,6 +174,7 @@ export default function ApplicationDetail({
   onBack,
   onUpdate,
   language,
+  onOpenSettings,
 }: Props) {
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
   const [jdText, setJdText] = useState(application.jobDescription);
@@ -184,6 +187,7 @@ export default function ApplicationDetail({
   );
   const activeStepIdRef = useRef<string | null>(activeStepId);
   const activeStepIndexRef = useRef<number>(0);
+  const stepInputRef = useRef<HTMLInputElement>(null);
   const [newStepTitle, setNewStepTitle] = useState('');
 
   // Latest application ref to protect undo callbacks against stale closures
@@ -1442,15 +1446,28 @@ export default function ApplicationDetail({
       </div>
 
       {/* Global AI / Action Error Banner */}
-      {aiError && (
-        <ErrorState
-          compact
-          lang={language}
-          preset={resolveTrackerErrorPreset(aiError)}
-          description={aiError}
-          onDismiss={() => setAiError('')}
-        />
-      )}
+      {aiError && (() => {
+        const resolved = formatPedagogicalError(aiError, language, 'ai');
+        return (
+          <ErrorState
+            compact
+            lang={language}
+            preset={resolved.preset}
+            title={resolved.title}
+            description={resolved.description}
+            action={
+              resolved.preset === 'missingApiKey' && onOpenSettings
+                ? {
+                    label: isFrench ? 'Ouvrir les paramètres' : 'Open Settings',
+                    icon: Settings,
+                    onClick: onOpenSettings,
+                  }
+                : undefined
+            }
+            onDismiss={() => setAiError('')}
+          />
+        );
+      })()}
 
       {/* OneNote Export Panel */}
       {showOneNotePanel && (
@@ -1701,6 +1718,7 @@ export default function ApplicationDetail({
 
             <form onSubmit={handleAddStep} className="flex gap-2">
               <input
+                ref={stepInputRef}
                 type="text"
                 value={newStepTitle}
                 onChange={(e) => setNewStepTitle(e.target.value)}
@@ -1729,6 +1747,11 @@ export default function ApplicationDetail({
                     ? 'Ajoutez votre première étape (RH, Technique, Fit) ci-dessus.'
                     : 'Add your first interview step (HR, Technical, Fit) above.'
                 }
+                action={{
+                  label: isFrench ? 'Ajouter une étape' : 'Add a step',
+                  icon: Plus,
+                  onClick: () => stepInputRef.current?.focus(),
+                }}
               />
             ) : (
               <div
@@ -1955,13 +1978,26 @@ export default function ApplicationDetail({
                     }
                   />
                 ) : (
-                  <div className="w-full h-32 p-3 overflow-y-auto border border-border-subtle dark:border-gray-800 bg-surface-subtle/40 dark:bg-gray-950 text-ink-secondary dark:text-gray-300 rounded-[var(--radius-control)] text-xs leading-relaxed">
+                  <div className="w-full min-h-32 p-3 overflow-y-auto border border-border-subtle dark:border-gray-800 bg-surface-subtle/40 dark:bg-gray-950 text-ink-secondary dark:text-gray-300 rounded-[var(--radius-control)] text-xs leading-relaxed">
                     {notesText ? (
                       <MarkdownRenderer content={notesText} />
                     ) : (
-                      <span className="text-ink-muted dark:text-gray-500 italic">
-                        {isFrench ? 'Aucune note rédigée.' : 'No notes written.'}
-                      </span>
+                      <EmptyState
+                        compact
+                        icon={StickyNote}
+                        lang={language}
+                        title={isFrench ? 'Aucune note rédigée' : 'No notes yet'}
+                        description={
+                          isFrench
+                            ? 'Notez vos questions, le budget évoqué et les retours du recruteur.'
+                            : 'Write down your questions, budget discussed, and interviewer feedback.'
+                        }
+                        action={{
+                          label: isFrench ? 'Rédiger des notes' : 'Write notes',
+                          icon: Pencil,
+                          onClick: () => setNotesMode('edit'),
+                        }}
+                      />
                     )}
                   </div>
                 )}

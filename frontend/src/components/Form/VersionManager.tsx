@@ -13,15 +13,21 @@ import {
   Lock,
   Unlock,
   Edit2,
+  Plus,
+  Check,
+  X,
 } from 'lucide-react';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiService, type SavedVersion } from '../../utils/apiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import {
   UNDO_TOAST_DURATION_MS,
   restoreItemAtIndex,
   type ToastInput,
 } from '../../utils/toastQueue';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
+import { EmptyState } from '../Common/EmptyState';
+import { ErrorState } from '../Common/ErrorState';
 import {
   Modal,
   MODAL_INPUT_CLASS,
@@ -40,6 +46,7 @@ interface Props {
   isOpenModal?: boolean;
   onCloseModal?: () => void;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
+  initialVersions?: SavedVersion[];
 }
 
 export default function VersionManager({
@@ -51,18 +58,23 @@ export default function VersionManager({
   isOpenModal,
   onCloseModal,
   onNavigateWorkflow,
+  initialVersions,
 }: Props) {
-  const [versions, setVersions] = useState<SavedVersion[]>([]);
+  const [versions, setVersions] = useState<SavedVersion[]>(initialVersions ?? []);
   const [newVersionName, setNewVersionName] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isCloud, setIsCloud] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [versionError, setVersionError] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const [defaultVersionId, setDefaultVersionId] = useState<string | null>(() => {
     return localStorage.getItem('ats_default_cv_version_id');
   });
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const pendingCloudDeletesRef = useRef<Set<string>>(new Set());
+  const versionNameInputRef = useRef<HTMLInputElement>(null);
 
   const isFrench = language === 'fr';
 
@@ -174,6 +186,7 @@ export default function VersionManager({
 
   const loadVersions = async () => {
     setIsLoading(true);
+    setVersionError(null);
     try {
       const online = await apiService.checkHealth();
       if (online && apiService.isLoggedIn()) {
@@ -229,6 +242,11 @@ export default function VersionManager({
       }
     } catch (e) {
       console.error('Error loading local versions', e);
+      setVersionError(
+        language === 'fr'
+          ? 'Impossible de lire vos versions de CV sauvegardées localement.'
+          : 'Unable to load your locally saved resume versions.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -346,7 +364,8 @@ export default function VersionManager({
           }
         }
       }
-    } catch {
+    } catch (err) {
+      setVersionError(err instanceof Error ? err.message : 'network');
       showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
     } finally {
       setIsLoading(false);
@@ -388,7 +407,8 @@ export default function VersionManager({
           'success',
           buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
         );
-      } catch {
+      } catch (err) {
+        setVersionError(err instanceof Error ? err.message : 'network');
         showNotification(isFrench ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed', 'error');
       } finally {
         setIsLoading(false);
@@ -488,7 +508,7 @@ export default function VersionManager({
     }
   };
 
-  const handleRename = async (id: string, currentName: string) => {
+  const handleStartRename = (id: string, currentName: string) => {
     if (id === 'initial') {
       showNotification(
         isFrench ? 'Impossible de renommer la version initiale.' : 'Cannot rename the initial version.',
@@ -496,17 +516,26 @@ export default function VersionManager({
       );
       return;
     }
-    const promptMsg = isFrench
-      ? `Entrez le nouveau nom pour la version "${currentName}" :`
-      : `Enter the new name for version "${currentName}":`;
-    const newName = window.prompt(promptMsg, currentName);
-    if (newName === null) return; // Cancelled
+    setRenamingId(id);
+    setRenameDraft(currentName);
+  };
 
-    const trimmed = newName.trim();
-    if (!trimmed || trimmed === currentName) return;
+  const handleCancelRename = () => {
+    setRenamingId(null);
+    setRenameDraft('');
+  };
+
+  const handleConfirmRename = async (id: string, currentName: string) => {
+    const trimmed = renameDraft.trim();
+    if (!trimmed || trimmed === currentName) {
+      handleCancelRename();
+      return;
+    }
 
     // Check if duplicate name in local state
-    const isDuplicate = versions.some((v) => v.name.toLowerCase() === trimmed.toLowerCase());
+    const isDuplicate = versions.some(
+      (v) => v.id !== id && v.name.toLowerCase() === trimmed.toLowerCase()
+    );
     if (isDuplicate) {
       showNotification(
         isFrench ? 'Une version avec ce nom existe déjà.' : 'A version with this name already exists.',
@@ -516,6 +545,7 @@ export default function VersionManager({
     }
 
     setIsLoading(true);
+    setVersionError(null);
     try {
       if (isCloud) {
         const target = versions.find((v) => v.id === id);
@@ -573,9 +603,11 @@ export default function VersionManager({
         }
       }
 
+      handleCancelRename();
       // Dispatch storage change event to sync with other components
       window.dispatchEvent(new Event('ats_resumes_history_changed'));
-    } catch {
+    } catch (err) {
+      setVersionError(err instanceof Error ? err.message : 'network');
       showNotification(isFrench ? 'Échec du renommage' : 'Rename failed', 'error');
     } finally {
       setIsLoading(false);
@@ -730,7 +762,8 @@ export default function VersionManager({
           : 'Version unlocked',
         'info'
       );
-    } catch {
+    } catch (err) {
+      setVersionError(err instanceof Error ? err.message : 'network');
       showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
     } finally {
       setIsLoading(false);
@@ -745,8 +778,23 @@ export default function VersionManager({
     ? 'Gestionnaire de Versions (Local)'
     : 'Version Manager (Local)';
 
+  const resolvedVersionError = versionError
+    ? formatPedagogicalError(versionError, language, isCloud ? 'sync' : 'storage')
+    : null;
+
   const renderInnerContent = () => (
     <div className="space-y-4">
+      {resolvedVersionError && (
+        <ErrorState
+          compact
+          lang={language}
+          preset={resolvedVersionError.preset}
+          title={resolvedVersionError.title}
+          description={resolvedVersionError.description}
+          onRetry={loadVersions}
+          onDismiss={() => setVersionError(null)}
+        />
+      )}
 
       {activeVersion && (
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-3.5 bg-accent-subtle/50 dark:bg-indigo-950/25 border border-accent-border/80 dark:border-indigo-900/60 rounded-[var(--radius-card)]">
@@ -783,6 +831,7 @@ export default function VersionManager({
       {/* Form to Save Current CV */}
       <form onSubmit={handleSave} className="flex gap-2">
         <input
+          ref={versionNameInputRef}
           type="text"
           value={newVersionName}
           onChange={(e) => setNewVersionName(e.target.value)}
@@ -805,25 +854,88 @@ export default function VersionManager({
       </form>
 
       {/* List of Saved Versions */}
+      {versions.length === 0 && !isLoading ? (
+        <EmptyState
+          compact
+          icon={Database}
+          lang={language}
+          title={isFrench ? 'Aucune version sauvegardée' : 'No saved versions yet'}
+          description={
+            isFrench
+              ? 'Donnez un nom à votre CV ci-dessus pour enregistrer une première variante.'
+              : 'Name your resume above to save a first variant and compare versions.'
+          }
+          action={{
+            label: isFrench ? 'Créer une version' : 'Create a version',
+            icon: Plus,
+            onClick: () => versionNameInputRef.current?.focus(),
+          }}
+        />
+      ) : (
       <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
         {versions.map((v) => {
           const isDefault = defaultVersionId === v.id;
+          const isRenaming = renamingId === v.id;
           return (
             <div
               key={v.id}
               className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] bg-surface-card dark:bg-gray-900 hover:bg-surface-subtle/70 dark:hover:bg-gray-850/70 transition-colors duration-[var(--duration-fast)]"
             >
               <div className="flex-1 min-w-0 sm:mr-3">
-                <div className="text-xs font-semibold text-ink-primary dark:text-gray-200 truncate flex items-center gap-1.5">
-                  {v.isLocked && (
-                    <AppIcon icon={Lock} size={12} className="text-status-danger dark:text-rose-400 shrink-0" />
-                  )}
-                  <span className="truncate">{v.name}</span>
-                </div>
-                <div className="text-[10px] text-ink-muted dark:text-gray-400 mt-0.5">
-                  {isFrench ? 'Modifié le : ' : 'Updated: '}
-                  {v.updatedAt}
-                </div>
+                {isRenaming ? (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleConfirmRename(v.id, v.name);
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          handleCancelRename();
+                        }
+                      }}
+                      aria-label={isFrench ? 'Nouveau nom de version' : 'New version name'}
+                      maxLength={40}
+                      autoFocus
+                      className={`${MODAL_INPUT_CLASS} py-1 text-xs flex-1 min-w-0`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleConfirmRename(v.id, v.name)}
+                      disabled={isLoading}
+                      title={isFrench ? 'Valider' : 'Save'}
+                      aria-label={isFrench ? 'Valider le renommage' : 'Confirm rename'}
+                      className="p-1.5 rounded-[var(--radius-control)] bg-status-success-subtle text-status-success hover:opacity-90 cursor-pointer shrink-0"
+                    >
+                      <AppIcon icon={Check} size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCancelRename}
+                      title={isFrench ? 'Annuler' : 'Cancel'}
+                      aria-label={isFrench ? 'Annuler le renommage' : 'Cancel rename'}
+                      className="p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer shrink-0"
+                    >
+                      <AppIcon icon={X} size={13} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-xs font-semibold text-ink-primary dark:text-gray-200 truncate flex items-center gap-1.5">
+                      {v.isLocked && (
+                        <AppIcon icon={Lock} size={12} className="text-status-danger dark:text-rose-400 shrink-0" />
+                      )}
+                      <span className="truncate">{v.name}</span>
+                    </div>
+                    <div className="text-[10px] text-ink-muted dark:text-gray-400 mt-0.5">
+                      {isFrench ? 'Modifié le : ' : 'Updated: '}
+                      {v.updatedAt}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-1 shrink-0">
@@ -882,8 +994,8 @@ export default function VersionManager({
                 {v.id !== 'initial' && (
                   <button
                     type="button"
-                    onClick={() => handleRename(v.id, v.name)}
-                    disabled={isLoading}
+                    onClick={() => handleStartRename(v.id, v.name)}
+                    disabled={isLoading || isRenaming}
                     className="p-1.5 hover:bg-surface-subtle dark:hover:bg-gray-800 text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
                     title={isFrench ? 'Renommer' : 'Rename'}
                     aria-label={isFrench ? 'Renommer' : 'Rename'}
@@ -936,6 +1048,7 @@ export default function VersionManager({
           );
         })}
       </div>
+      )}
     </div>
   );
 

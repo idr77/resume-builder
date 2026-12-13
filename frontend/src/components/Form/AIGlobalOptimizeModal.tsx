@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import type { ResumeData } from '../../types/resume';
 import { globalOptimizeResumeWithGemini } from '../../utils/geminiApiService';
 import { Sparkles, Loader2, Upload, FileText } from 'lucide-react';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
+import { ErrorState } from '../Common/ErrorState';
 import {
   Modal,
   MODAL_LABEL_CLASS,
@@ -152,14 +154,20 @@ export default function AIGlobalOptimizeModal({ isOpen, onClose, data, onApply }
         />
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="p-3 text-xs rounded-[var(--radius-control)] bg-status-danger-subtle/70 dark:bg-rose-950/30 text-status-danger dark:text-rose-300 border border-status-danger/30 dark:border-rose-900/60"
-        >
-          {error}
-        </div>
-      )}
+      {error && (() => {
+        const resolved = formatPedagogicalError(error, data.language, 'ai');
+        return (
+          <ErrorState
+            compact
+            lang={data.language}
+            preset={resolved.preset}
+            title={resolved.title}
+            description={resolved.description}
+            onRetry={detailedDoc.trim() && resolved.preset !== 'missingApiKey' ? handleOptimize : undefined}
+            onDismiss={() => setError('')}
+          />
+        );
+      })()}
     </Modal>
   );
 }

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
   Cloud,
   HardDrive,
@@ -12,8 +11,10 @@ import {
   Sun,
 } from 'lucide-react';
 import { apiService } from '../../utils/apiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import type { Language } from '../../types/resume';
 import { AppIcon } from '../Common/AppIcon';
+import { ErrorState } from '../Common/ErrorState';
 
 interface Props {
   language: Language;
@@ -22,6 +23,7 @@ interface Props {
   onToggleTheme: () => void;
   onLoginSuccess: () => void;
   onContinueOffline: () => void;
+  initialError?: string;
 }
 
 export default function CloudLoginPage({
@@ -31,11 +33,12 @@ export default function CloudLoginPage({
   onToggleTheme,
   onLoginSuccess,
   onContinueOffline,
+  initialError = '',
 }: Props) {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState(() => localStorage.getItem('ats_backend_email') || '');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(initialError);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isFr = language === 'fr';
@@ -191,15 +194,24 @@ export default function CloudLoginPage({
               </button>
             </div>
 
-            {error && (
-              <div
-                role="alert"
-                className="p-3 bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-status-danger dark:text-rose-300 text-xs font-medium rounded-[var(--radius-control)] flex items-start gap-2"
-              >
-                <AppIcon icon={AlertCircle} size={15} className="shrink-0 mt-0.5" />
-                <span>{error}</span>
-              </div>
-            )}
+            {error && (() => {
+              const resolved = formatPedagogicalError(error, language, 'auth');
+              return (
+                <ErrorState
+                  compact
+                  lang={language}
+                  preset={resolved.preset}
+                  title={resolved.title}
+                  description={resolved.description}
+                  action={{
+                    label: isFr ? 'Continuer hors-ligne' : 'Continue offline',
+                    icon: HardDrive,
+                    onClick: onContinueOffline,
+                  }}
+                  onDismiss={() => setError('')}
+                />
+              );
+            })()}
 
             <div className="space-y-4">
               <div>

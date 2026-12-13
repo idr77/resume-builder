@@ -77,7 +77,9 @@ export const translations = {
       quotaTitle: 'API quota reached',
       quotaDescription: 'Your AI quota has been reached. Try another model or retry later.',
       networkTitle: 'Connection unavailable',
-      networkDescription: 'Unable to reach the server. Check your connection or continue offline.'
+      networkDescription: 'Unable to reach the server. Check your connection or continue offline.',
+      authTitle: 'Authentication required',
+      authDescription: 'Check your credentials or sign in again to keep syncing with the Cloud.'
     }
   },
   fr: {
@@ -156,7 +158,9 @@ export const translations = {
       quotaTitle: 'Quota API atteint',
       quotaDescription: 'Votre quota IA est épuisé. Essayez un autre modèle ou réessayez plus tard.',
       networkTitle: 'Connexion indisponible',
-      networkDescription: 'Impossible de joindre le serveur. Vérifiez votre connexion ou continuez hors-ligne.'
+      networkDescription: 'Impossible de joindre le serveur. Vérifiez votre connexion ou continuez hors-ligne.',
+      authTitle: 'Authentification requise',
+      authDescription: 'Vérifiez vos identifiants ou reconnectez-vous pour synchroniser vos données.'
     }
   }
 };

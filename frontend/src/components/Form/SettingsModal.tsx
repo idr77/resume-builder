@@ -22,7 +22,9 @@ import {
   Settings,
   Trash2,
 } from 'lucide-react';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
+import { ErrorState } from '../Common/ErrorState';
 import {
   Modal,
   MODAL_INPUT_CLASS,
@@ -56,6 +58,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [syncError, setSyncError] = useState('');
+  const [backupError, setBackupError] = useState('');
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
@@ -97,6 +102,10 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       if (!isPredefined) setCustomModelInput(curModel);
       calculateStorageSizes();
       checkBackendHealthAndAuth();
+      setAuthError('');
+      setSyncError('');
+      setBackupError('');
+      setConfirmClearAll(false);
     }
   }, [isOpen]);
 
@@ -156,6 +165,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const handleSyncLocalToCloud = async () => {
     if (!isServerOnline || !isLoggedIn) return;
     setIsSyncing(true);
+    setSyncError('');
     try {
       const localHistoryStr = localStorage.getItem('ats_resumes_history');
       if (localHistoryStr) {
@@ -178,20 +188,20 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         await apiService.saveApiKey(localKey);
       }
 
-      alert(
-        language === 'fr'
-          ? 'Données synchronisées avec succès sur votre base de données Postgres !'
-          : 'Data successfully synchronized with your PostgreSQL database!'
-      );
+      pushToast({
+        variant: 'success',
+        message:
+          language === 'fr'
+            ? 'Données synchronisées avec le Cloud Postgres'
+            : 'Data synchronized with PostgreSQL Cloud',
+      });
 
       calculateStorageSizes();
-      window.location.reload();
+      setTimeout(() => {
+        window.location.reload();
+      }, 900);
     } catch (e: any) {
-      alert(
-        language === 'fr'
-          ? 'Échec de la synchronisation : ' + e.message
-          : 'Sync failed: ' + e.message
-      );
+      setSyncError(e?.message || 'network');
     } finally {
       setIsSyncing(false);
     }
@@ -224,12 +234,17 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const handleImportFullBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setBackupError('');
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
         if (!parsed || typeof parsed !== 'object') {
-          throw new Error('Format JSON invalide');
+          throw new Error(
+            language === 'fr'
+              ? 'Le fichier sélectionné n’est pas une sauvegarde JSON valide.'
+              : 'The selected file is not a valid JSON backup.'
+          );
         }
         if (Array.isArray(parsed.ats_resumes_history)) {
           localStorage.setItem('ats_resumes_history', JSON.stringify(parsed.ats_resumes_history));
@@ -260,21 +275,26 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           }
         }
 
-        alert(
-          language === 'fr'
-            ? isServerOnline && isLoggedIn
-              ? 'Sauvegarde importée et synchronisée avec le Cloud Postgres !'
-              : 'Sauvegarde locale restaurée avec succès !'
-            : isServerOnline && isLoggedIn
-            ? 'Backup imported and synchronized with Cloud Postgres!'
-            : 'Local backup restored successfully!'
-        );
-        window.location.reload();
+        pushToast({
+          variant: 'success',
+          message:
+            language === 'fr'
+              ? isServerOnline && isLoggedIn
+                ? 'Sauvegarde importée et synchronisée avec le Cloud'
+                : 'Sauvegarde locale restaurée avec succès'
+              : isServerOnline && isLoggedIn
+              ? 'Backup imported and synchronized with Cloud'
+              : 'Local backup restored successfully',
+        });
+        setTimeout(() => {
+          window.location.reload();
+        }, 900);
       } catch (err: any) {
-        alert(
-          language === 'fr'
-            ? "Erreur lors de l'import de la sauvegarde : " + (err.message || err)
-            : 'Failed to import backup: ' + (err.message || err)
+        setBackupError(
+          err?.message ||
+            (language === 'fr'
+              ? "Impossible de lire ce fichier de sauvegarde JSON."
+              : 'Could not read this JSON backup file.')
         );
       }
     };
@@ -282,20 +302,23 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     e.target.value = '';
   };
 
-  const handleClearAllData = () => {
-    const confirmMsg =
-      language === 'fr'
-        ? 'ATTENTION : Cela va supprimer définitivement TOUTES vos données locales et vos sessions. Cette action est irréversible.\n\nVoulez-vous continuer ?'
-        : 'WARNING: This will permanently delete ALL your local data and session preferences. This action cannot be undone.\n\nDo you want to continue?';
-
-    if (window.confirm(confirmMsg)) {
-      localStorage.removeItem('ats_resumes_history');
-      localStorage.removeItem('ats_applications_tracker');
-      localStorage.removeItem('gemini_api_key');
-      localStorage.removeItem('app_theme');
-      apiService.logout();
+  const handleConfirmClearAllData = () => {
+    localStorage.removeItem('ats_resumes_history');
+    localStorage.removeItem('ats_applications_tracker');
+    localStorage.removeItem('gemini_api_key');
+    localStorage.removeItem('app_theme');
+    apiService.logout();
+    setConfirmClearAll(false);
+    pushToast({
+      variant: 'warning',
+      message:
+        language === 'fr'
+          ? 'Données locales réinitialisées'
+          : 'Local data cleared',
+    });
+    setTimeout(() => {
       window.location.reload();
-    }
+    }, 600);
   };
 
   return (
@@ -380,6 +403,21 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                     </>
                   )}
                 </button>
+
+                {syncError && (() => {
+                  const resolved = formatPedagogicalError(syncError, language, 'sync');
+                  return (
+                    <ErrorState
+                      compact
+                      lang={language}
+                      preset={resolved.preset}
+                      title={resolved.title}
+                      description={resolved.description}
+                      onRetry={handleSyncLocalToCloud}
+                      onDismiss={() => setSyncError('')}
+                    />
+                  );
+                })()}
               </div>
             ) : (
               <form
@@ -417,14 +455,19 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                   </button>
                 </div>
 
-                {authError && (
-                  <div
-                    role="alert"
-                    className="p-2.5 bg-status-danger-subtle/70 dark:bg-rose-950/30 text-status-danger dark:text-rose-300 text-xs border border-status-danger/30 dark:border-rose-900/60 rounded-[var(--radius-control)] font-medium text-center"
-                  >
-                    {authError}
-                  </div>
-                )}
+                {authError && (() => {
+                  const resolved = formatPedagogicalError(authError, language, 'auth');
+                  return (
+                    <ErrorState
+                      compact
+                      lang={language}
+                      preset={resolved.preset}
+                      title={resolved.title}
+                      description={resolved.description}
+                      onDismiss={() => setAuthError('')}
+                    />
+                  );
+                })()}
 
                 <div className="space-y-2">
                   <input
@@ -656,14 +699,58 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           </label>
         </div>
 
-        <button
-          type="button"
-          onClick={handleClearAllData}
-          className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-status-danger-subtle/70 hover:bg-status-danger-subtle dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-status-danger dark:text-rose-300 rounded-[var(--radius-control)] text-xs font-semibold border border-status-danger/30 dark:border-rose-900/60 transition-colors cursor-pointer"
-        >
-          <AppIcon icon={Trash2} size={14} />
-          <span>{language === 'fr' ? 'Effacer toutes les données' : 'Clear All Data'}</span>
-        </button>
+        {backupError && (() => {
+          const resolved = formatPedagogicalError(backupError, language, 'storage');
+          return (
+            <ErrorState
+              compact
+              lang={language}
+              preset={resolved.preset}
+              title={resolved.title}
+              description={resolved.description}
+              onDismiss={() => setBackupError('')}
+            />
+          );
+        })()}
+
+        {confirmClearAll ? (
+          <div
+            role="alertdialog"
+            aria-label={language === 'fr' ? 'Confirmer la réinitialisation' : 'Confirm data reset'}
+            className="anim-section-enter p-3.5 rounded-[var(--radius-card)] bg-status-danger-subtle/70 dark:bg-rose-950/35 border border-status-danger/30 dark:border-rose-900/60 space-y-2.5"
+          >
+            <p className="text-xs font-medium text-status-danger dark:text-rose-200 leading-relaxed">
+              {language === 'fr'
+                ? 'Cette action supprimera définitivement toutes vos données locales (CV, candidatures, clé API) et fermera votre session.'
+                : 'This will permanently delete all local data (resumes, applications, API key) and sign you out.'}
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className={MODAL_SECONDARY_BTN_CLASS}
+              >
+                {language === 'fr' ? 'Annuler' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmClearAllData}
+                className="px-3 py-1.5 rounded-[var(--radius-control)] bg-status-danger hover:opacity-90 text-white text-xs font-semibold transition-opacity cursor-pointer"
+              >
+                {language === 'fr' ? 'Confirmer la suppression' : 'Confirm delete all'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmClearAll(true)}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-status-danger-subtle/70 hover:bg-status-danger-subtle dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-status-danger dark:text-rose-300 rounded-[var(--radius-control)] text-xs font-semibold border border-status-danger/30 dark:border-rose-900/60 transition-colors cursor-pointer"
+          >
+            <AppIcon icon={Trash2} size={14} />
+            <span>{language === 'fr' ? 'Effacer toutes les données' : 'Clear All Data'}</span>
+          </button>
+        )}
       </div>
     </Modal>
     {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}

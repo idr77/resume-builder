@@ -12,7 +12,9 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../types/resume';
 import { rewriteExperienceWithGemini, rewriteSkillsWithGemini } from '../../utils/geminiApiService';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
+import { ErrorState } from '../Common/ErrorState';
 import {
   Modal,
   MODAL_ACCENT_SUBTLE_BTN_CLASS,
@@ -304,14 +306,22 @@ export default function AIRewriteModal({
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="mt-4 p-3 text-xs rounded-[var(--radius-control)] bg-status-danger-subtle/70 dark:bg-rose-950/30 text-status-danger dark:text-rose-300 border border-status-danger/30 dark:border-rose-900/60"
-        >
-          {error}
-        </div>
-      )}
+      {error && (() => {
+        const resolved = formatPedagogicalError(error, language, 'ai');
+        return (
+          <div className="mt-4">
+            <ErrorState
+              compact
+              lang={language}
+              preset={resolved.preset}
+              title={resolved.title}
+              description={resolved.description}
+              onRetry={resolved.preset !== 'missingApiKey' ? handleRewrite : undefined}
+              onDismiss={() => setError('')}
+            />
+          </div>
+        );
+      })()}
       <p className="mt-4 text-[11px] text-ink-muted dark:text-gray-400">
         {isFrench
           ? 'Avis de non-responsabilité : Veuillez vérifier que le texte réécrit reflète fidèlement vos véritables réalisations professionnelles.'

@@ -14,6 +14,7 @@ import {
   FileSearch,
   Loader2,
   Plus,
+  Settings,
   ShieldAlert,
   Sparkles,
   UserCheck,
@@ -26,6 +27,7 @@ import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 
 interface Props {
@@ -34,6 +36,8 @@ interface Props {
   result: OptimizationResult;
   setAiKeywords: (keywords: string[]) => void;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
+  onOpenSettings?: () => void;
+  defaultDiagnosticOpen?: boolean;
 }
 
 const CARD_CLASS =
@@ -48,12 +52,14 @@ export default function OptimizationDashboard({
   result,
   setAiKeywords,
   onNavigateWorkflow,
+  onOpenSettings,
+  defaultDiagnosticOpen = false,
 }: Props) {
   const lang = data.language;
   const isFrench = lang === 'fr';
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string>('');
-  const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
+  const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
 
   // States for Premium AI ATS Advice
   const [aiAdvice, setAiAdvice] = useState<string>('');
@@ -64,6 +70,7 @@ export default function OptimizationDashboard({
   const [keywordsExtractedRecently, triggerKeywordsExtractedRecently] = useTemporaryFlag(2200);
   const [adviceCopiedRecently, triggerAdviceCopiedRecently] = useTemporaryFlag(2000);
   const latestDataRef = useRef<ResumeData>(data);
+  const jdTextareaRef = useRef<HTMLTextAreaElement>(null);
   latestDataRef.current = data;
 
   const handleCopyAdvice = async () => {
@@ -262,13 +269,9 @@ export default function OptimizationDashboard({
             }
           : undefined,
       });
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to extract keywords:', e);
-      setExtractError(
-        lang === 'fr'
-          ? "Échec de l'extraction des mots-clés. Vérifiez votre clé API ou réessayez."
-          : 'Keyword extraction failed. Check your API key or try again.'
-      );
+      setExtractError(e?.message || 'extract_failed');
     } finally {
       setIsExtracting(false);
     }
@@ -353,6 +356,21 @@ export default function OptimizationDashboard({
       ? 'bg-accent'
       : 'bg-status-warning';
 
+  const resolvedExtractError = extractError
+    ? formatPedagogicalError(extractError, lang, 'ai')
+    : null;
+  const resolvedAdviceError = adviceError
+    ? formatPedagogicalError(adviceError, lang, 'ai')
+    : null;
+
+  const settingsAction = onOpenSettings
+    ? {
+        label: isFrench ? 'Ouvrir les paramètres' : 'Open Settings',
+        icon: Settings,
+        onClick: onOpenSettings,
+      }
+    : undefined;
+
   return (
     <div className="space-y-4">
       {/* 1. Full-width Target Job Description Input (above diagnostics) */}
@@ -376,6 +394,7 @@ export default function OptimizationDashboard({
         </div>
 
         <textarea
+          ref={jdTextareaRef}
           id="ats-target-job-description"
           rows={6}
           className="w-full min-h-[148px] px-3.5 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-y font-sans transition-colors"
@@ -453,13 +472,16 @@ export default function OptimizationDashboard({
           </div>
         )}
 
-        {extractError && (
+        {resolvedExtractError && (
           <div className="mt-3">
             <ErrorState
               compact
               lang={lang}
-              description={extractError}
+              preset={resolvedExtractError.preset}
+              title={resolvedExtractError.title}
+              description={resolvedExtractError.description}
               onRetry={hasJobDescription ? handleExtractKeywords : undefined}
+              action={resolvedExtractError.preset === 'missingApiKey' ? settingsAction : undefined}
               onDismiss={() => setExtractError('')}
             />
           </div>
@@ -511,6 +533,19 @@ export default function OptimizationDashboard({
                     : isFrench
                     ? 'Cliquez sur « Extraire des mots-clés » ci-dessus pour comparer votre CV à l’offre.'
                     : 'Click "Extract Keywords" above to compare your CV against this job posting.'
+                }
+                action={
+                  !hasJobDescription
+                    ? {
+                        label: isFrench ? 'Coller une offre' : 'Paste a job offer',
+                        icon: FileSearch,
+                        onClick: () => jdTextareaRef.current?.focus(),
+                      }
+                    : {
+                        label: isFrench ? 'Extraire des mots-clés' : 'Extract Keywords',
+                        icon: Sparkles,
+                        onClick: handleExtractKeywords,
+                      }
                 }
               />
             ) : (
@@ -838,12 +873,15 @@ export default function OptimizationDashboard({
                 </div>
               </div>
 
-              {adviceError && (
+              {resolvedAdviceError && (
                 <ErrorState
                   compact
                   lang={lang}
-                  description={adviceError}
+                  preset={resolvedAdviceError.preset}
+                  title={resolvedAdviceError.title}
+                  description={resolvedAdviceError.description}
                   onRetry={hasJobDescription ? handleGenerateAiAdvice : undefined}
+                  action={resolvedAdviceError.preset === 'missingApiKey' ? settingsAction : undefined}
                   onDismiss={() => setAdviceError('')}
                 />
               )}
@@ -876,11 +914,38 @@ export default function OptimizationDashboard({
                   <MarkdownRenderer content={aiAdvice} />
                 </div>
               ) : (
-                <p className="text-xs text-ink-muted dark:text-gray-400">
-                  {isFrench
-                    ? "Cliquez sur « Générer l'audit d'adéquation IA » après avoir collé l'offre ci-dessus pour obtenir des recommandations ciblées."
-                    : 'Click "Generate AI Match Audit" after pasting a job description above to get tailored recommendations.'}
-                </p>
+                <EmptyState
+                  compact
+                  icon={Sparkles}
+                  lang={lang}
+                  title={
+                    isFrench
+                      ? 'Aucun audit d’adéquation généré'
+                      : 'No AI match audit generated yet'
+                  }
+                  description={
+                    hasJobDescription
+                      ? isFrench
+                        ? 'Lancez l’audit IA pour obtenir des ajouts de mots-clés et des reformulations ciblées.'
+                        : 'Run the AI audit to get tailored keyword additions and bullet-point rewrites.'
+                      : isFrench
+                      ? 'Collez d’abord la description du poste ci-dessus pour débloquer l’audit IA personnalisé.'
+                      : 'Paste the target job description above first to unlock a personalized AI audit.'
+                  }
+                  action={
+                    hasJobDescription
+                      ? {
+                          label: isFrench ? "Générer l'audit IA" : 'Generate AI Audit',
+                          icon: Sparkles,
+                          onClick: handleGenerateAiAdvice,
+                        }
+                      : {
+                          label: isFrench ? 'Coller une offre' : 'Paste a job offer',
+                          icon: FileSearch,
+                          onClick: () => jdTextareaRef.current?.focus(),
+                        }
+                  }
+                />
               )}
             </div>
           </div>

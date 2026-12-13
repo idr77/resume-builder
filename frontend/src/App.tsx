@@ -964,6 +964,7 @@ function App() {
                 result={atsResult} 
                 setAiKeywords={setAiKeywords}
                 onNavigateWorkflow={handleSelectWorkflowTab}
+                onOpenSettings={() => setShowSettings(true)}
               />
             </div>
 
@@ -990,6 +991,7 @@ function App() {
                 application={selectedApplication} 
                 activeResumeData={resumeData}
                 onBack={() => setSelectedApplication(null)}
+                onOpenSettings={() => setShowSettings(true)}
                 onUpdate={async (updated) => {
                   setSelectedApplication((prev) =>
                     prev && prev.id === updated.id ? updated : prev
