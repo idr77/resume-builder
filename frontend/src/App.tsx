@@ -8,7 +8,8 @@ import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
-import { Settings, Languages, Loader2, Sun, Moon, Briefcase, FileText as FileIcon, Cloud, LogOut, Eye, Target, FolderOpen, Columns, ChevronDown } from 'lucide-react';
+import { Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown } from 'lucide-react';
+import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
 
 const PdfStudio = lazy(() => import('./components/Preview/PdfStudio'));
 import VersionManager from './components/Form/VersionManager';
@@ -60,7 +61,7 @@ function App() {
   const [isTranslating, setIsTranslating] = useState(false);
   const [aiKeywords, setAiKeywords] = useState<string[]>([]); // New state for AI keywords
   const [previewTab, setPreviewTab] = useState<'cv' | 'cl'>('cv');
-  const [workflowTab, setWorkflowTab] = useState<'editor' | 'ats' | 'preview' | 'tracker'>('editor');
+  const [workflowTab, setWorkflowTab] = useState<WorkflowNavTab>('editor');
   const [showLivePreviewInEditor, setShowLivePreviewInEditor] = useState<boolean>(() => {
     if (typeof window !== 'undefined') return window.innerWidth >= 1280;
     return false;
@@ -454,7 +455,7 @@ function App() {
   if (cloudState === 'checking') {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-950 text-gray-700 dark:text-gray-300 gap-3">
-        <Loader2 size={28} className="animate-spin text-indigo-600 dark:text-indigo-400" />
+        <AppIcon icon={Loader2} size={28} className="animate-spin text-indigo-600 dark:text-indigo-400" />
         <p className="text-xs font-medium">
           {resumeData.language === 'fr' ? 'Connexion au serveur Cloud...' : 'Connecting to Cloud server...'}
         </p>
@@ -479,7 +480,7 @@ function App() {
     <Suspense
       fallback={
         <div className="flex-1 flex flex-col items-center justify-center bg-gray-100 dark:bg-gray-950 text-gray-600 dark:text-gray-400 gap-2.5 p-6">
-          <Loader2 size={24} className="animate-spin text-indigo-500" />
+          <AppIcon icon={Loader2} size={24} className="animate-spin text-indigo-500" />
           <span className="text-xs font-medium">
             {resumeData.language === 'fr' ? 'Chargement du studio PDF...' : 'Loading PDF studio...'}
           </span>
@@ -521,12 +522,12 @@ function App() {
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-gray-800 hover:bg-gray-750 text-gray-200 border border-gray-700/80 transition-colors cursor-pointer"
             title={resumeData.language === 'fr' ? 'Gérer les versions de CV' : 'Manage CV versions'}
           >
-            <FolderOpen size={14} className="text-indigo-400 shrink-0" />
+            <AppIcon icon={FolderOpen} size={14} className="text-indigo-400 shrink-0" />
             <span className="max-w-[110px] sm:max-w-[160px] truncate font-semibold">
               {activeVersion?.name || (resumeData.language === 'fr' ? 'CV actif' : 'Active CV')}
             </span>
             {activeVersion && (activeVersion as any).isLocked && <span className="text-[10px]">🔒</span>}
-            <ChevronDown size={12} className="text-gray-400 shrink-0" />
+            <AppIcon icon={ChevronDown} size={12} className="text-gray-400 shrink-0" />
           </button>
         </div>
 
@@ -541,7 +542,7 @@ function App() {
                 : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
             }`}
           >
-            <FileIcon size={14} />
+            <NavIcon tab="editor" active={workflowTab === 'editor'} size={14} />
             <span>{resumeData.language === 'fr' ? 'Éditeur CV' : 'CV Editor'}</span>
           </button>
 
@@ -554,7 +555,7 @@ function App() {
                 : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
             }`}
           >
-            <Target size={14} />
+            <NavIcon tab="ats" active={workflowTab === 'ats'} size={14} />
             <span>{resumeData.language === 'fr' ? 'Matching ATS' : 'ATS Matching'}</span>
             {atsResult.targetKeywords.length > 0 && (
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
@@ -574,7 +575,7 @@ function App() {
                 : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
             }`}
           >
-            <Eye size={14} />
+            <NavIcon tab="preview" active={workflowTab === 'preview'} size={14} />
             <span>{resumeData.language === 'fr' ? 'Aperçu & Export' : 'Preview & Export'}</span>
           </button>
 
@@ -587,7 +588,7 @@ function App() {
                 : 'text-gray-300 hover:text-white hover:bg-gray-700/50'
             }`}
           >
-            <Briefcase size={14} />
+            <NavIcon tab="tracker" active={workflowTab === 'tracker'} size={14} />
             <span>{resumeData.language === 'fr' ? 'Candidatures' : 'Tracker'}</span>
           </button>
         </nav>
@@ -596,12 +597,12 @@ function App() {
         <div className="flex flex-wrap gap-1.5 sm:gap-2.5 items-center text-xs sm:text-sm font-medium">
           {isTranslating ? (
             <span className="flex items-center text-yellow-400 bg-gray-800 px-2.5 py-1 rounded text-xs animate-pulse">
-              <Loader2 size={14} className="animate-spin mr-1.5" /> {t.translating}
+              <AppIcon icon={Loader2} size={14} className="animate-spin mr-1.5" /> {t.translating}
             </span>
           ) : (
             <div className="flex items-center gap-0.5 sm:gap-1 bg-gray-800 p-0.5 rounded" title={t.translateResume}>
               <span className="text-gray-400 px-1.5 flex items-center text-xs uppercase">
-                <Languages size={13} className="sm:mr-1" />
+                <AppIcon icon={Languages} size={13} className="sm:mr-1" />
                 <span className="hidden 2xl:inline">{t.translateResume}:</span>
               </span>
               <button 
@@ -629,7 +630,7 @@ function App() {
             className="p-1.5 rounded hover:bg-gray-800 transition-colors text-gray-300 hover:text-white cursor-pointer"
             title={resumeData.language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
           >
-            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            <AppIcon icon={theme === 'light' ? Moon : Sun} size={16} />
           </button>
 
           <button 
@@ -638,12 +639,12 @@ function App() {
             className="p-1.5 rounded hover:bg-gray-800 transition-colors text-gray-300 hover:text-white cursor-pointer"
             title="Settings"
           >
-            <Settings size={16} />
+            <AppIcon icon={Settings} size={16} />
           </button>
 
           {cloudState === 'online' && isLoggedIn && (
             <div className="flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/70 text-emerald-300 px-2 py-1 rounded-full text-xs">
-              <Cloud size={13} className="text-emerald-400 shrink-0" />
+              <AppIcon icon={Cloud} size={13} className="text-emerald-400 shrink-0" />
               <span className="hidden sm:inline max-w-[120px] truncate" title={apiService.getEmail()}>
                 {apiService.getEmail()}
               </span>
@@ -653,7 +654,7 @@ function App() {
                 className="text-gray-400 hover:text-rose-400 transition-colors cursor-pointer"
                 title={resumeData.language === 'fr' ? 'Se déconnecter' : 'Log out'}
               >
-                <LogOut size={13} />
+                <AppIcon icon={LogOut} size={13} />
               </button>
             </div>
           )}
@@ -720,7 +721,7 @@ function App() {
                       className="hidden xl:flex items-center gap-1.5 text-[11px] sm:text-xs bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full font-medium border border-gray-200 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700 transition cursor-pointer"
                       title={showLivePreviewInEditor ? 'Masquer l’aperçu PDF latéral' : 'Afficher l’aperçu PDF en direct côte-à-côte'}
                     >
-                      <Columns size={12} className="text-indigo-500" />
+                      <AppIcon icon={Columns} size={12} className="text-indigo-500" />
                       <span>{showLivePreviewInEditor ? (resumeData.language === 'fr' ? 'Pleine largeur' : 'Full width') : (resumeData.language === 'fr' ? 'Aperçu côte-à-côte' : 'Split preview')}</span>
                     </button>
                   </div>
@@ -753,7 +754,7 @@ function App() {
               <div className="mb-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm sm:text-base font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                    <Target size={18} className="text-indigo-600 dark:text-indigo-400" />
+                    <AppIcon icon={Target} size={18} className="text-indigo-600 dark:text-indigo-400" />
                     <span>{resumeData.language === 'fr' ? 'Atelier d’Optimisation ATS' : 'ATS Optimization Studio'}</span>
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
@@ -850,7 +851,7 @@ function App() {
               : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
           }`}
         >
-          <FileIcon size={16} />
+          <NavIcon tab="editor" active={workflowTab === 'editor'} size={16} />
           <span>{resumeData.language === 'fr' ? 'Éditeur' : 'Editor'}</span>
         </button>
 
@@ -864,7 +865,7 @@ function App() {
           }`}
         >
           <div className="flex items-center gap-1">
-            <Target size={16} />
+            <NavIcon tab="ats" active={workflowTab === 'ats'} size={16} />
             {atsResult.targetKeywords.length > 0 && (
               <span className="px-1 py-0.2 rounded-full text-[9px] font-bold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">
                 {atsResult.matchScore}%
@@ -883,7 +884,7 @@ function App() {
               : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
           }`}
         >
-          <Eye size={16} />
+          <NavIcon tab="preview" active={workflowTab === 'preview'} size={16} />
           <span>{resumeData.language === 'fr' ? 'Aperçu' : 'Preview'}</span>
         </button>
 
@@ -896,7 +897,7 @@ function App() {
               : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
           }`}
         >
-          <Briefcase size={16} />
+          <NavIcon tab="tracker" active={workflowTab === 'tracker'} size={16} />
           <span>{resumeData.language === 'fr' ? 'Candidatures' : 'Tracker'}</span>
         </button>
       </nav>
