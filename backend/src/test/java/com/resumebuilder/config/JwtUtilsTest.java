@@ -7,6 +7,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtUtilsTest {
 
@@ -18,9 +19,10 @@ class JwtUtilsTest {
         ReflectionTestUtils.setField(
                 jwtUtils,
                 "jwtSecret",
-                "dGhpcy1pcy1hLXNlY3VyZS1hbmQtc3VwZXItc2VjcmV0LWtleS1mb3ItanctdG9rZW5zLW9mLXJlc3VtZS1idWlsZGVyLWxvY2FsLWRldg=="
+                "test-jwt-secret-for-validation-that-is-at-least-32-bytes"
         );
         ReflectionTestUtils.setField(jwtUtils, "jwtExpirationMs", 3600000);
+        jwtUtils.validateJwtSecret();
     }
 
     @Test
@@ -42,5 +44,14 @@ class JwtUtilsTest {
         String validToken = jwtUtils.generateToken("user@example.com", UUID.randomUUID());
         String tampered = validToken.substring(0, validToken.length() - 4) + "XXXX";
         assertThat(jwtUtils.validateToken(tampered)).isFalse();
+    }
+
+    @Test
+    void validateJwtSecretShouldRejectShortSecrets() {
+        ReflectionTestUtils.setField(jwtUtils, "jwtSecret", "too-short");
+
+        assertThatThrownBy(jwtUtils::validateJwtSecret)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_JWT_SECRET");
     }
 }

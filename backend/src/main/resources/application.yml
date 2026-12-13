@@ -7,7 +7,7 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ats_resumes}
     username: ${SPRING_DATASOURCE_USERNAME:ats_user}
-    password: ${SPRING_DATASOURCE_PASSWORD:ats_secure_password}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
   flyway:
     enabled: true
@@ -35,7 +35,7 @@ spring:
 
 app:
   jwt:
-    secret: ${APP_JWT_SECRET:dGhpcy1pcy1hLXNlY3VyZS1hbmQtc3VwZXItc2VjcmV0LWtleS1mb3ItanctdG9rZW5zLW9mLXJlc3VtZS1idWlsZGVyLWxvY2FsLWRldg==}
+    secret: ${APP_JWT_SECRET}
     expirationMs: 86400000 # 24 hours
   auth:
     reset-token-expiration-minutes: ${RESET_TOKEN_EXPIRATION_MINUTES:30}
@@ -44,7 +44,7 @@ app:
     mail-from: ${MAIL_FROM:noreply@resumebuilder.local}
   security:
     global-gemini-key: ${GEMINI_API_KEY:} # Populated from environment variables
-    encryption-key: ${AES_MASTER_KEY:MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=} # Default fallback for local testing
+    encryption-key: ${AES_MASTER_KEY}
 
 server:
   port: 8080

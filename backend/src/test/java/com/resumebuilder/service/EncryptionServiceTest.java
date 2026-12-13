@@ -18,8 +18,9 @@ class EncryptionServiceTest {
         ReflectionTestUtils.setField(
                 encryptionService,
                 "masterKeyBase64",
-                "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
+                "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
         );
+        encryptionService.initializeMasterKey();
     }
 
     @Test
@@ -52,5 +53,27 @@ class EncryptionServiceTest {
 
         assertThatThrownBy(() -> encryptionService.decrypt(first.encryptedData(), second.iv()))
                 .isInstanceOf(Exception.class);
+    }
+
+    @Test
+    void initializeMasterKeyShouldRejectInvalidBase64() {
+        ReflectionTestUtils.setField(encryptionService, "masterKeyBase64", "invalid-base64!");
+
+        assertThatThrownBy(encryptionService::initializeMasterKey)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("valid Base64");
+    }
+
+    @Test
+    void initializeMasterKeyShouldRejectIncorrectKeyLength() {
+        ReflectionTestUtils.setField(
+                encryptionService,
+                "masterKeyBase64",
+                java.util.Base64.getEncoder().encodeToString("short".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        );
+
+        assertThatThrownBy(encryptionService::initializeMasterKey)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("exactly 32 bytes");
     }
 }

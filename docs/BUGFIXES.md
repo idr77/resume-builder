@@ -17,6 +17,8 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-07** | 2026-12-08 | Infra VM | Déploiement | `502 Bad Gateway` sur `/resume-builder/` après redéploiement d'une autre application partageant le port 80 |
 | **BUG-08** | 2026-12-10 | Frontend / Vercel | Mode Hybride | Faux positif `checkHealth()` sur hébergement statique SPA (Vercel renvoyait `index.html` en `200 OK` sur `/api/health`) |
 | **BUG-09** | 2026-12-13 | Perf / Tracker | Tracker | Temps de chargement élevé des candidatures (N+1 JPA, over-fetching JSON/TEXT, absence de cache et double appel `checkHealth()`) |
+| **BUG-10** | 2026-12-13 | Sécurité / Déploiement | Backend / Docker Compose | Secrets de sécurité publics par défaut et port PostgreSQL exposé |
+| **BUG-11** | 2026-12-13 | Sécurité / Frontend | Dépendances npm | Vulnérabilités connues dans des dépendances transitive du build, dont une critique |
 
 ---
 
@@ -77,3 +79,15 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * Back-end : `@EntityGraph(attributePaths = "interviewSteps")` + `findByUserIdOrderByCreatedAtDesc`, migration Flyway `V3__add_applications_indexes.sql`, activation de `server.compression.enabled: true`, mode léger `GET /api/applications?summary=true` et chargement détaillé à la demande via `GET /api/applications/{id}`.
   * Front-end : suppression des appels `checkHealth()` redondants avant les requêtes authentifiées, cache mémoire dans `apiService.ts` (liste + détails), skeleton de chargement au lieu du flash `EmptyState`.
 * **Garde-fou :** Toujours charger la liste Tracker via `summary=true` et vérifier avec `ApplicationControllerWebMvcTest` que les champs lourds restent omis du résumé.
+
+### BUG-10 — Secrets de sécurité prévisibles et PostgreSQL accessible depuis le réseau
+* **Symptôme :** Le dépôt et Compose fournissaient des mots de passe PostgreSQL, une clé JWT et une clé AES connues ; PostgreSQL était publié sur toutes les interfaces de l'hôte.
+* **Cause racine :** Valeurs de repli de développement incluses dans la configuration applicative et variables de secrets non exigées par Compose.
+* **Correctif :** Suppression des valeurs de repli, validation au démarrage des clés JWT/AES, injection obligatoire des secrets depuis `.env` et liaison du port PostgreSQL à `127.0.0.1`.
+* **Garde-fou :** Générer des secrets uniques par environnement ; ne pas changer `AES_MASTER_KEY` sans migrer ou re-saisir les clés API existantes. La rotation du mot de passe doit tenir compte des volumes PostgreSQL existants, et la rotation JWT invalide les sessions actives.
+
+### BUG-11 — Vulnérabilités dans l'arbre de dépendances npm frontend
+* **Symptôme :** `npm audit` signalait 10 vulnérabilités (1 critique, 9 modérées), toutes transitives, notamment dans `cross-spawn`, `minimatch` et les dépendances de Vitest/typescript-eslint.
+* **Cause racine :** Le lockfile retenait des versions vulnérables de dépendances de développement.
+* **Correctif :** `npm audit fix` a actualisé uniquement `frontend/package-lock.json` dans les plages déjà définies par `package.json`.
+* **Garde-fou :** `npm audit` et `npm audit --omit=dev` ne signalent plus de vulnérabilité ; les tests frontend et le build de production passent.
