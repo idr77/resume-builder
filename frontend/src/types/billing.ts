@@ -107,6 +107,51 @@ export const DEFAULT_OFFLINE_ENTITLEMENTS: EntitlementsResponse = {
   },
 };
 
+/**
+ * Applied when a SaaS backend with APP_FREEMIUM_ENABLED=true is reachable,
+ * even if the visitor chose "Continue offline" (Option 1: no paywall bypass on SaaS host,
+ * while Vercel/local deployments without backend remain fully open for demos).
+ */
+export const DEFAULT_FREE_GUEST_ENTITLEMENTS: EntitlementsResponse = {
+  planTier: 'FREE',
+  subscriptionStatus: 'FREE',
+  billingCycle: 'NONE',
+  effectivePro: false,
+  admin: false,
+  freemiumEnabled: true,
+  freeGlobalAiEnabled: false,
+  stripeConfigured: false,
+  hasPersonalApiKey: false,
+  grantedByAdmin: false,
+  cancelAtPeriodEnd: false,
+  tokenBalance: 0,
+  monthlyTokenLimit: 30000,
+  quotaResetAt: null,
+  subscriptionEndsAt: null,
+  maxVersions: 2,
+  maxApplications: 5,
+  allowedTemplates: ['classic'],
+  allowedColors: ['slate', 'navy'],
+  allowedModels: ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'],
+  features: {
+    templates_premium: false,
+    colors_premium: false,
+    unlimited_versions: false,
+    version_locking: false,
+    unlimited_applications: false,
+    global_optimize: false,
+    translate_cv: false,
+    cover_letter: false,
+    ats_advisor: false,
+    interview_prep: false,
+    salary_estimate: false,
+    skills_dossier: false,
+    onenote_export: false,
+    chat_multimodal: false,
+    advanced_ai_models: false,
+  },
+};
+
 export class BillingApiError extends Error {
   status: number;
   code: string;

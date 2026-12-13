@@ -87,6 +87,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
 }) => {
   const isFrench = language === 'fr';
   const { stripeConfigured, isPro } = useEntitlements();
+  const isLoggedIn = typeof window !== 'undefined' && apiService.isLoggedIn();
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle>('QUARTERLY');
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -175,7 +176,7 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
           <button type="button" onClick={onClose} className={MODAL_SECONDARY_BTN_CLASS}>
             {isFrench ? 'Rester en Gratuit' : 'Stay on Free'}
           </button>
-          {!isPro && stripeConfigured && (
+          {!isPro && stripeConfigured && isLoggedIn && (
             <button
               type="button"
               onClick={handleSubscribe}
@@ -188,6 +189,19 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
                 <AppIcon icon={ExternalLink} size={15} />
               )}
               <span>{isFrench ? 'Continuer vers Stripe' : 'Continue to Stripe'}</span>
+            </button>
+          )}
+          {!isPro && !isLoggedIn && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                window.dispatchEvent(new Event('ats_open_cloud_login'));
+              }}
+              className={MODAL_PRIMARY_BTN_CLASS}
+            >
+              <AppIcon icon={Crown} size={15} />
+              <span>{isFrench ? 'Se connecter / Créer un compte' : 'Sign in / Create account'}</span>
             </button>
           )}
         </>

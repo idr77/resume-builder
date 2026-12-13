@@ -164,8 +164,15 @@ function App({
     const handleAuthChanged = () => {
       setIsLoggedIn(apiService.isLoggedIn());
     };
+    const handleOpenCloudLogin = () => {
+      setShowSettings(true);
+    };
     window.addEventListener('ats_auth_changed', handleAuthChanged);
-    return () => window.removeEventListener('ats_auth_changed', handleAuthChanged);
+    window.addEventListener('ats_open_cloud_login', handleOpenCloudLogin);
+    return () => {
+      window.removeEventListener('ats_auth_changed', handleAuthChanged);
+      window.removeEventListener('ats_open_cloud_login', handleOpenCloudLogin);
+    };
   }, []);
 
   // Handle Stripe return query params (?billing=success or ?billing=cancel)

@@ -63,7 +63,7 @@ export default function VersionManager({
   initialVersions,
 }: Props) {
   const [versions, setVersions] = useState<SavedVersion[]>(initialVersions ?? []);
-  const { openUpgradeModal } = useEntitlements();
+  const { entitlements, freemiumEnabled, isPro, openUpgradeModal } = useEntitlements();
   const [newVersionName, setNewVersionName] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isCloud, setIsCloud] = useState(false);
@@ -424,6 +424,11 @@ export default function VersionManager({
     }
 
     // Local Storage Save
+    const isExistingName = versions.some((v) => v.name === trimmedName);
+    if (freemiumEnabled && !isPro && !isExistingName && entitlements.maxVersions > 0 && versions.length >= entitlements.maxVersions) {
+      openUpgradeModal('unlimited_versions');
+      return;
+    }
     const newVersion: SavedVersion = {
       id: Date.now().toString(),
       name: trimmedName,

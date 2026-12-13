@@ -3,6 +3,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   BillingApiError,
+  DEFAULT_FREE_GUEST_ENTITLEMENTS,
   DEFAULT_OFFLINE_ENTITLEMENTS,
   isEntitlementErrorCode,
 } from '../../types/billing';
@@ -38,6 +39,16 @@ describe('Freemium billing types & helpers', () => {
     expect(DEFAULT_OFFLINE_ENTITLEMENTS.allowedTemplates).toContain('classic');
     expect(DEFAULT_OFFLINE_ENTITLEMENTS.allowedTemplates).toContain('modern');
     expect(DEFAULT_OFFLINE_ENTITLEMENTS.allowedTemplates).toContain('executive');
+  });
+
+  it('enforces Free tier limits for offline guests on a freemium-enabled SaaS host (Option 1)', () => {
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.freemiumEnabled).toBe(true);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.effectivePro).toBe(false);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.allowedTemplates).toEqual(['classic']);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.allowedColors).toEqual(['slate', 'navy']);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.maxVersions).toBe(2);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.maxApplications).toBe(5);
+    expect(DEFAULT_FREE_GUEST_ENTITLEMENTS.features.templates_premium).toBe(false);
   });
 });
 

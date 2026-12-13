@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  DEFAULT_FREE_GUEST_ENTITLEMENTS,
   DEFAULT_OFFLINE_ENTITLEMENTS,
   type EntitlementsResponse,
   type FeatureKey,
@@ -36,7 +37,15 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const refreshEntitlements = useCallback(async () => {
     if (!apiService.isLoggedIn()) {
-      setEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
+      const online = await apiService.checkHealth();
+      if (online && apiService.isServerFreemiumEnabled()) {
+        setEntitlements({
+          ...DEFAULT_FREE_GUEST_ENTITLEMENTS,
+          stripeConfigured: apiService.isServerStripeConfigured(),
+        });
+      } else {
+        setEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
+      }
       return;
     }
     setIsLoading(true);

@@ -79,7 +79,7 @@ export default function ApplicationTracker({
   uiMode = 'advanced',
 }: Props) {
   const isSimpleMode = uiMode === 'simple';
-  const { openUpgradeModal } = useEntitlements();
+  const { entitlements, freemiumEnabled, isPro, openUpgradeModal } = useEntitlements();
   const [applications, setApplications] = useState<JobApplication[]>(() => {
     if (initialApplications.length > 0) return initialApplications;
     if (apiService.isLoggedIn()) {
@@ -236,6 +236,11 @@ export default function ApplicationTracker({
   const handleCreateApplication = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyName.trim() || !roleTitle.trim()) return;
+
+    if (!isCloud && freemiumEnabled && !isPro && entitlements.maxApplications > 0 && applications.length >= entitlements.maxApplications) {
+      openUpgradeModal('unlimited_applications');
+      return;
+    }
 
     const createdCompany = companyName.trim();
     const newApp: JobApplication = {

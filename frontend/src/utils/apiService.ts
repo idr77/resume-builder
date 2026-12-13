@@ -34,6 +34,8 @@ export interface SavedVersion {
 class ApiService {
   private applicationsSummaryCache: JobApplication[] | null = null;
   private applicationDetailCache = new Map<string, JobApplication>();
+  private serverFreemiumEnabled = false;
+  private serverStripeConfigured = false;
 
   private getHeaders(): HeadersInit {
     const token = localStorage.getItem('ats_backend_jwt');
@@ -61,10 +63,23 @@ class ApiService {
       if (!contentType.includes('application/json')) return false;
 
       const body = await response.json();
-      return body?.status === 'UP';
+      const isUp = body?.status === 'UP';
+      this.serverFreemiumEnabled = Boolean(isUp && body?.freemiumEnabled === true);
+      this.serverStripeConfigured = Boolean(isUp && body?.stripeConfigured === true);
+      return isUp;
     } catch {
+      this.serverFreemiumEnabled = false;
+      this.serverStripeConfigured = false;
       return false;
     }
+  }
+
+  isServerFreemiumEnabled(): boolean {
+    return this.serverFreemiumEnabled;
+  }
+
+  isServerStripeConfigured(): boolean {
+    return this.serverStripeConfigured;
   }
 
   private async parseJsonSafe(response: Response): Promise<any> {
