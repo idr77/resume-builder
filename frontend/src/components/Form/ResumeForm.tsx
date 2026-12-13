@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ResumeData, Experience, Education } from '../../types/resume';
 import {
   ChevronDown,
@@ -31,6 +31,7 @@ interface Props {
   activeVersion: { id: string; name: string } | null;
   setActiveVersion: (ver: { id: string; name: string } | null) => void;
   onOpenVersions?: () => void;
+  requestedSection?: { section: string; nonce: number } | null;
 }
 
 const SECTION_CARD_CLASS =
@@ -79,8 +80,19 @@ const ADD_ITEM_BTN_CLASS =
 const DELETE_ICON_BTN_CLASS =
   'p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors duration-[var(--duration-fast)] cursor-pointer';
 
-export default function ResumeForm({ data, onChange, missingKeywords = [], activeVersion, setActiveVersion, onOpenVersions }: Props) {
+export default function ResumeForm({ data, onChange, missingKeywords = [], activeVersion, setActiveVersion, onOpenVersions, requestedSection }: Props) {
   const [openSection, setOpenSection] = useState<string | null>('personal');
+  const coverLetterSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!requestedSection) return;
+    setOpenSection(requestedSection.section);
+    if (requestedSection.section === 'coverLetter' && typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => {
+        coverLetterSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [requestedSection]);
   const [rewriteIndex, setRewriteIndex] = useState<string | null>(null);
   const [rewriteSkillsOpen, setRewriteSkillsOpen] = useState(false);
   const [globalOptimizeOpen, setGlobalOptimizeOpen] = useState(false);
@@ -1079,7 +1091,7 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
       </div>
 
       {/* COVER LETTER SECTION */}
-      <div className={SECTION_CARD_CLASS}>
+      <div ref={coverLetterSectionRef} className={SECTION_CARD_CLASS}>
         <button
           type="button"
           aria-expanded={openSection === 'coverLetter'}

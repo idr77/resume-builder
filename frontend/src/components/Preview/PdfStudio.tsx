@@ -1,12 +1,24 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
-import { Loader2, Palette, ChevronDown } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  Download,
+  FileText,
+  Loader2,
+  Mail,
+  Palette,
+  PenLine,
+} from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import PDFTemplate from './PDFTemplate';
 import CoverLetterPDFTemplate from './CoverLetterPDFTemplate';
 import StyleControls from './StyleControls';
+import { AppIcon } from '../Common/AppIcon';
+import { EmptyState } from '../Common/EmptyState';
 
-interface PdfStudioProps {
+export interface PdfStudioProps {
   resumeData: ResumeData;
   debouncedResumeData: ResumeData;
   onUpdateResumeData: (data: ResumeData) => void;
@@ -19,6 +31,14 @@ interface PdfStudioProps {
   generatingPdfLabel: string;
   downloadPdfLabel: string;
   compactHeader?: boolean;
+  onGoToCoverLetterEditor?: () => void;
+}
+
+/**
+ * Indique si le contenu de la lettre de motivation est vide (après trim).
+ */
+export function isCoverLetterEmpty(coverLetter?: string): boolean {
+  return !coverLetter || coverLetter.trim().length === 0;
 }
 
 export default function PdfStudio({
@@ -34,119 +54,228 @@ export default function PdfStudio({
   generatingPdfLabel,
   downloadPdfLabel,
   compactHeader = false,
+  onGoToCoverLetterEditor,
 }: PdfStudioProps) {
+  const isFrench = resumeData.language === 'fr';
+  const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
+  const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
+
   const memoizedPdfDocument = useMemo(() => {
     return previewTab === 'cv'
       ? <PDFTemplate data={debouncedResumeData} template={debouncedResumeData.styleSettings?.template || 'classic'} />
       : <CoverLetterPDFTemplate data={debouncedResumeData} />;
   }, [debouncedResumeData, previewTab]);
 
+  // Close the StyleControls popover on Escape or outside click
+  useEffect(() => {
+    if (previewTab !== 'cv' || !showStyleControls) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onToggleStyleControls();
+      }
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (
+        stylePopoverContainerRef.current &&
+        !stylePopoverContainerRef.current.contains(e.target as Node)
+      ) {
+        onToggleStyleControls();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [previewTab, showStyleControls, onToggleStyleControls]);
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-gray-100 dark:bg-gray-950 transition-colors">
-      <header className={`${compactHeader ? 'px-3 py-1.5' : 'px-3 sm:px-6 py-2.5 sm:py-3'} border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-xs flex flex-wrap items-center justify-between gap-2 transition-colors shrink-0`}>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {/* Tab switch: CV vs Lettre */}
-          <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 p-1 rounded-lg">
-            <button
-              type="button"
-              onClick={() => onPreviewTabChange('cv')}
-              className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                previewTab === 'cv'
-                  ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-surface-subtle dark:bg-gray-950 transition-colors">
+      <div className="relative z-20 shrink-0" ref={stylePopoverContainerRef}>
+        <header
+          className={`${
+            compactHeader ? 'px-3 sm:px-4 py-2' : 'px-3 sm:px-6 py-2.5 sm:py-3'
+          } border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2 transition-colors`}
+        >
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {/* Tab switch: CV vs Cover Letter */}
+            <div
+              className="inline-flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-800 p-0.5 rounded-[var(--radius-control)]"
+              role="tablist"
+              aria-label={isFrench ? 'Document à prévisualiser' : 'Document preview'}
             >
-              📄 {resumeData.language === 'fr' ? 'Mon CV' : 'My CV'}
-            </button>
-            <button
-              type="button"
-              onClick={() => onPreviewTabChange('cl')}
-              className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                previewTab === 'cl'
-                  ? 'bg-white dark:bg-gray-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-              }`}
-            >
-              ✉️ {resumeData.language === 'fr' ? 'Lettre' : 'Cover Letter'}
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={previewTab === 'cv'}
+                onClick={() => onPreviewTabChange('cv')}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                  previewTab === 'cv'
+                    ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
+                }`}
+              >
+                <AppIcon icon={FileText} size={13} className="shrink-0" />
+                <span>{isFrench ? 'Mon CV' : 'My CV'}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={previewTab === 'cl'}
+                onClick={() => onPreviewTabChange('cl')}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                  previewTab === 'cl'
+                    ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
+                }`}
+              >
+                <AppIcon icon={Mail} size={13} className="shrink-0" />
+                <span>{isFrench ? 'Lettre' : 'Cover Letter'}</span>
+              </button>
+            </div>
+
+            {/* Toggle Style Controls Popover Button */}
+            {previewTab === 'cv' && (
+              <button
+                type="button"
+                aria-expanded={showStyleControls}
+                onClick={onToggleStyleControls}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer border ${
+                  showStyleControls
+                    ? 'bg-accent-subtle text-accent border-accent-border'
+                    : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                }`}
+                title={
+                  isFrench
+                    ? 'Ajuster les styles, couleurs et modèles'
+                    : 'Adjust styles and templates'
+                }
+              >
+                <AppIcon icon={Palette} size={13} className="text-accent shrink-0" />
+                <span>Style &amp; Design</span>
+                <AppIcon
+                  icon={ChevronDown}
+                  size={12}
+                  className={`transition-transform duration-[var(--duration-fast)] ${
+                    showStyleControls ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            )}
+
+            {isGeneratingPreview && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2.5 py-0.5 rounded-full font-medium border border-accent-border">
+                <AppIcon icon={Loader2} size={11} className="animate-spin shrink-0" />
+                <span>{isFrench ? 'Mise à jour...' : 'Syncing...'}</span>
+              </span>
+            )}
+
+            {cvSaveStatus !== 'idle' && (
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-medium border ${
+                  cvSaveStatus === 'saving'
+                    ? 'text-status-warning bg-status-warning-subtle/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
+                    : cvSaveStatus === 'saved'
+                    ? 'text-status-success bg-status-success-subtle/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/60'
+                    : 'text-status-danger bg-status-danger-subtle/80 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-800/60'
+                }`}
+              >
+                {cvSaveStatus === 'saving' && <AppIcon icon={Loader2} size={11} className="animate-spin" />}
+                {cvSaveStatus === 'saved' && <AppIcon icon={Check} size={11} />}
+                {cvSaveStatus === 'error' && <AppIcon icon={AlertCircle} size={11} />}
+                <span>
+                  {cvSaveStatus === 'saving' && (isFrench ? 'Enregistrement...' : 'Saving...')}
+                  {cvSaveStatus === 'saved' && (isFrench ? 'Enregistré' : 'Saved')}
+                  {cvSaveStatus === 'error' && (isFrench ? 'Erreur' : 'Error')}
+                </span>
+              </span>
+            )}
           </div>
 
-          {/* Toggle Style Controls Button */}
-          {previewTab === 'cv' && (
-            <button
-              type="button"
-              onClick={onToggleStyleControls}
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                showStyleControls
-                  ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700'
-                  : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700'
-              }`}
-              title={resumeData.language === 'fr' ? 'Ajuster les styles, couleurs et modèles' : 'Adjust styles and templates'}
-            >
-              <Palette size={13} className="text-indigo-500" />
-              <span>Style &amp; Design</span>
-              <ChevronDown size={12} className={`transition-transform duration-200 ${showStyleControls ? 'rotate-180' : ''}`} />
-            </button>
-          )}
+          <PDFDownloadLink
+            document={memoizedPdfDocument}
+            fileName={
+              previewTab === 'cv'
+                ? `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Resume.pdf`
+                : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
+            }
+            className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 sm:px-4 py-1.5 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold transition-colors duration-[var(--duration-fast)] shrink-0 cursor-pointer"
+          >
+            {({ loading }) => (
+              <>
+                <AppIcon
+                  icon={loading ? Loader2 : Download}
+                  size={13}
+                  className={loading ? 'animate-spin shrink-0' : 'shrink-0'}
+                />
+                <span>{loading ? generatingPdfLabel : downloadPdfLabel}</span>
+              </>
+            )}
+          </PDFDownloadLink>
+        </header>
 
-          {isGeneratingPreview && (
-            <span className="flex items-center gap-1.5 text-[10px] text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1 rounded-full font-medium border border-indigo-100 dark:border-indigo-900/50 animate-pulse">
-              <Loader2 size={11} className="animate-spin text-indigo-500" />
-              <span>{resumeData.language === 'fr' ? 'Calcul...' : 'Syncing...'}</span>
-            </span>
-          )}
+        {/* Structured Popover Style Controls */}
+        {previewTab === 'cv' && showStyleControls && (
+          <div className="absolute left-3 right-3 sm:left-5 sm:right-auto sm:w-[460px] top-full mt-2 z-30">
+            <StyleControls
+              settings={
+                resumeData.styleSettings || {
+                  template: 'classic',
+                  themeColor: 'slate',
+                  fontFamily: 'Helvetica',
+                  fontSize: 'medium',
+                }
+              }
+              onChange={(newSettings) =>
+                onUpdateResumeData({ ...resumeData, styleSettings: newSettings })
+              }
+              language={resumeData.language}
+              onClose={onToggleStyleControls}
+            />
+          </div>
+        )}
+      </div>
 
-          {cvSaveStatus !== 'idle' && (
-            <span className={`flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-              cvSaveStatus === 'saving'
-                ? 'text-amber-600 bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/60 animate-pulse'
-                : cvSaveStatus === 'saved'
-                ? 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/60'
-                : 'text-red-600 bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/60'
-            }`}>
-              <span>
-                {cvSaveStatus === 'saving' && (resumeData.language === 'fr' ? 'Enregistrement...' : 'Saving...')}
-                {cvSaveStatus === 'saved' && (resumeData.language === 'fr' ? 'Enregistré' : 'Saved')}
-                {cvSaveStatus === 'error' && (resumeData.language === 'fr' ? 'Erreur' : 'Error')}
-              </span>
-            </span>
-          )}
-        </div>
-
-        <PDFDownloadLink
-          document={memoizedPdfDocument}
-          fileName={
-            previewTab === 'cv'
-              ? `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Resume.pdf`
-              : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
-          }
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 sm:px-4 py-1.5 rounded-lg shadow-xs text-xs font-semibold transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer"
-        >
-          {({ loading }) => (loading ? generatingPdfLabel : downloadPdfLabel)}
-        </PDFDownloadLink>
-      </header>
-
-      {/* Collapsible Style Controls */}
-      {previewTab === 'cv' && showStyleControls && (
-        <div className="animate-in fade-in slide-in-from-top-2 duration-150 border-b border-gray-200 dark:border-gray-800">
-          <StyleControls
-            settings={resumeData.styleSettings || {
-              template: 'classic',
-              themeColor: 'slate',
-              fontFamily: 'Helvetica',
-              fontSize: 'medium',
-            }}
-            onChange={(newSettings) => onUpdateResumeData({ ...resumeData, styleSettings: newSettings })}
-            language={resumeData.language}
-          />
-        </div>
-      )}
-
-      {/* PDF Viewport */}
-      <main className="flex-1 min-h-[420px] overflow-hidden p-0 bg-gray-200 dark:bg-gray-900 flex flex-col transition-colors">
-        <PDFViewer width="100%" height="100%" className="border-none flex-1 min-h-[420px]">
-          {memoizedPdfDocument}
-        </PDFViewer>
+      {/* PDF Viewport or Empty Cover Letter Guidance */}
+      <main className="flex-1 min-h-[420px] overflow-hidden p-0 bg-surface-muted/40 dark:bg-gray-950 flex flex-col transition-colors">
+        {previewTab === 'cl' && coverLetterIsEmpty ? (
+          <div className="flex-1 flex items-center justify-center p-6 bg-surface-canvas dark:bg-gray-950">
+            <EmptyState
+              icon={Mail}
+              lang={resumeData.language}
+              className="max-w-md w-full"
+              title={
+                isFrench
+                  ? 'Aucune lettre de motivation rédigée'
+                  : 'No cover letter written yet'
+              }
+              description={
+                isFrench
+                  ? 'Rédigez ou générez votre lettre avec l’IA depuis la section Lettre de Motivation de l’éditeur pour visualiser son PDF ici.'
+                  : 'Write or generate your cover letter with AI in the Cover Letter section of the editor to preview its PDF here.'
+              }
+              action={
+                onGoToCoverLetterEditor
+                  ? {
+                      label: isFrench
+                        ? 'Aller à la section Lettre de Motivation'
+                        : 'Go to Cover Letter section',
+                      onClick: onGoToCoverLetterEditor,
+                      icon: PenLine,
+                    }
+                  : undefined
+              }
+            />
+          </div>
+        ) : (
+          <PDFViewer width="100%" height="100%" className="border-none flex-1 min-h-[420px]">
+            {memoizedPdfDocument}
+          </PDFViewer>
+        )}
       </main>
     </div>
   );

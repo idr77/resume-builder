@@ -4,8 +4,26 @@ import { deduplicateSynonyms } from '../../utils/atsOptimizer';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
 import { extractKeywordsWithGemini, generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
 import { apiService } from '../../utils/apiService';
-import { CheckCircle, AlertTriangle, XCircle, ChevronDown, ChevronUp, Sparkles, UserCheck, ShieldAlert, BadgeCheck, Loader2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Check,
+  CheckCircle,
+  ChevronDown,
+  ChevronUp,
+  FileSearch,
+  Loader2,
+  Plus,
+  ShieldAlert,
+  Sparkles,
+  UserCheck,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
+import { AppIcon } from '../Common/AppIcon';
+import { EmptyState } from '../Common/EmptyState';
+import { ErrorState } from '../Common/ErrorState';
 
 interface Props {
   data: ResumeData;
@@ -14,10 +32,17 @@ interface Props {
   setAiKeywords: (keywords: string[]) => void;
 }
 
+const CARD_CLASS =
+  'bg-surface-card dark:bg-gray-900 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]';
+
+const SUB_CARD_CLASS =
+  'bg-surface-subtle/60 dark:bg-gray-850/75 p-3.5 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 flex flex-col justify-between transition-colors duration-[var(--duration-fast)]';
+
 export default function OptimizationDashboard({ data, onChange, result, setAiKeywords }: Props) {
   const lang = data.language;
   const isFrench = lang === 'fr';
   const [isExtracting, setIsExtracting] = useState(false);
+  const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
 
   // States for Premium AI ATS Advice
@@ -32,11 +57,13 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
       const apiKey = localStorage.getItem('gemini_api_key');
-      
+
       if (!apiKey && !isCloudConnected) {
-        throw new Error(isFrench 
-          ? "Clé API Gemini manquante. Veuillez configurer votre clé dans les paramètres ou vous connecter." 
-          : "Missing Gemini API Key. Please configure your key in Settings or log in.");
+        throw new Error(
+          isFrench
+            ? 'Clé API Gemini manquante. Veuillez configurer votre clé dans les paramètres ou vous connecter.'
+            : 'Missing Gemini API Key. Please configure your key in Settings or log in.'
+        );
       }
 
       // Look for a skills dossier associated with this job description in the applications tracker
@@ -45,22 +72,23 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
         const stored = localStorage.getItem('ats_applications_tracker');
         if (stored) {
           const apps = JSON.parse(stored) as any[];
-          // Match if the JD contains or matches a part of it
-          const match = apps.find(app => 
-            app.skillsDossierText && 
-            app.skillsDossierText.trim() &&
-            (app.jobDescription === data.targetJobDescription || 
-             (data.targetJobDescription && app.jobDescription && 
-              (data.targetJobDescription.includes(app.jobDescription.slice(0, 50)) || 
-               app.jobDescription.includes(data.targetJobDescription.slice(0, 50)))))
+          const match = apps.find(
+            (app) =>
+              app.skillsDossierText &&
+              app.skillsDossierText.trim() &&
+              (app.jobDescription === data.targetJobDescription ||
+                (data.targetJobDescription &&
+                  app.jobDescription &&
+                  (data.targetJobDescription.includes(app.jobDescription.slice(0, 50)) ||
+                    app.jobDescription.includes(data.targetJobDescription.slice(0, 50)))))
           );
           if (match) {
             skillsDossierText = match.skillsDossierText;
-            console.log("Found matching skills dossier from tracker application:", match.companyName);
+            console.log('Found matching skills dossier from tracker application:', match.companyName);
           }
         }
       } catch (err) {
-        console.warn("Failed to lookup matching skills dossier", err);
+        console.warn('Failed to lookup matching skills dossier', err);
       }
 
       const systemPrompt = isFrench
@@ -108,31 +136,34 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
 
       setAiAdvice(response);
     } catch (err: any) {
-      setAdviceError(err.message || 'An error occurred.');
+      setAdviceError(err.message || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
     } finally {
       setIsGeneratingAdvice(false);
     }
   };
 
   const handleExtractKeywords = async () => {
+    setExtractError('');
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
       const apiKey = localStorage.getItem('gemini_api_key');
-      
+
       if (!apiKey && !isCloudConnected) {
-        alert(lang === 'fr' 
-          ? "Clé API Gemini manquante. Allez dans les paramètres ou connectez-vous au Cloud." 
-          : "Missing Gemini API Key. Go to Settings or connect to Cloud.");
+        setExtractError(
+          lang === 'fr'
+            ? 'Clé API Gemini manquante. Ajoutez votre clé dans les Paramètres ou connectez-vous au Cloud.'
+            : 'Missing Gemini API Key. Configure your key in Settings or connect to Cloud.'
+        );
         return;
       }
-      
+
       setIsExtracting(true);
       let keywords: string[] = [];
 
       if (isCloudConnected) {
-        // Secure call proxied through AI Gateway
-        const systemPrompt = "Vous êtes un expert en recrutement ATS spécialisé dans le ciblage de compétences de haut niveau.";
+        const systemPrompt =
+          'Vous êtes un expert en recrutement ATS spécialisé dans le ciblage de compétences de haut niveau.';
         const userPrompt = `Analysez la description de poste ci-dessous et extrayez une liste de mots-clés (hard et soft skills) essentiels pour passer les filtres ATS.
         
         CONSIGNES STRICTES :
@@ -152,10 +183,9 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
         5. **Format** : Retournez UNIQUEMENT un tableau de chaînes de caractères JSON valide brut, sans aucun formatage Markdown ni explications (ex : ["React", "TypeScript", "Node.js"]).
  
         Description de poste : ${data.targetJobDescription}`;
-        
+
         let response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI');
-        
-        // Robust JSON parsing fallback
+
         const startIdx = response.indexOf('[');
         const endIdx = response.lastIndexOf(']');
         if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
@@ -168,16 +198,18 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
           keywords = JSON.parse(response);
         }
       } else {
-        // Fallback to direct client
         keywords = await extractKeywordsWithGemini(apiKey!, data.targetJobDescription || '', lang);
       }
 
-      // De-duplicate using synonym mappings
       const cleanedKeywords = deduplicateSynonyms(keywords);
       setAiKeywords(cleanedKeywords);
     } catch (e) {
-      console.error("Failed to extract keywords:", e);
-      alert(lang === 'fr' ? "Échec de l'extraction des mots-clés." : "Extraction failed.");
+      console.error('Failed to extract keywords:', e);
+      setExtractError(
+        lang === 'fr'
+          ? "Échec de l'extraction des mots-clés. Vérifiez votre clé API ou réessayez."
+          : 'Keyword extraction failed. Check your API key or try again.'
+      );
     } finally {
       setIsExtracting(false);
     }
@@ -189,8 +221,8 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
         ...data,
         personalInfo: {
           ...data.personalInfo,
-          jobTitle: result.titleAnalysis.targetTitle
-        }
+          jobTitle: result.titleAnalysis.targetTitle,
+        },
       });
     }
   };
@@ -198,147 +230,298 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
   const handleAddMissingKeyword = (keyword: string) => {
     const cleaned = keyword.trim();
     if (!cleaned) return;
-    
-    // Check if duplicate
-    const isDuplicate = data.skills.some(s => s.name.toLowerCase() === cleaned.toLowerCase());
+
+    const isDuplicate = data.skills.some((s) => s.name.toLowerCase() === cleaned.toLowerCase());
     if (isDuplicate) return;
 
     const newSkill = {
       id: `sk-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      name: cleaned
+      name: cleaned,
     };
 
     onChange({
       ...data,
-      skills: [...data.skills, newSkill]
+      skills: [...data.skills, newSkill],
     });
   };
 
+  const hasKeywords = result.targetKeywords.length > 0;
+  const hasJobDescription = Boolean(data.targetJobDescription?.trim());
+
+  const scoreToneClass = !hasKeywords
+    ? 'text-ink-muted dark:text-gray-500'
+    : result.matchScore >= 75
+    ? 'text-status-success'
+    : result.matchScore >= 50
+    ? 'text-accent'
+    : 'text-status-warning';
+
+  const scoreBarClass =
+    result.matchScore >= 75
+      ? 'bg-status-success'
+      : result.matchScore >= 50
+      ? 'bg-accent'
+      : 'bg-status-warning';
+
   return (
-    <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 transition-colors">
-      
-      {/* Primary keywords & score view */}
-      <div className="p-3 sm:p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        {/* Left: Job Description Input */}
-        <div className="col-span-1 border-b sm:border-b-0 sm:border-r border-gray-200 dark:border-gray-800 pb-3 sm:pb-0 sm:pr-4 flex flex-col gap-2">
-          <label className="block text-xs font-semibold text-gray-600 dark:text-gray-400">
+    <div className="space-y-4">
+      {/* 1. Full-width Target Job Description Input (above diagnostics) */}
+      <section aria-label={isFrench ? 'Description de poste (Cible)' : 'Target Job Description'} className={`${CARD_CLASS} p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <label
+            htmlFor="ats-target-job-description"
+            className="text-card-title font-semibold text-ink-primary dark:text-gray-100"
+          >
             {isFrench ? 'Description de poste (Cible)' : 'Target Job Description'}
           </label>
-          <textarea
-            className="w-full h-16 p-2 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-indigo-500 resize-none font-sans transition-colors"
-            placeholder={isFrench ? "Collez l'annonce ici..." : "Paste job offer here..."}
-            value={data.targetJobDescription || ''}
-            onChange={(e) => onChange({ ...data, targetJobDescription: e.target.value })}
-          />
-          <button 
-             disabled={isExtracting || !data.targetJobDescription}
-             onClick={handleExtractKeywords}
-             className="text-[10px] w-full py-1.5 text-center bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 font-medium rounded transition disabled:bg-gray-100 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-600 cursor-pointer flex justify-center items-center gap-1"
+          <span className="text-caption text-ink-muted dark:text-gray-400">
+            {hasJobDescription
+              ? isFrench
+                ? `${data.targetJobDescription!.trim().length} caractères`
+                : `${data.targetJobDescription!.trim().length} characters`
+              : isFrench
+              ? 'Collez l’annonce complète pour une extraction fiable'
+              : 'Paste the full job posting for accurate extraction'}
+          </span>
+        </div>
+
+        <textarea
+          id="ats-target-job-description"
+          rows={6}
+          className="w-full min-h-[148px] px-3.5 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-y font-sans transition-colors"
+          placeholder={
+            isFrench
+              ? "Collez ici l'intitulé, les missions et les compétences demandées dans l'offre d'emploi..."
+              : 'Paste the job title, responsibilities, and required skills from the job posting here...'
+          }
+          value={data.targetJobDescription || ''}
+          onChange={(e) => {
+            if (extractError) setExtractError('');
+            onChange({ ...data, targetJobDescription: e.target.value });
+          }}
+        />
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+          <p className="text-caption text-ink-muted dark:text-gray-400">
+            {isFrench
+              ? 'L’extraction IA identifie les compétences clés et déduplique les synonymes.'
+              : 'AI extraction identifies core skills and deduplicates synonyms.'}
+          </p>
+
+          <button
+            type="button"
+            disabled={isExtracting || !hasJobDescription}
+            onClick={handleExtractKeywords}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-control)] bg-accent hover:bg-accent-hover text-accent-foreground shadow-2xs transition-colors duration-[var(--duration-fast)] disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed cursor-pointer"
           >
-            <Sparkles size={10} />
-            {isExtracting ? (isFrench ? 'Extraction...' : 'Extracting...') : (isFrench ? 'Extraire des mots-clés' : 'Extract Keywords')}
+            <AppIcon
+              icon={isExtracting ? Loader2 : Sparkles}
+              size={14}
+              className={isExtracting ? 'animate-spin' : undefined}
+            />
+            <span>
+              {isExtracting
+                ? isFrench
+                  ? 'Extraction en cours...'
+                  : 'Extracting...'
+                : isFrench
+                ? 'Extraire des mots-clés'
+                : 'Extract Keywords'}
+            </span>
           </button>
         </div>
-        
-        {/* Middle: Score & Breakdown */}
-        <div className="col-span-1 sm:col-span-2 flex gap-3 sm:gap-4 items-center">
-          <div className="flex flex-col items-center justify-center p-2 min-w-[78px] sm:min-w-[90px] bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-950/40 dark:to-blue-950/30 rounded-lg border border-indigo-100/50 dark:border-indigo-900/50 shrink-0">
-             <div className="text-2xl sm:text-3xl font-bold text-indigo-800 dark:text-indigo-300">
-                {result.targetKeywords.length === 0 ? '--%' : `${result.matchScore}%`}
-             </div>
-             <div className="text-[9px] sm:text-[10px] text-indigo-600 dark:text-indigo-400 font-bold uppercase tracking-wider whitespace-nowrap mt-1">Match Score</div>
+
+        {extractError && (
+          <div className="mt-3">
+            <ErrorState
+              compact
+              lang={lang}
+              description={extractError}
+              onRetry={hasJobDescription ? handleExtractKeywords : undefined}
+              onDismiss={() => setExtractError('')}
+            />
           </div>
-          
-          <div className="flex-1 space-y-2 overflow-y-auto max-h-32 sm:h-24 pr-1 sm:pr-2 scrollbar-thin flex items-center">
-             {result.targetKeywords.length === 0 ? (
-                <p className="text-xs text-gray-400 dark:text-gray-500 italic">
-                  {!data.targetJobDescription?.trim()
-                    ? (isFrench ? 'Collez la description de poste dans l\'encadré de gauche pour commencer.' : 'Paste a job description in the left panel to begin.')
-                    : (isFrench ? 'Veuillez cliquer sur "Extraire les mots-clés" ci-dessous pour lancer l\'analyse de pertinence par l\'IA.' : 'Please click "Extract Keywords" below to run the AI relevance analysis.')
-                  }
-                </p>
-             ) : (
-                <div className="w-full space-y-2">
-                  <div>
-                    <span className="text-[9px] font-bold text-red-500 dark:text-red-400 uppercase tracking-wider mb-1 block">
-                      {isFrench ? 'Manquants (Cliquer pour ajouter)' : 'Missing (Click to add)'} ({result.missingKeywords.length})
+        )}
+      </section>
+
+      {/* 2. ATS Match Score & Skills Breakdown */}
+      <section aria-label={isFrench ? 'Score et compétences ATS' : 'ATS Score & Keywords'} className={`${CARD_CLASS} p-4 sm:p-5`}>
+        <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-stretch">
+          {/* Score Block */}
+          <div className="sm:w-36 shrink-0 flex flex-col items-center justify-center p-4 rounded-[var(--radius-card)] bg-surface-subtle/80 dark:bg-gray-850 border border-border-subtle dark:border-gray-800 text-center">
+            <div className={`text-3xl font-bold tabular-nums leading-none ${scoreToneClass}`}>
+              {!hasKeywords ? '--%' : `${result.matchScore}%`}
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-surface-muted dark:bg-gray-800 mt-3 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-[var(--duration-base)] ${
+                  hasKeywords ? scoreBarClass : 'bg-transparent'
+                }`}
+                style={{ width: `${hasKeywords ? result.matchScore : 0}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-gray-400 mt-2">
+              {isFrench ? 'Score ATS' : 'Match Score'}
+            </span>
+          </div>
+
+          {/* Keywords Lists */}
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            {!hasKeywords ? (
+              <EmptyState
+                compact
+                icon={FileSearch}
+                lang={lang}
+                title={
+                  !hasJobDescription
+                    ? isFrench
+                      ? 'Aucune offre analysée'
+                      : 'No job offer analyzed yet'
+                    : isFrench
+                    ? 'Prêt pour l’extraction des compétences'
+                    : 'Ready to extract skills'
+                }
+                description={
+                  !hasJobDescription
+                    ? isFrench
+                      ? 'Collez la description de poste ci-dessus puis lancez l’extraction pour calculer votre score ATS.'
+                      : 'Paste the target job description above and run keyword extraction to calculate your ATS score.'
+                    : isFrench
+                    ? 'Cliquez sur « Extraire des mots-clés » ci-dessus pour comparer votre CV à l’offre.'
+                    : 'Click "Extract Keywords" above to compare your CV against this job posting.'
+                }
+              />
+            ) : (
+              <div className="space-y-4">
+                {/* Missing Keywords */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold text-ink-secondary dark:text-gray-200">
+                      {isFrench ? 'Compétences manquantes (cliquer pour ajouter)' : 'Missing skills (click to add)'}
                     </span>
-                    <div className="flex flex-wrap gap-1">
-                      {result.missingKeywords.length === 0 && <span className="text-xs text-green-600 dark:text-green-400">None! 🎉</span>}
-                      {result.missingKeywords.map(k => (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 tabular-nums">
+                      {result.missingKeywords.length}
+                    </span>
+                  </div>
+
+                  {result.missingKeywords.length === 0 ? (
+                    <div className="inline-flex items-center gap-1.5 text-xs font-medium text-status-success">
+                      <AppIcon icon={CheckCircle} size={14} />
+                      <span>
+                        {isFrench
+                          ? 'Toutes les compétences clés sont présentes dans votre CV.'
+                          : 'All key skills are covered in your resume.'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.missingKeywords.map((k) => (
                         <button
                           key={k}
+                          type="button"
                           onClick={() => handleAddMissingKeyword(k)}
-                          title={isFrench ? `Ajouter "${k}" aux compétences` : `Add "${k}" to skills`}
-                          className="px-2 py-0.5 text-[9px] font-medium bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-700 dark:text-red-300 border border-red-150 dark:border-red-800 rounded-full transition-all cursor-pointer flex items-center gap-1 group active:scale-95"
+                          title={isFrench ? `Ajouter « ${k} » aux compétences` : `Add "${k}" to skills`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-status-danger-subtle/75 hover:bg-status-danger-subtle dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-status-danger dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 transition-colors duration-[var(--duration-fast)] cursor-pointer active:scale-95"
                         >
                           <span>{k}</span>
-                          <span className="text-[10px] text-red-400 group-hover:text-red-600 font-bold transition-colors">+</span>
+                          <AppIcon icon={Plus} size={12} className="shrink-0 opacity-80" />
                         </button>
                       ))}
                     </div>
-                  </div>
-                  
-                  <div>
-                    <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-1 block mt-2">
-                      {isFrench ? 'Trouvés' : 'Found'} ({result.foundKeywords.length})
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {result.foundKeywords.length === 0 && <span className="text-xs text-gray-400 dark:text-gray-500">None yet.</span>}
-                      {result.foundKeywords.map(k => (
-                        <span key={k} className="px-2 py-0.5 text-[9px] font-medium bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-150 dark:border-emerald-800 rounded-full">{k}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-             )}
-          </div>
-        </div>
-      </div>
-
-      {/* Expanded Premium ATS Diagnostic */}
-      <div className="border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/50">
-        <button
-          onClick={() => setIsDiagnosticOpen(!isDiagnosticOpen)}
-          className="w-full px-4 py-2 flex items-center justify-between text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100/70 dark:hover:bg-gray-800/50 transition-colors border-b border-gray-100 dark:border-gray-800"
-        >
-          <span className="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
-            <BadgeCheck size={14} />
-            {isFrench ? '📊 Diagnostic ATS Premium' : '📊 Premium ATS Audit'}
-          </span>
-          {isDiagnosticOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
-
-        {isDiagnosticOpen && (
-          <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4 border-b border-gray-100 dark:border-gray-800 animate-fade-in text-xs">
-            
-            {/* Title Match Analysis */}
-            <div className="bg-white dark:bg-gray-900 p-3 rounded-lg border border-gray-200 dark:border-gray-800 flex flex-col justify-between transition-colors">
-              <div>
-                <h4 className="font-bold text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                  <UserCheck size={12} className="text-indigo-500 dark:text-indigo-400" />
-                  {isFrench ? 'Intitulé de Poste' : 'Job Title Match'}
-                </h4>
-                
-                <div className="my-2">
-                  <div className="text-[10px] text-gray-400 dark:text-gray-500">{isFrench ? 'Sur le CV :' : 'On Resume:'}</div>
-                  <div className="font-semibold text-gray-700 dark:text-gray-300">{data.personalInfo.jobTitle || '-'}</div>
-                  
-                  {result.titleAnalysis.targetTitle && (
-                    <>
-                      <div className="text-[10px] text-gray-400 dark:text-gray-500 mt-1">{isFrench ? 'Sur l\'offre :' : 'On Offer:'}</div>
-                      <div className="font-semibold text-indigo-700 dark:text-indigo-400">{result.titleAnalysis.targetTitle}</div>
-                    </>
                   )}
                 </div>
 
-                <div className="flex items-start gap-1 p-1.5 bg-gray-50 dark:bg-gray-800 rounded text-[10px] leading-relaxed text-gray-600 dark:text-gray-400">
-                  {result.titleAnalysis.match === 'exact' ? (
-                    <CheckCircle size={10} className="text-green-500 shrink-0 mt-0.5" />
-                  ) : result.titleAnalysis.match === 'partial' ? (
-                    <AlertTriangle size={10} className="text-amber-500 shrink-0 mt-0.5" />
+                {/* Found Keywords */}
+                <div className="pt-3 border-t border-border-subtle dark:border-gray-800">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-semibold text-ink-secondary dark:text-gray-200">
+                      {isFrench ? 'Compétences présentes' : 'Matched skills'}
+                    </span>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 tabular-nums">
+                      {result.foundKeywords.length}
+                    </span>
+                  </div>
+
+                  {result.foundKeywords.length === 0 ? (
+                    <span className="text-xs text-ink-muted dark:text-gray-400">
+                      {isFrench ? 'Aucune compétence correspondante détectée pour le moment.' : 'No matched skills detected yet.'}
+                    </span>
                   ) : (
-                    <XCircle size={10} className="text-red-500 shrink-0 mt-0.5" />
+                    <div className="flex flex-wrap gap-1.5">
+                      {result.foundKeywords.map((k) => (
+                        <span
+                          key={k}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-status-success-subtle/75 dark:bg-emerald-950/40 text-status-success dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60"
+                        >
+                          <AppIcon icon={Check} size={12} className="shrink-0" />
+                          <span>{k}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Collapsible Detailed ATS Diagnostic & AI Advisor */}
+      <section className={`${CARD_CLASS} overflow-hidden`}>
+        <button
+          type="button"
+          aria-expanded={isDiagnosticOpen}
+          onClick={() => setIsDiagnosticOpen(!isDiagnosticOpen)}
+          className="w-full px-4 sm:px-5 py-3 flex items-center justify-between text-xs font-semibold text-ink-primary dark:text-gray-100 hover:bg-surface-subtle/60 dark:hover:bg-gray-850/70 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            <AppIcon icon={BadgeCheck} size={16} className="text-accent shrink-0" />
+            <span>{isFrench ? 'Diagnostic ATS détaillé & Conseiller IA' : 'Detailed ATS Audit & AI Advisor'}</span>
+          </span>
+          <AppIcon
+            icon={isDiagnosticOpen ? ChevronUp : ChevronDown}
+            size={16}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
+        </button>
+
+        {isDiagnosticOpen && (
+          <div className="p-4 sm:p-5 border-t border-border-subtle dark:border-gray-800 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+            {/* Title Match Analysis */}
+            <div className={SUB_CARD_CLASS}>
+              <div>
+                <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
+                  <AppIcon icon={UserCheck} size={14} className="text-accent shrink-0" />
+                  <span>{isFrench ? 'Intitulé de Poste' : 'Job Title Match'}</span>
+                </h4>
+
+                <div className="space-y-1.5 my-2.5">
+                  <div>
+                    <div className="text-[11px] text-ink-muted dark:text-gray-400">
+                      {isFrench ? 'Sur le CV :' : 'On Resume:'}
+                    </div>
+                    <div className="font-semibold text-ink-primary dark:text-gray-100">
+                      {data.personalInfo.jobTitle || '-'}
+                    </div>
+                  </div>
+
+                  {result.titleAnalysis.targetTitle && (
+                    <div>
+                      <div className="text-[11px] text-ink-muted dark:text-gray-400">
+                        {isFrench ? "Sur l'offre :" : 'On Offer:'}
+                      </div>
+                      <div className="font-semibold text-accent">{result.titleAnalysis.targetTitle}</div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-start gap-1.5 p-2 bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] text-[11px] leading-relaxed text-ink-secondary dark:text-gray-300">
+                  {result.titleAnalysis.match === 'exact' ? (
+                    <AppIcon icon={CheckCircle} size={13} className="text-status-success shrink-0 mt-0.5" />
+                  ) : result.titleAnalysis.match === 'partial' ? (
+                    <AppIcon icon={AlertTriangle} size={13} className="text-status-warning shrink-0 mt-0.5" />
+                  ) : (
+                    <AppIcon icon={XCircle} size={13} className="text-status-danger shrink-0 mt-0.5" />
                   )}
                   <span>{result.titleAnalysis.recommendation}</span>
                 </div>
@@ -346,146 +529,191 @@ export default function OptimizationDashboard({ data, onChange, result, setAiKey
 
               {result.titleAnalysis.match !== 'exact' && result.titleAnalysis.targetTitle && (
                 <button
+                  type="button"
                   onClick={alignJobTitle}
-                  className="mt-3 w-full py-1 text-center bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold shadow-sm transition-colors cursor-pointer"
+                  className="mt-3 w-full py-1.5 px-3 inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-[11px] font-semibold transition-colors duration-[var(--duration-fast)] cursor-pointer"
                 >
-                  ⚡ {isFrench ? 'Adapter le titre du CV' : 'Align Job Title'}
+                  <AppIcon icon={Zap} size={12} />
+                  <span>{isFrench ? 'Adapter le titre du CV' : 'Align Job Title'}</span>
                 </button>
               )}
             </div>
 
             {/* Contact Audit */}
-            <div className="bg-white dark:bg-gray-900 p-3 rounded-lg border border-gray-200 dark:border-gray-800 flex flex-col justify-between transition-colors">
+            <div className={SUB_CARD_CLASS}>
               <div>
-                <h4 className="font-bold text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                  <ShieldAlert size={12} className="text-indigo-500 dark:text-indigo-400" />
-                  {isFrench ? 'Audit Coordonnées' : 'Contact Audit'}
+                <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
+                  <AppIcon icon={ShieldAlert} size={14} className="text-accent shrink-0" />
+                  <span>{isFrench ? 'Audit Coordonnées' : 'Contact Audit'}</span>
                 </h4>
-                
-                {/* Score */}
+
                 <div className="flex justify-between items-center my-2">
-                  <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{isFrench ? 'Score de complétude :' : 'Completeness Score:'}</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400">{result.contactAnalysis.score}/100</span>
+                  <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
+                    {isFrench ? 'Complétude :' : 'Completeness:'}
+                  </span>
+                  <span className="font-semibold text-accent tabular-nums">{result.contactAnalysis.score}/100</span>
                 </div>
-                
-                {/* Progress bar */}
-                <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 mb-3">
-                  <div 
-                    className={`h-1.5 rounded-full transition-all ${result.contactAnalysis.score >= 80 ? 'bg-green-500' : 'bg-amber-500'}`} 
-                    style={{ width: `${result.contactAnalysis.score}%` }} 
+
+                <div className="w-full bg-surface-muted dark:bg-gray-800 rounded-full h-1.5 mb-3 overflow-hidden">
+                  <div
+                    className={`h-1.5 rounded-full transition-all ${
+                      result.contactAnalysis.score >= 80 ? 'bg-status-success' : 'bg-status-warning'
+                    }`}
+                    style={{ width: `${result.contactAnalysis.score}%` }}
                   />
                 </div>
 
-                {/* Audit points */}
-                <div className="space-y-1 text-[10px]">
-                  <div className="flex items-center justify-between text-gray-600 dark:text-gray-400">
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between text-ink-secondary dark:text-gray-300">
                     <span>Email</span>
-                    {result.contactAnalysis.hasEmail ? <span className="text-green-500 font-bold">✓</span> : <span className="text-red-500 font-bold">✗</span>}
+                    {result.contactAnalysis.hasEmail ? (
+                      <AppIcon icon={Check} size={13} className="text-status-success" />
+                    ) : (
+                      <AppIcon icon={XCircle} size={13} className="text-status-danger" />
+                    )}
                   </div>
-                  <div className="flex items-center justify-between text-gray-600 dark:text-gray-400">
+                  <div className="flex items-center justify-between text-ink-secondary dark:text-gray-300">
                     <span>{isFrench ? 'Téléphone' : 'Phone'}</span>
-                    {result.contactAnalysis.hasPhone ? <span className="text-green-500 font-bold">✓</span> : <span className="text-red-500 font-bold">✗</span>}
+                    {result.contactAnalysis.hasPhone ? (
+                      <AppIcon icon={Check} size={13} className="text-status-success" />
+                    ) : (
+                      <AppIcon icon={XCircle} size={13} className="text-status-danger" />
+                    )}
                   </div>
-                  <div className="flex items-center justify-between text-gray-600 dark:text-gray-400">
+                  <div className="flex items-center justify-between text-ink-secondary dark:text-gray-300">
                     <span>LinkedIn</span>
-                    {result.contactAnalysis.hasLinkedIn ? <span className="text-green-500 font-bold">✓</span> : <span className="text-gray-400 dark:text-gray-500">✗ (Optionnel)</span>}
+                    {result.contactAnalysis.hasLinkedIn ? (
+                      <AppIcon icon={Check} size={13} className="text-status-success" />
+                    ) : (
+                      <span className="text-ink-muted dark:text-gray-500">
+                        {isFrench ? 'Optionnel' : 'Optional'}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center justify-between text-gray-600 dark:text-gray-400">
+                  <div className="flex items-center justify-between text-ink-secondary dark:text-gray-300">
                     <span>Portfolio</span>
-                    {result.contactAnalysis.hasPortfolio ? <span className="text-green-500 font-bold">✓</span> : <span className="text-gray-400 dark:text-gray-500">✗ (Optionnel)</span>}
+                    {result.contactAnalysis.hasPortfolio ? (
+                      <AppIcon icon={Check} size={13} className="text-status-success" />
+                    ) : (
+                      <span className="text-ink-muted dark:text-gray-500">
+                        {isFrench ? 'Optionnel' : 'Optional'}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
               {result.contactAnalysis.missingCrucial.length > 0 && (
-                <div className="mt-3 p-1 text-[10px] text-red-600 dark:text-red-400 font-semibold bg-red-50 dark:bg-red-900/20 rounded border border-red-100 dark:border-red-800 text-center">
-                  ⚠️ {isFrench ? 'Coordonnées critiques manquantes !' : 'Missing critical details!'}
+                <div className="mt-3 p-2 text-[11px] text-status-danger dark:text-rose-300 font-medium bg-status-danger-subtle/75 dark:bg-rose-950/40 rounded-[var(--radius-control)] border border-rose-200/80 dark:border-rose-800/60 flex items-center justify-center gap-1.5">
+                  <AppIcon icon={AlertTriangle} size={12} className="shrink-0" />
+                  <span>{isFrench ? 'Coordonnées critiques manquantes' : 'Missing critical details'}</span>
                 </div>
               )}
             </div>
 
             {/* Action Verbs Analysis */}
-            <div className="bg-white dark:bg-gray-900 p-3 rounded-lg border border-gray-200 dark:border-gray-800 flex flex-col justify-between transition-colors">
+            <div className={SUB_CARD_CLASS}>
               <div>
-                <h4 className="font-bold text-gray-700 dark:text-gray-300 mb-1 flex items-center gap-1">
-                  <Sparkles size={12} className="text-indigo-500 dark:text-indigo-400" />
-                  {isFrench ? 'Verbes d\'Action' : 'Action Verbs Scanner'}
+                <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
+                  <AppIcon icon={Sparkles} size={14} className="text-accent shrink-0" />
+                  <span>{isFrench ? "Verbes d'Action" : 'Action Verbs'}</span>
                 </h4>
-                
-                {/* Score */}
+
                 <div className="flex justify-between items-center my-2">
-                  <span className="text-[10px] font-medium text-gray-500 dark:text-gray-400">{isFrench ? 'Verbes détectés :' : 'Verbs Found:'}</span>
-                  <span className="font-bold text-indigo-600 dark:text-indigo-400">{result.actionVerbsAnalysis.count}</span>
+                  <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
+                    {isFrench ? 'Verbes détectés :' : 'Verbs found:'}
+                  </span>
+                  <span className="font-semibold text-accent tabular-nums">{result.actionVerbsAnalysis.count}</span>
                 </div>
-                
-                {/* Progress bar */}
-                <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5 mb-3">
-                  <div 
-                    className={`h-1.5 rounded-full transition-all ${result.actionVerbsAnalysis.score >= 60 ? 'bg-green-500' : 'bg-amber-500'}`} 
-                    style={{ width: `${result.actionVerbsAnalysis.score}%` }} 
+
+                <div className="w-full bg-surface-muted dark:bg-gray-800 rounded-full h-1.5 mb-3 overflow-hidden">
+                  <div
+                    className={`h-1.5 rounded-full transition-all ${
+                      result.actionVerbsAnalysis.score >= 60 ? 'bg-status-success' : 'bg-status-warning'
+                    }`}
+                    style={{ width: `${result.actionVerbsAnalysis.score}%` }}
                   />
                 </div>
 
-                {/* Found verbs cloud */}
-                <div className="max-h-12 overflow-y-auto pr-1 flex flex-wrap gap-1 mb-2">
+                <div className="max-h-16 overflow-y-auto pr-1 flex flex-wrap gap-1 mb-2">
                   {result.actionVerbsAnalysis.foundVerbs.length === 0 ? (
-                    <span className="text-[10px] italic text-gray-400 dark:text-gray-500">{isFrench ? 'Aucun verbe détecté.' : 'No verbs detected.'}</span>
+                    <span className="text-[11px] italic text-ink-muted dark:text-gray-500">
+                      {isFrench ? 'Aucun verbe détecté.' : 'No verbs detected.'}
+                    </span>
                   ) : (
-                    result.actionVerbsAnalysis.foundVerbs.map(v => (
-                      <span key={v} className="px-1 py-0.2 bg-indigo-50 dark:bg-indigo-900/30 text-[9px] text-indigo-700 dark:text-indigo-300 rounded border border-indigo-100/50 dark:border-indigo-800">{v}</span>
+                    result.actionVerbsAnalysis.foundVerbs.map((v) => (
+                      <span
+                        key={v}
+                        className="px-2 py-0.5 bg-accent-subtle text-[11px] font-medium text-accent rounded-full border border-accent-border/70"
+                      >
+                        {v}
+                      </span>
                     ))
                   )}
                 </div>
               </div>
 
-              <div className="p-1.5 bg-gray-50 dark:bg-gray-800 rounded text-[9px] leading-relaxed text-gray-600 dark:text-gray-400 mt-2">
+              <div className="p-2 bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] text-[11px] leading-relaxed text-ink-secondary dark:text-gray-300 mt-2">
                 {result.actionVerbsAnalysis.recommendations[0]}
               </div>
             </div>
 
             {/* AI Optimization Advisor */}
-            <div className="col-span-1 md:col-span-3 bg-indigo-50/20 dark:bg-indigo-950/10 border border-indigo-100/40 dark:border-indigo-900/40 p-4 rounded-lg space-y-3 mt-2">
+            <div className="col-span-1 md:col-span-3 bg-surface-subtle/60 dark:bg-gray-850/75 border border-border-subtle dark:border-gray-800 p-4 rounded-[var(--radius-card)] space-y-3">
               <div className="flex justify-between items-center flex-wrap gap-2">
-                <h4 className="font-bold text-gray-700 dark:text-gray-300 flex items-center gap-1.5 text-xs">
-                  <Sparkles size={14} className="text-indigo-500 animate-pulse" />
-                  {isFrench ? '🔮 Conseiller ATS Intelligent (IA)' : '🔮 Intelligent ATS AI Advisor'}
+                <h4 className="font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2 text-xs">
+                  <AppIcon icon={Sparkles} size={15} className="text-accent shrink-0" />
+                  <span>{isFrench ? 'Conseiller ATS Intelligent (IA)' : 'Intelligent ATS AI Advisor'}</span>
                 </h4>
 
                 <button
                   type="button"
                   onClick={handleGenerateAiAdvice}
-                  disabled={isGeneratingAdvice || !data.targetJobDescription}
-                  className="flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white dark:bg-indigo-500 dark:hover:bg-indigo-600 px-3.5 py-1.5 rounded-full font-bold text-[10px] shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+                  disabled={isGeneratingAdvice || !hasJobDescription}
+                  className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] font-semibold text-xs shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed"
                 >
-                  {isGeneratingAdvice ? (
-                    <><Loader2 size={12} className="animate-spin" /> {isFrench ? 'Analyse...' : 'Analyzing...'}</>
-                  ) : (
-                    <><Sparkles size={12} /> {isFrench ? 'Générer l\'audit d\'adéquation IA' : 'Generate AI Match Audit'}</>
-                  )}
+                  <AppIcon
+                    icon={isGeneratingAdvice ? Loader2 : Sparkles}
+                    size={13}
+                    className={isGeneratingAdvice ? 'animate-spin' : undefined}
+                  />
+                  <span>
+                    {isGeneratingAdvice
+                      ? isFrench
+                        ? 'Analyse en cours...'
+                        : 'Analyzing...'
+                      : isFrench
+                      ? "Générer l'audit d'adéquation IA"
+                      : 'Generate AI Match Audit'}
+                  </span>
                 </button>
               </div>
 
               {adviceError && (
-                <div className="p-2.5 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-100 dark:border-red-800 rounded text-[10px] font-semibold">{adviceError}</div>
+                <ErrorState
+                  compact
+                  lang={lang}
+                  description={adviceError}
+                  onRetry={hasJobDescription ? handleGenerateAiAdvice : undefined}
+                  onDismiss={() => setAdviceError('')}
+                />
               )}
 
               {aiAdvice ? (
-                <div className="bg-white dark:bg-gray-900 border border-gray-150 dark:border-gray-800/80 rounded-lg p-4 max-h-96 overflow-y-auto pr-2 scrollbar-thin shadow-inner transition-colors">
+                <div className="bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] p-4 max-h-96 overflow-y-auto pr-2 transition-colors">
                   <MarkdownRenderer content={aiAdvice} />
                 </div>
               ) : (
-                <p className="text-[10px] text-gray-400 dark:text-gray-500 italic">
+                <p className="text-xs text-ink-muted dark:text-gray-400">
                   {isFrench
-                    ? "Collez la description de poste dans l'encadré de gauche et cliquez sur le bouton ci-dessus pour obtenir un audit IA sur-mesure détaillant ce qu'il faut ajouter et supprimer de votre CV."
-                    : "Paste the job description in the left-hand text area and click the button above to get a tailored AI audit highlighting keywords to add or remove from your CV."}
+                    ? "Cliquez sur « Générer l'audit d'adéquation IA » après avoir collé l'offre ci-dessus pour obtenir des recommandations ciblées."
+                    : 'Click "Generate AI Match Audit" after pasting a job description above to get tailored recommendations.'}
                 </p>
               )}
             </div>
-
           </div>
         )}
-      </div>
-      
+      </section>
     </div>
   );
 }

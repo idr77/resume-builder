@@ -1,106 +1,172 @@
+import { Palette, Layout, Type, X } from 'lucide-react';
 import type { ResumeStyleSettings } from '../../types/resume';
-import { Palette, Layout, Type } from 'lucide-react';
+import { AppIcon } from '../Common/AppIcon';
 
 interface Props {
   settings: ResumeStyleSettings;
   onChange: (settings: ResumeStyleSettings) => void;
   language: 'en' | 'fr';
+  onClose?: () => void;
+  className?: string;
 }
 
-const colorMap = {
+const colorMap: Record<
+  ResumeStyleSettings['themeColor'],
+  { hex: string; bg: string; name: string }
+> = {
   slate: { hex: '#475569', bg: 'bg-slate-600', name: 'Slate' },
   navy: { hex: '#1e3a8a', bg: 'bg-blue-900', name: 'Navy' },
   emerald: { hex: '#059669', bg: 'bg-emerald-600', name: 'Emerald' },
   indigo: { hex: '#4f46e5', bg: 'bg-indigo-600', name: 'Indigo' },
-  burgundy: { hex: '#881337', bg: 'bg-rose-900', name: 'Burgundy' }
+  burgundy: { hex: '#881337', bg: 'bg-rose-900', name: 'Burgundy' },
 };
 
-export default function StyleControls({ settings, onChange, language }: Props) {
+const SELECT_CLASS =
+  'w-full px-2.5 py-1.5 text-xs bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors cursor-pointer';
+
+export default function StyleControls({
+  settings,
+  onChange,
+  language,
+  onClose,
+  className = '',
+}: Props) {
   const isFrench = language === 'fr';
 
-  const updateSetting = <K extends keyof ResumeStyleSettings>(key: K, value: ResumeStyleSettings[K]) => {
+  const updateSetting = <K extends keyof ResumeStyleSettings>(
+    key: K,
+    value: ResumeStyleSettings[K]
+  ) => {
     onChange({
       ...settings,
-      [key]: value
+      [key]: value,
     });
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-3 sm:px-6 py-2 sm:py-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2.5 sm:gap-4 shadow-sm z-10 transition-colors shrink-0">
-      
-      {/* Template Select */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-        <Layout size={14} className="text-gray-500 dark:text-gray-400 shrink-0" />
-        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 hidden xs:inline">
-          {isFrench ? 'Modèle :' : 'Template:'}
-        </span>
-        <select 
-          value={settings.template} 
-          onChange={(e) => updateSetting('template', e.target.value as any)}
-          className="flex-1 sm:flex-initial min-w-0 p-1 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:ring-1 focus:ring-indigo-500"
-        >
-          <option value="classic">{isFrench ? 'Classic (Actuel)' : 'Classic (Current)'}</option>
-          <option value="modern">{isFrench ? 'Modern' : 'Modern'}</option>
-          <option value="executive">{isFrench ? 'Executive' : 'Executive'}</option>
-        </select>
+    <div
+      role="region"
+      aria-label={isFrench ? 'Style et design du PDF' : 'PDF Style and Design'}
+      data-component="style-controls-popover"
+      className={`bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-popover)] p-4 text-ink-primary dark:text-gray-100 transition-colors ${className}`.trim()}
+    >
+      <div className="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-border-subtle dark:border-gray-800">
+        <div className="flex items-center gap-2">
+          <AppIcon icon={Palette} size={15} className="text-accent shrink-0" />
+          <span className="text-xs font-semibold text-ink-primary dark:text-gray-100">
+            {isFrench ? 'Apparence du PDF' : 'PDF Appearance'}
+          </span>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isFrench ? 'Fermer les options de style' : 'Close style options'}
+            className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors cursor-pointer"
+          >
+            <AppIcon icon={X} size={14} />
+          </button>
+        )}
       </div>
 
-      {/* Accent Colors */}
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        <Palette size={14} className="text-gray-500 dark:text-gray-400 shrink-0" />
-        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 hidden sm:inline">
-          {isFrench ? 'Couleur :' : 'Color:'}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {(Object.keys(colorMap) as Array<keyof typeof colorMap>).map((col) => {
-            const isActive = settings.themeColor === col;
-            return (
-              <button 
-                key={col}
-                type="button"
-                onClick={() => updateSetting('themeColor', col)}
-                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full ${colorMap[col].bg} transition-all cursor-pointer ${isActive ? 'ring-2 ring-indigo-500 ring-offset-2 scale-110' : 'hover:scale-105'}`}
-                title={colorMap[col].name}
-              />
-            );
-          })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        {/* Template Select */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="pdf-style-template"
+            className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
+          >
+            <AppIcon icon={Layout} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{isFrench ? 'Modèle' : 'Template'}</span>
+          </label>
+          <select
+            id="pdf-style-template"
+            value={settings.template}
+            onChange={(e) =>
+              updateSetting('template', e.target.value as ResumeStyleSettings['template'])
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="classic">{isFrench ? 'Classic (Actuel)' : 'Classic (Current)'}</option>
+            <option value="modern">Modern</option>
+            <option value="executive">Executive</option>
+          </select>
+        </div>
+
+        {/* Accent Colors */}
+        <div className="space-y-1.5">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300">
+            <AppIcon icon={Palette} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{isFrench ? "Couleur d'accent" : 'Accent color'}</span>
+          </span>
+          <div className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-control)] bg-surface-subtle/70 dark:bg-gray-850 border border-border-subtle dark:border-gray-800">
+            {(Object.keys(colorMap) as Array<keyof typeof colorMap>).map((col) => {
+              const isActive = settings.themeColor === col;
+              return (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() => updateSetting('themeColor', col)}
+                  aria-label={colorMap[col].name}
+                  aria-pressed={isActive}
+                  title={colorMap[col].name}
+                  className={`w-5 h-5 rounded-full ${colorMap[col].bg} transition-transform duration-[var(--duration-fast)] cursor-pointer ${
+                    isActive
+                      ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface-card dark:ring-offset-gray-900 scale-110'
+                      : 'hover:scale-105 opacity-85 hover:opacity-100'
+                  }`}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Font Family */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="pdf-style-font"
+            className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
+          >
+            <AppIcon icon={Type} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{isFrench ? 'Police' : 'Font'}</span>
+          </label>
+          <select
+            id="pdf-style-font"
+            value={settings.fontFamily}
+            onChange={(e) =>
+              updateSetting('fontFamily', e.target.value as ResumeStyleSettings['fontFamily'])
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="Helvetica">Sans-Serif (Helvetica)</option>
+            <option value="Times-Roman">Serif (Times-Roman)</option>
+            <option value="Courier">Monospace (Courier)</option>
+          </select>
+        </div>
+
+        {/* Font Size */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="pdf-style-size"
+            className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
+          >
+            <AppIcon icon={Type} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{isFrench ? 'Taille du texte' : 'Font size'}</span>
+          </label>
+          <select
+            id="pdf-style-size"
+            value={settings.fontSize}
+            onChange={(e) =>
+              updateSetting('fontSize', e.target.value as ResumeStyleSettings['fontSize'])
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="small">{isFrench ? 'Petit' : 'Small'}</option>
+            <option value="medium">{isFrench ? 'Moyen' : 'Medium'}</option>
+            <option value="large">{isFrench ? 'Grand' : 'Large'}</option>
+          </select>
         </div>
       </div>
-
-      {/* Font Family */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-        <Type size={14} className="text-gray-500 dark:text-gray-400 shrink-0" />
-        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 hidden sm:inline">
-          {isFrench ? 'Police :' : 'Font:'}
-        </span>
-        <select 
-          value={settings.fontFamily} 
-          onChange={(e) => updateSetting('fontFamily', e.target.value as any)}
-          className="flex-1 sm:flex-initial min-w-0 p-1 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:ring-1 focus:ring-indigo-500"
-        >
-          <option value="Helvetica">Sans-Serif (Helvetica)</option>
-          <option value="Times-Roman">Serif (Times-Roman)</option>
-          <option value="Courier">Monospace (Courier)</option>
-        </select>
-      </div>
-
-      {/* Font Size */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-        <Type size={14} className="text-gray-500 dark:text-gray-400 shrink-0" />
-        <span className="text-xs font-semibold text-gray-600 dark:text-gray-300 hidden sm:inline">
-          {isFrench ? 'Taille :' : 'Size:'}
-        </span>
-        <select 
-          value={settings.fontSize} 
-          onChange={(e) => updateSetting('fontSize', e.target.value as any)}
-          className="flex-1 sm:flex-initial min-w-0 p-1 text-xs bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:ring-1 focus:ring-indigo-500"
-        >
-          <option value="small">{isFrench ? 'Petit' : 'Small'}</option>
-          <option value="medium">{isFrench ? 'Moyen' : 'Medium'}</option>
-          <option value="large">{isFrench ? 'Grand' : 'Large'}</option>
-        </select>
-      </div>
-      
     </div>
   );
 }

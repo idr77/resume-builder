@@ -20,6 +20,21 @@ import AIChatWidget from './components/Chat/AIChatWidget';
 import type { JobApplication } from './types/tracker';
 import { apiService } from './utils/apiService';
 
+/**
+ * Détermine l'onglet d'aperçu PDF à afficher lors d'un changement d'onglet de workflow.
+ * À l'ouverture de l'onglet Matching ATS, l'aperçu de droite est positionné par défaut sur Mon CV.
+ */
+export function resolvePreviewTabOnWorkflowChange(
+  currentWorkflowTab: WorkflowNavTab,
+  nextWorkflowTab: WorkflowNavTab,
+  currentPreviewTab: 'cv' | 'cl'
+): 'cv' | 'cl' {
+  if (nextWorkflowTab === 'ats' && currentWorkflowTab !== 'ats') {
+    return 'cv';
+  }
+  return currentPreviewTab;
+}
+
 // Heuristic to extract target company from Job Description
 export const extractTargetCompany = (jdText: string): string => {
   if (!jdText) return '';
@@ -68,6 +83,7 @@ function App() {
   });
   const [showStyleControls, setShowStyleControls] = useState<boolean>(false);
   const [showVersionModal, setShowVersionModal] = useState<boolean>(false);
+  const [requestedEditorSection, setRequestedEditorSection] = useState<{ section: string; nonce: number } | null>(null);
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
   const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>('checking');
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => apiService.isLoggedIn());
@@ -505,6 +521,16 @@ function App() {
     },
   ];
 
+  const handleSelectWorkflowTab = (nextTab: WorkflowNavTab) => {
+    setPreviewTab((prev) => resolvePreviewTabOnWorkflowChange(workflowTab, nextTab, prev));
+    setWorkflowTab(nextTab);
+  };
+
+  const handleGoToCoverLetterEditor = () => {
+    setRequestedEditorSection({ section: 'coverLetter', nonce: Date.now() });
+    setWorkflowTab('editor');
+  };
+
   const renderPdfStudio = (compactHeader = false) => (
     <Suspense
       fallback={
@@ -529,6 +555,7 @@ function App() {
         generatingPdfLabel={t.generatingPdf}
         downloadPdfLabel={t.downloadPdf}
         compactHeader={compactHeader}
+        onGoToCoverLetterEditor={handleGoToCoverLetterEditor}
       />
     </Suspense>
   );
@@ -581,7 +608,7 @@ function App() {
                 key={item.id}
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
-                onClick={() => setWorkflowTab(item.id)}
+                onClick={() => handleSelectWorkflowTab(item.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
                   isActive
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
@@ -778,6 +805,7 @@ function App() {
                   activeVersion={activeVersion}
                   setActiveVersion={setActiveVersion}
                   onOpenVersions={() => setShowVersionModal(true)}
+                  requestedSection={requestedEditorSection}
                 />
               </div>
             </div>
@@ -896,7 +924,7 @@ function App() {
               key={item.id}
               type="button"
               aria-current={isActive ? 'page' : undefined}
-              onClick={() => setWorkflowTab(item.id)}
+              onClick={() => handleSelectWorkflowTab(item.id)}
               className={`relative flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                 isActive
                   ? 'text-accent font-semibold'
