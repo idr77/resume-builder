@@ -53,6 +53,31 @@ export const translations = {
       placeholder: 'Jane Doe\nSoftware Engineer\njane@example.com\n...',
       cancel: 'Cancel',
       importData: 'Import Data'
+    },
+    toast: {
+      undo: 'Undo',
+      close: 'Close notification',
+      regionLabel: 'Notifications',
+      saved: 'Changes saved',
+      copied: 'Copied to clipboard',
+      deleted: 'Item deleted',
+      restored: 'Action undone'
+    },
+    emptyState: {
+      defaultTitle: 'Nothing here yet',
+      defaultDescription: 'Get started by adding your first item.'
+    },
+    errorState: {
+      defaultTitle: 'Something went wrong',
+      defaultDescription: 'An unexpected issue occurred. You can retry or check your settings.',
+      retry: 'Try again',
+      dismiss: 'Dismiss',
+      missingApiKeyTitle: 'API key required',
+      missingApiKeyDescription: 'Add your Gemini API key in Settings to enable AI features.',
+      quotaTitle: 'API quota reached',
+      quotaDescription: 'Your AI quota has been reached. Try another model or retry later.',
+      networkTitle: 'Connection unavailable',
+      networkDescription: 'Unable to reach the server. Check your connection or continue offline.'
     }
   },
   fr: {
@@ -107,6 +132,31 @@ export const translations = {
       placeholder: 'Jean Dupont\nIngénieur Logiciel\njean@exemple.com\n...',
       cancel: 'Annuler',
       importData: 'Importer les données'
+    },
+    toast: {
+      undo: 'Annuler',
+      close: 'Fermer la notification',
+      regionLabel: 'Notifications',
+      saved: 'Modifications enregistrées',
+      copied: 'Copié dans le presse-papiers',
+      deleted: 'Élément supprimé',
+      restored: 'Action annulée'
+    },
+    emptyState: {
+      defaultTitle: 'Aucun élément pour le moment',
+      defaultDescription: 'Commencez en ajoutant votre premier élément.'
+    },
+    errorState: {
+      defaultTitle: 'Une erreur est survenue',
+      defaultDescription: 'Un problème inattendu s\'est produit. Vous pouvez réessayer ou vérifier vos paramètres.',
+      retry: 'Réessayer',
+      dismiss: 'Fermer',
+      missingApiKeyTitle: 'Clé API requise',
+      missingApiKeyDescription: 'Ajoutez votre clé API Gemini dans les Paramètres pour activer les fonctions IA.',
+      quotaTitle: 'Quota API atteint',
+      quotaDescription: 'Votre quota IA est épuisé. Essayez un autre modèle ou réessayez plus tard.',
+      networkTitle: 'Connexion indisponible',
+      networkDescription: 'Impossible de joindre le serveur. Vérifiez votre connexion ou continuez hors-ligne.'
     }
   }
 };
