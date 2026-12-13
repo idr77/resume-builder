@@ -1,6 +1,19 @@
 import { useState } from 'react';
 import type { ResumeData, Experience, Education } from '../../types/resume';
-import { ChevronDown, ChevronUp, Plus, Trash2, Sparkles, Loader2, FileText, X, FolderOpen } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  Trash2,
+  Sparkles,
+  Loader2,
+  FileText,
+  X,
+  FolderOpen,
+  Lock,
+  Pencil,
+  Eye,
+} from 'lucide-react';
 import { getTranslation } from '../../i18n/translations';
 import AIRewriteModal from './AIRewriteModal';
 import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
@@ -9,6 +22,7 @@ import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini }
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
+import { AppIcon } from '../Common/AppIcon';
 
 interface Props {
   data: ResumeData;
@@ -18,6 +32,52 @@ interface Props {
   setActiveVersion: (ver: { id: string; name: string } | null) => void;
   onOpenVersions?: () => void;
 }
+
+const SECTION_CARD_CLASS =
+  'bg-surface-card dark:bg-gray-900 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] border border-border-subtle dark:border-gray-800 overflow-hidden transition-colors duration-[var(--duration-fast)]';
+
+const SECTION_HEADER_CLASS =
+  'w-full flex items-center justify-between px-5 py-3.5 text-sm font-semibold text-ink-primary dark:text-gray-100 hover:bg-surface-subtle/70 dark:hover:bg-gray-850/70 transition-colors duration-[var(--duration-fast)] cursor-pointer text-left';
+
+const SECTION_BODY_CLASS =
+  'px-5 py-4 border-t border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900';
+
+const ITEM_CARD_CLASS =
+  'relative p-4 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/60 dark:bg-gray-850/70 transition-colors duration-[var(--duration-fast)]';
+
+const LABEL_CLASS =
+  'block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5';
+
+const INPUT_CLASS =
+  'w-full px-3 py-2 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]';
+
+const INPUT_ERROR_CLASS =
+  'w-full px-3 py-2 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-status-danger/60 dark:border-rose-500/60 rounded-[var(--radius-control)] focus:outline-none focus:border-status-danger focus:ring-2 focus:ring-status-danger/20 transition-colors duration-[var(--duration-fast)]';
+
+const TEXTAREA_CLASS =
+  'w-full px-3 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]';
+
+const PREVIEW_BOX_CLASS =
+  'w-full px-3.5 py-3 bg-surface-subtle/50 dark:bg-gray-950 text-ink-primary dark:text-gray-200 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] text-sm leading-relaxed';
+
+const SEGMENTED_GROUP_CLASS =
+  'inline-flex items-center gap-0.5 p-0.5 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80';
+
+const getSegmentedBtnClass = (isActive: boolean) =>
+  `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+    isActive
+      ? 'bg-surface-card dark:bg-gray-900 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+      : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
+  }`;
+
+const AI_SECONDARY_BTN_CLASS =
+  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-accent bg-accent-subtle hover:bg-accent-subtle/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 border border-accent-border dark:border-indigo-800/80 transition-colors duration-[var(--duration-fast)] w-max cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
+const ADD_ITEM_BTN_CLASS =
+  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold text-accent hover:text-accent-hover bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-accent-border/70 dark:border-indigo-900/70 transition-colors duration-[var(--duration-fast)] cursor-pointer';
+
+const DELETE_ICON_BTN_CLASS =
+  'p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors duration-[var(--duration-fast)] cursor-pointer';
 
 export default function ResumeForm({ data, onChange, missingKeywords = [], activeVersion, setActiveVersion, onOpenVersions }: Props) {
   const [openSection, setOpenSection] = useState<string | null>('personal');
@@ -174,34 +234,44 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
   };
 
   const t = getTranslation(data.language).form;
+  const isFr = data.language === 'fr';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       {onOpenVersions ? (
-        <div className="flex items-center justify-between p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-xs transition-colors">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
-              <FolderOpen size={16} />
+        <div className="flex items-center justify-between gap-3 px-4 py-3 bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-[var(--radius-control)] bg-accent-subtle dark:bg-indigo-950/60 border border-accent-border/70 dark:border-indigo-900/70 flex items-center justify-center text-accent shrink-0">
+              <AppIcon icon={FolderOpen} size={16} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-gray-500 dark:text-gray-400">{data.language === 'fr' ? 'Version active :' : 'Active version:'}</span>
-                <span className="text-xs font-bold text-gray-800 dark:text-gray-200 truncate">
-                  {activeVersion?.name || (data.language === 'fr' ? 'CV actuel' : 'Current CV')}
+                <span className="text-xs text-ink-muted dark:text-gray-400">
+                  {isFr ? 'Version active :' : 'Active version:'}
                 </span>
-                {activeVersion && (activeVersion as any).isLocked && <span className="text-[10px]">🔒</span>}
+                <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate">
+                  {activeVersion?.name || (isFr ? 'CV actuel' : 'Current CV')}
+                </span>
+                {activeVersion && (activeVersion as any).isLocked && (
+                  <AppIcon
+                    icon={Lock}
+                    size={12}
+                    className="text-ink-muted dark:text-gray-400 shrink-0"
+                    aria-label={isFr ? 'Version verrouillée' : 'Locked version'}
+                  />
+                )}
               </div>
-              <p className="text-[10px] text-gray-400">
-                {data.language === 'fr' ? 'Modifications enregistrées automatiquement' : 'Changes automatically saved'}
+              <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
+                {isFr ? 'Modifications enregistrées automatiquement' : 'Changes automatically saved'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onOpenVersions}
-            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer shrink-0"
+            className="px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0"
           >
-            {data.language === 'fr' ? 'Gérer les versions' : 'Manage versions'}
+            {isFr ? 'Gérer les versions' : 'Manage versions'}
           </button>
         </div>
       ) : (
@@ -214,72 +284,128 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
         />
       )}
 
-      <button 
+      <button
+        type="button"
         onClick={() => setGlobalOptimizeOpen(true)}
-        className="w-full flex justify-center items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white p-3 rounded-lg font-medium shadow-sm transition cursor-pointer"
+        className="w-full flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer"
       >
-        <Sparkles size={18} /> {data.language === 'fr' ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}
+        <AppIcon icon={Sparkles} size={16} />
+        <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
       </button>
 
       {/* PERSONAL INFO SECTION */}
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'personal'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('personal')}
         >
           <span>{t.personalInfo}</span>
-          {openSection === 'personal' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <AppIcon
+            icon={openSection === 'personal' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'personal' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 grid grid-cols-2 gap-4 bg-white dark:bg-gray-900">
+          <div className={`${SECTION_BODY_CLASS} grid grid-cols-2 gap-4`}>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.fullName}</label>
-              <input type="text" name="fullName" value={data.personalInfo.fullName} onChange={handlePersonalInfoChange} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+              <label className={LABEL_CLASS}>{t.fullName}</label>
+              <input
+                type="text"
+                name="fullName"
+                value={data.personalInfo.fullName}
+                onChange={handlePersonalInfoChange}
+                className={INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.jobTitle}</label>
-              <input type="text" name="jobTitle" value={data.personalInfo.jobTitle} onChange={handlePersonalInfoChange} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+              <label className={LABEL_CLASS}>{t.jobTitle}</label>
+              <input
+                type="text"
+                name="jobTitle"
+                value={data.personalInfo.jobTitle}
+                onChange={handlePersonalInfoChange}
+                className={INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.email} <span className="text-red-500">*</span></label>
-              <input type="email" name="email" value={data.personalInfo.email} onChange={handlePersonalInfoChange} className={`w-full p-2 bg-white text-gray-900 border ${!data.personalInfo.email ? 'border-red-300 dark:border-red-900/60' : 'border-gray-300 dark:border-gray-700'} rounded dark:bg-gray-950 dark:text-gray-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors`} />
+              <label className={LABEL_CLASS}>
+                {t.email} <span className="text-status-danger">*</span>
+              </label>
+              <input
+                type="email"
+                name="email"
+                value={data.personalInfo.email}
+                onChange={handlePersonalInfoChange}
+                className={!data.personalInfo.email ? INPUT_ERROR_CLASS : INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.phone} <span className="text-red-500">*</span></label>
-              <input type="tel" name="phone" value={data.personalInfo.phone} onChange={handlePersonalInfoChange} className={`w-full p-2 bg-white text-gray-900 border ${!data.personalInfo.phone ? 'border-red-300 dark:border-red-900/60' : 'border-gray-300 dark:border-gray-700'} rounded dark:bg-gray-950 dark:text-gray-100 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors`} />
+              <label className={LABEL_CLASS}>
+                {t.phone} <span className="text-status-danger">*</span>
+              </label>
+              <input
+                type="tel"
+                name="phone"
+                value={data.personalInfo.phone}
+                onChange={handlePersonalInfoChange}
+                className={!data.personalInfo.phone ? INPUT_ERROR_CLASS : INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.location}</label>
-              <input type="text" name="location" value={data.personalInfo.location} onChange={handlePersonalInfoChange} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+              <label className={LABEL_CLASS}>{t.location}</label>
+              <input
+                type="text"
+                name="location"
+                value={data.personalInfo.location}
+                onChange={handlePersonalInfoChange}
+                className={INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.linkedin}</label>
-              <input type="text" name="linkedin" value={data.personalInfo.linkedin || ''} onChange={handlePersonalInfoChange} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+              <label className={LABEL_CLASS}>{t.linkedin}</label>
+              <input
+                type="text"
+                name="linkedin"
+                value={data.personalInfo.linkedin || ''}
+                onChange={handlePersonalInfoChange}
+                className={INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1">{t.portfolio}</label>
-              <input type="text" name="portfolio" value={data.personalInfo.portfolio || ''} onChange={handlePersonalInfoChange} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+              <label className={LABEL_CLASS}>{t.portfolio}</label>
+              <input
+                type="text"
+                name="portfolio"
+                value={data.personalInfo.portfolio || ''}
+                onChange={handlePersonalInfoChange}
+                className={INPUT_CLASS}
+              />
             </div>
             <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-1 flex items-center gap-2">
-                {t.photoUpload}
-                {isCompressingPhoto && <Loader2 size={14} className="animate-spin text-indigo-500" />}
+              <label className={`${LABEL_CLASS} flex items-center gap-2`}>
+                <span>{t.photoUpload}</span>
+                {isCompressingPhoto && (
+                  <AppIcon icon={Loader2} size={14} className="animate-spin text-accent" />
+                )}
               </label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input 
-                  type="file" 
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <input
+                  type="file"
                   accept="image/*"
-                  onChange={handlePhotoUpload} 
+                  onChange={handlePhotoUpload}
                   disabled={isCompressingPhoto}
-                  className="flex-1 text-sm text-gray-500 dark:text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 dark:file:bg-blue-900/40 file:text-blue-700 dark:file:text-blue-400 hover:file:bg-blue-100 dark:hover:file:bg-blue-900/50 cursor-pointer border border-gray-200 dark:border-gray-800 p-1 rounded disabled:opacity-50" 
+                  className="flex-1 text-xs text-ink-secondary dark:text-gray-300 bg-white dark:bg-gray-950 border border-border-default dark:border-gray-700 p-1.5 rounded-[var(--radius-control)] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-accent-border dark:file:border-indigo-800/80 file:text-xs file:font-semibold file:bg-accent-subtle dark:file:bg-indigo-950/60 file:text-accent hover:file:bg-accent-subtle/80 dark:hover:file:bg-indigo-900/60 cursor-pointer disabled:opacity-50 transition-colors duration-[var(--duration-fast)]"
                 />
-                <input 
-                  type="text" 
-                  name="photoUrl" 
-                  value={data.personalInfo.photoUrl || ''} 
-                  onChange={handlePersonalInfoChange} 
-                  placeholder={t.photoPlaceholder} 
-                  className="flex-1 p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" 
+                <input
+                  type="text"
+                  name="photoUrl"
+                  value={data.personalInfo.photoUrl || ''}
+                  onChange={handlePersonalInfoChange}
+                  placeholder={t.photoPlaceholder}
+                  className={`flex-1 ${INPUT_CLASS}`}
                 />
               </div>
             </div>
@@ -288,44 +414,60 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
       </div>
 
       {/* SUMMARY SECTION */}
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'summary'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('summary')}
         >
           <span>{t.summary}</span>
-          {openSection === 'summary' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <AppIcon
+            icon={openSection === 'summary' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'summary' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-2">
-            <div className="flex justify-end gap-1.5 text-[10px]">
-              <button
-                type="button"
-                onClick={() => setSummaryMode('edit')}
-                className={`px-2 py-0.5 rounded border transition cursor-pointer font-bold ${summaryMode === 'edit' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
-              >
-                {data.language === 'fr' ? '✏️ Modifier' : '✏️ Edit'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSummaryMode('preview')}
-                className={`px-2 py-0.5 rounded border transition cursor-pointer font-bold ${summaryMode === 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
-              >
-                {data.language === 'fr' ? '👁️ Aperçu' : '👁️ Preview'}
-              </button>
+          <div className={`${SECTION_BODY_CLASS} space-y-2.5`}>
+            <div className="flex justify-end">
+              <div className={SEGMENTED_GROUP_CLASS}>
+                <button
+                  type="button"
+                  onClick={() => setSummaryMode('edit')}
+                  className={getSegmentedBtnClass(summaryMode === 'edit')}
+                >
+                  <AppIcon icon={Pencil} size={12} />
+                  <span>{isFr ? 'Modifier' : 'Edit'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSummaryMode('preview')}
+                  className={getSegmentedBtnClass(summaryMode === 'preview')}
+                >
+                  <AppIcon icon={Eye} size={12} />
+                  <span>{isFr ? 'Aperçu' : 'Preview'}</span>
+                </button>
+              </div>
             </div>
 
             {summaryMode === 'edit' ? (
-              <textarea 
-                value={data.summary} 
-                onChange={(e) => handleFieldChange('summary', e.target.value)} 
+              <textarea
+                value={data.summary}
+                onChange={(e) => handleFieldChange('summary', e.target.value)}
                 rows={4}
-                className="w-full p-2 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors resize-none text-xs"
+                className={`${TEXTAREA_CLASS} resize-y`}
                 placeholder={t.summaryPlaceholder}
               />
             ) : (
-              <div className="w-full p-3 min-h-[96px] border border-gray-200 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300 rounded leading-relaxed bg-gray-50/20 text-xs">
-                {data.summary ? <MarkdownRenderer content={data.summary} /> : <span className="text-gray-400 italic">{data.language === 'fr' ? 'Aucun résumé rédigé.' : 'No summary written.'}</span>}
+              <div className={`${PREVIEW_BOX_CLASS} min-h-[104px]`}>
+                {data.summary ? (
+                  <MarkdownRenderer content={data.summary} />
+                ) : (
+                  <span className="text-ink-muted dark:text-gray-500 italic text-xs">
+                    {isFr ? 'Aucun résumé rédigé.' : 'No summary written.'}
+                  </span>
+                )}
               </div>
             )}
           </div>
@@ -333,214 +475,377 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
       </div>
 
       {/* EXPERIENCE SECTION */}
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'experience'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('experience')}
         >
-          <span>{t.experience}</span>
-          {openSection === 'experience' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <span className="flex items-center gap-2">
+            <span>{t.experience}</span>
+            {data.experience.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400">
+                {data.experience.length}
+              </span>
+            )}
+          </span>
+          <AppIcon
+            icon={openSection === 'experience' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'experience' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 space-y-6 bg-white dark:bg-gray-900">
+          <div className={`${SECTION_BODY_CLASS} space-y-4`}>
             {data.experience.map((exp: Experience) => (
-              <div key={exp.id} className="relative p-4 border border-gray-200 dark:border-gray-800 rounded-md bg-gray-50 dark:bg-gray-800">
-                <button 
+              <div key={exp.id} className={ITEM_CARD_CLASS}>
+                <button
+                  type="button"
                   onClick={() => removeArrayItem('experience', exp.id)}
-                  className="absolute top-2 right-2 text-red-400 hover:text-red-600 p-1 cursor-pointer"
+                  className={`absolute top-3 right-3 ${DELETE_ICON_BTN_CLASS}`}
+                  title={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
+                  aria-label={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
                 >
-                  <Trash2 size={16} />
+                  <AppIcon icon={Trash2} size={15} />
                 </button>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-3.5 pr-7 sm:pr-0">
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.company}</label>
-                    <input type="text" value={exp.company} onChange={(e) => updateArrayItem('experience', exp.id, {company: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.company}</label>
+                    <input
+                      type="text"
+                      value={exp.company}
+                      onChange={(e) => updateArrayItem('experience', exp.id, { company: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.role}</label>
-                    <input type="text" value={exp.role} onChange={(e) => updateArrayItem('experience', exp.id, {role: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                  <div className="col-span-2 sm:col-span-1 sm:pr-8">
+                    <label className={LABEL_CLASS}>{t.role}</label>
+                    <input
+                      type="text"
+                      value={exp.role}
+                      onChange={(e) => updateArrayItem('experience', exp.id, { role: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-2">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.location}</label>
-                    <input type="text" placeholder={data.language === 'fr' ? 'Ville, Pays' : 'City, Country'} value={exp.location || ''} onChange={(e) => updateArrayItem('experience', exp.id, {location: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.location}</label>
+                    <input
+                      type="text"
+                      placeholder={isFr ? 'Ville, Pays' : 'City, Country'}
+                      value={exp.location || ''}
+                      onChange={(e) => updateArrayItem('experience', exp.id, { location: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.startDate}</label>
-                    <input type="text" placeholder="MM/YYYY" value={exp.startDate} onChange={(e) => updateArrayItem('experience', exp.id, {startDate: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.startDate}</label>
+                    <input
+                      type="text"
+                      placeholder="MM/YYYY"
+                      value={exp.startDate}
+                      onChange={(e) => updateArrayItem('experience', exp.id, { startDate: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.endDate}</label>
-                    <input type="text" placeholder="MM/YYYY or Present" value={exp.endDate} onChange={(e) => updateArrayItem('experience', exp.id, {endDate: e.target.value})} disabled={exp.current} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 dark:disabled:bg-gray-900/60 transition-colors" />
-                    <label className="flex items-center mt-2 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
-                      <input type="checkbox" checked={exp.current} onChange={(e) => updateArrayItem('experience', exp.id, {current: e.target.checked, endDate: e.target.checked ? 'Present' : exp.endDate})} className="mr-2 accent-indigo-600 dark:accent-indigo-500" />
-                      {t.currentJob}
+                    <label className={LABEL_CLASS}>{t.endDate}</label>
+                    <input
+                      type="text"
+                      placeholder="MM/YYYY or Present"
+                      value={exp.endDate}
+                      onChange={(e) => updateArrayItem('experience', exp.id, { endDate: e.target.value })}
+                      disabled={exp.current}
+                      className={`${INPUT_CLASS} disabled:bg-surface-subtle dark:disabled:bg-gray-900/60 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed`}
+                    />
+                    <label className="inline-flex items-center gap-2 mt-2 text-xs text-ink-secondary dark:text-gray-300 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={exp.current}
+                        onChange={(e) =>
+                          updateArrayItem('experience', exp.id, {
+                            current: e.target.checked,
+                            endDate: e.target.checked ? 'Present' : exp.endDate,
+                          })
+                        }
+                        className="rounded border-border-default dark:border-gray-600 accent-accent"
+                      />
+                      <span>{t.currentJob}</span>
                     </label>
                   </div>
                   <div className="col-span-2">
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">{t.descriptionBullet}</label>
-                      <div className="flex gap-1 text-[9px]">
+                    <div className="flex justify-between items-center gap-2 mb-1.5">
+                      <label className="block text-xs font-medium text-ink-secondary dark:text-gray-300">
+                        {t.descriptionBullet}
+                      </label>
+                      <div className={SEGMENTED_GROUP_CLASS}>
                         <button
                           type="button"
                           onClick={() => setExpModes(prev => ({ ...prev, [exp.id]: 'edit' }))}
-                          className={`px-1.5 py-0.2 rounded border transition cursor-pointer font-bold ${expModes[exp.id] !== 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100'}`}
+                          className={getSegmentedBtnClass(expModes[exp.id] !== 'preview')}
                         >
-                          {data.language === 'fr' ? 'Modifier' : 'Edit'}
+                          <AppIcon icon={Pencil} size={11} />
+                          <span>{isFr ? 'Modifier' : 'Edit'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setExpModes(prev => ({ ...prev, [exp.id]: 'preview' }))}
-                          className={`px-1.5 py-0.2 rounded border transition cursor-pointer font-bold ${expModes[exp.id] === 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100'}`}
+                          className={getSegmentedBtnClass(expModes[exp.id] === 'preview')}
                         >
-                          {data.language === 'fr' ? 'Aperçu' : 'Preview'}
+                          <AppIcon icon={Eye} size={11} />
+                          <span>{isFr ? 'Aperçu' : 'Preview'}</span>
                         </button>
                       </div>
                     </div>
 
                     {expModes[exp.id] === 'preview' ? (
-                      <div className="w-full p-2.5 min-h-[72px] bg-gray-50/20 text-gray-900 dark:text-gray-300 border border-gray-300 dark:border-gray-700 rounded text-xs leading-relaxed">
-                        {exp.description ? <MarkdownRenderer content={exp.description} /> : <span className="text-gray-400 italic">{data.language === 'fr' ? 'Aucune description rédigée.' : 'No description written.'}</span>}
+                      <div className={`${PREVIEW_BOX_CLASS} min-h-[84px]`}>
+                        {exp.description ? (
+                          <MarkdownRenderer content={exp.description} />
+                        ) : (
+                          <span className="text-ink-muted dark:text-gray-500 italic text-xs">
+                            {isFr ? 'Aucune description rédigée.' : 'No description written.'}
+                          </span>
+                        )}
                       </div>
                     ) : (
-                      <textarea value={exp.description} onChange={(e) => updateArrayItem('experience', exp.id, {description: e.target.value})} rows={3} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors text-xs" />
+                      <textarea
+                        value={exp.description}
+                        onChange={(e) => updateArrayItem('experience', exp.id, { description: e.target.value })}
+                        rows={4}
+                        className={`${TEXTAREA_CLASS} resize-y`}
+                      />
                     )}
 
                     <button
+                      type="button"
                       onClick={() => setRewriteIndex(exp.id)}
-                      className="mt-2 flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-2.5 py-1 rounded transition w-max cursor-pointer"
+                      className={`mt-2.5 ${AI_SECONDARY_BTN_CLASS}`}
                     >
-                      <Sparkles size={12} /> {data.language === 'fr' ? 'Optimiser avec IA' : 'Optimize with AI'}
+                      <AppIcon icon={Sparkles} size={13} />
+                      <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
                     </button>
                   </div>
                 </div>
               </div>
             ))}
-            <button 
-              onClick={() => addArrayItem('experience', { id: Date.now().toString(), company: '', role: '', location: '', startDate: '', endDate: '', current: false, description: '' })}
-              className="flex items-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer"
+            <button
+              type="button"
+              onClick={() =>
+                addArrayItem('experience', {
+                  id: Date.now().toString(),
+                  company: '',
+                  role: '',
+                  location: '',
+                  startDate: '',
+                  endDate: '',
+                  current: false,
+                  description: '',
+                })
+              }
+              className={ADD_ITEM_BTN_CLASS}
             >
-              <Plus size={16} className="mr-1" /> {t.addExperience}
+              <AppIcon icon={Plus} size={15} />
+              <span>{t.addExperience}</span>
             </button>
           </div>
         )}
       </div>
 
-       {/* EDUCATION SECTION */}
-       <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      {/* EDUCATION SECTION */}
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'education'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('education')}
         >
-          <span>{t.education}</span>
-          {openSection === 'education' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <span className="flex items-center gap-2">
+            <span>{t.education}</span>
+            {data.education.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400">
+                {data.education.length}
+              </span>
+            )}
+          </span>
+          <AppIcon
+            icon={openSection === 'education' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'education' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 space-y-6 bg-white dark:bg-gray-900">
+          <div className={`${SECTION_BODY_CLASS} space-y-4`}>
             {data.education.map((edu: Education) => (
-              <div key={edu.id} className="relative p-4 border border-gray-200 dark:border-gray-800 rounded-md bg-gray-50 dark:bg-gray-800">
-                <button 
+              <div key={edu.id} className={ITEM_CARD_CLASS}>
+                <button
+                  type="button"
                   onClick={() => removeArrayItem('education', edu.id)}
-                  className="absolute top-2 right-2 text-red-400 hover:text-red-600 p-1 cursor-pointer"
+                  className={`absolute top-3 right-3 ${DELETE_ICON_BTN_CLASS}`}
+                  title={isFr ? 'Supprimer cette formation' : 'Delete education'}
+                  aria-label={isFr ? 'Supprimer cette formation' : 'Delete education'}
                 >
-                  <Trash2 size={16} />
+                  <AppIcon icon={Trash2} size={15} />
                 </button>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-3.5 pr-7 sm:pr-0">
                   <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.school}</label>
-                    <input type="text" value={edu.school} onChange={(e) => updateArrayItem('education', edu.id, {school: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.school}</label>
+                    <input
+                      type="text"
+                      value={edu.school}
+                      onChange={(e) => updateArrayItem('education', edu.id, { school: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.degree}</label>
-                    <input type="text" value={edu.degree} onChange={(e) => updateArrayItem('education', edu.id, {degree: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                  <div className="col-span-2 sm:col-span-1 sm:pr-8">
+                    <label className={LABEL_CLASS}>{t.degree}</label>
+                    <input
+                      type="text"
+                      value={edu.degree}
+                      onChange={(e) => updateArrayItem('education', edu.id, { degree: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.startDate}</label>
-                    <input type="text" placeholder="YYYY" value={edu.startDate} onChange={(e) => updateArrayItem('education', edu.id, {startDate: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.startDate}</label>
+                    <input
+                      type="text"
+                      placeholder="YYYY"
+                      value={edu.startDate}
+                      onChange={(e) => updateArrayItem('education', edu.id, { startDate: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-1">
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{t.endDate}</label>
-                    <input type="text" placeholder="YYYY" value={edu.endDate} onChange={(e) => updateArrayItem('education', edu.id, {endDate: e.target.value})} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
+                    <label className={LABEL_CLASS}>{t.endDate}</label>
+                    <input
+                      type="text"
+                      placeholder="YYYY"
+                      value={edu.endDate}
+                      onChange={(e) => updateArrayItem('education', edu.id, { endDate: e.target.value })}
+                      className={INPUT_CLASS}
+                    />
                   </div>
                   <div className="col-span-2">
-                    <div className="flex justify-between items-center mb-1">
-                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">Description</label>
-                      <div className="flex gap-1 text-[9px]">
+                    <div className="flex justify-between items-center gap-2 mb-1.5">
+                      <label className="block text-xs font-medium text-ink-secondary dark:text-gray-300">
+                        Description
+                      </label>
+                      <div className={SEGMENTED_GROUP_CLASS}>
                         <button
                           type="button"
                           onClick={() => setEduModes(prev => ({ ...prev, [edu.id]: 'edit' }))}
-                          className={`px-1.5 py-0.2 rounded border transition cursor-pointer font-bold ${eduModes[edu.id] !== 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100'}`}
+                          className={getSegmentedBtnClass(eduModes[edu.id] !== 'preview')}
                         >
-                          {data.language === 'fr' ? 'Modifier' : 'Edit'}
+                          <AppIcon icon={Pencil} size={11} />
+                          <span>{isFr ? 'Modifier' : 'Edit'}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setEduModes(prev => ({ ...prev, [edu.id]: 'preview' }))}
-                          className={`px-1.5 py-0.2 rounded border transition cursor-pointer font-bold ${eduModes[edu.id] === 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100'}`}
+                          className={getSegmentedBtnClass(eduModes[edu.id] === 'preview')}
                         >
-                          {data.language === 'fr' ? 'Aperçu' : 'Preview'}
+                          <AppIcon icon={Eye} size={11} />
+                          <span>{isFr ? 'Aperçu' : 'Preview'}</span>
                         </button>
                       </div>
                     </div>
 
                     {eduModes[edu.id] === 'preview' ? (
-                      <div className="w-full p-2.5 min-h-[64px] bg-gray-50/20 text-gray-900 dark:text-gray-300 border border-gray-300 dark:border-gray-700 rounded text-xs leading-relaxed">
-                        {edu.description ? <MarkdownRenderer content={edu.description} /> : <span className="text-gray-400 italic">{data.language === 'fr' ? 'Aucune description rédigée.' : 'No description written.'}</span>}
+                      <div className={`${PREVIEW_BOX_CLASS} min-h-[72px]`}>
+                        {edu.description ? (
+                          <MarkdownRenderer content={edu.description} />
+                        ) : (
+                          <span className="text-ink-muted dark:text-gray-500 italic text-xs">
+                            {isFr ? 'Aucune description rédigée.' : 'No description written.'}
+                          </span>
+                        )}
                       </div>
                     ) : (
-                      <textarea value={edu.description} onChange={(e) => updateArrayItem('education', edu.id, {description: e.target.value})} rows={2} className="w-full p-2 bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors text-xs" />
+                      <textarea
+                        value={edu.description}
+                        onChange={(e) => updateArrayItem('education', edu.id, { description: e.target.value })}
+                        rows={3}
+                        className={`${TEXTAREA_CLASS} resize-y`}
+                      />
                     )}
                   </div>
                 </div>
               </div>
             ))}
-            <button 
-              onClick={() => addArrayItem('education', { id: Date.now().toString(), school: '', degree: '', startDate: '', endDate: '', description: '' })}
-              className="flex items-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold cursor-pointer"
+            <button
+              type="button"
+              onClick={() =>
+                addArrayItem('education', {
+                  id: Date.now().toString(),
+                  school: '',
+                  degree: '',
+                  startDate: '',
+                  endDate: '',
+                  description: '',
+                })
+              }
+              className={ADD_ITEM_BTN_CLASS}
             >
-              <Plus size={16} className="mr-1" /> {t.addEducation}
+              <AppIcon icon={Plus} size={15} />
+              <span>{t.addEducation}</span>
             </button>
           </div>
         )}
       </div>
 
       {/* SKILLS & INTERESTS */}
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'tags'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('tags')}
         >
-          <span>{t.skillsInterests}</span>
-          {openSection === 'tags' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <span className="flex items-center gap-2">
+            <span>{t.skillsInterests}</span>
+            {data.skills.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400">
+                {data.skills.length}
+              </span>
+            )}
+          </span>
+          <AppIcon
+            icon={openSection === 'tags' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'tags' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-             <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">{t.skills}</label>
-              
+          <div className={`${SECTION_BODY_CLASS} space-y-6`}>
+            <div>
+              <label className={LABEL_CLASS}>{t.skills}</label>
+
               {/* Visual Tags for existing skills */}
-              <div className="flex flex-wrap gap-1.5 mb-3 max-h-40 overflow-y-auto p-1 bg-gray-50 dark:bg-gray-950/40 rounded-md border border-gray-100 dark:border-gray-800/80">
+              <div className="flex flex-wrap gap-1.5 mb-3 max-h-40 overflow-y-auto p-2.5 bg-surface-subtle/60 dark:bg-gray-950/60 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800">
                 {data.skills.map((skill) => (
-                  <span 
+                  <span
                     key={skill.id}
-                    className="inline-flex items-center gap-1.5 text-xs bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 px-2.5 py-1 rounded-md border border-indigo-100 dark:border-indigo-900/40 font-semibold shadow-sm transition-all hover:border-indigo-300 dark:hover:border-indigo-800"
+                    className="inline-flex items-center gap-1.5 text-xs bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 px-2.5 py-1 rounded-md border border-accent-border dark:border-indigo-900/70 font-medium transition-colors duration-[var(--duration-fast)]"
                   >
                     <span>{skill.name}</span>
-                    <button 
+                    <button
                       type="button"
                       onClick={() => {
                         const updated = data.skills.filter(s => s.id !== skill.id);
                         handleFieldChange('skills', updated);
                       }}
-                      className="text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-200 transition-colors focus:outline-none cursor-pointer"
-                      title={data.language === 'fr' ? 'Supprimer' : 'Delete'}
+                      className="text-accent/70 hover:text-accent dark:text-indigo-400 dark:hover:text-indigo-200 transition-colors duration-[var(--duration-fast)] focus:outline-none cursor-pointer"
+                      title={isFr ? 'Supprimer' : 'Delete'}
+                      aria-label={isFr ? `Supprimer ${skill.name}` : `Delete ${skill.name}`}
                     >
-                      <X size={11} />
+                      <AppIcon icon={X} size={12} />
                     </button>
                   </span>
                 ))}
                 {data.skills.length === 0 && (
-                  <span className="text-xs text-gray-400 dark:text-gray-500 italic p-1">
-                    {data.language === 'fr' ? 'Aucune compétence ajoutée.' : 'No skills added yet.'}
+                  <span className="text-xs text-ink-muted dark:text-gray-500 italic px-1 py-0.5">
+                    {isFr ? 'Aucune compétence ajoutée.' : 'No skills added yet.'}
                   </span>
                 )}
               </div>
@@ -549,8 +854,8 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
               <div className="relative">
                 <div className="flex gap-2">
                   <div className="relative flex-1">
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={skillInput}
                       onChange={(e) => {
                         setSkillInput(e.target.value);
@@ -583,40 +888,40 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
                           }
                         }
                       }}
-                      placeholder={data.language === 'fr' ? "Saisir une compétence (ex: React, Management...)" : "Enter a skill (e.g. React, Management...)"}
-                      className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-colors"
+                      placeholder={isFr ? 'Saisir une compétence (ex: React, Management...)' : 'Enter a skill (e.g. React, Management...)'}
+                      className={INPUT_CLASS}
                     />
                   </div>
-                  <button 
+                  <button
                     type="button"
                     onClick={() => {
                       if (skillInput.trim()) {
                         handleAddSkill(skillInput.trim());
                       }
                     }}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-sm font-semibold shadow-sm transition-colors cursor-pointer"
+                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0"
                   >
-                    {data.language === 'fr' ? 'Ajouter' : 'Add'}
+                    {isFr ? 'Ajouter' : 'Add'}
                   </button>
                 </div>
 
                 {/* Suggestions list */}
                 {isSkillFocused && (skillInput.trim().length > 0 || suggestions.length > 0) && (
-                  <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-md shadow-lg z-50 max-h-60 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+                  <div className="absolute left-0 right-0 mt-1.5 bg-surface-elevated dark:bg-gray-900 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] shadow-[var(--shadow-popover)] z-50 max-h-60 overflow-y-auto divide-y divide-border-subtle dark:divide-gray-800">
                     {suggestions.map((suggestion, idx) => (
                       <button
                         key={suggestion}
                         type="button"
                         onMouseDown={() => handleAddSkill(suggestion)}
-                        className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer flex items-center justify-between ${
-                          idx === activeSuggestionIndex 
-                            ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold' 
-                            : 'text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40'
+                        className={`w-full text-left px-3 py-2 text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer flex items-center justify-between ${
+                          idx === activeSuggestionIndex
+                            ? 'bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 font-semibold'
+                            : 'text-ink-primary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800'
                         }`}
                       >
                         <span>{suggestion}</span>
-                        <span className="text-[10px] text-gray-400 dark:text-gray-500 font-normal">
-                          {data.language === 'fr' ? 'Suggéré' : 'Suggested'}
+                        <span className="text-[11px] text-ink-muted dark:text-gray-400 font-normal">
+                          {isFr ? 'Suggéré' : 'Suggested'}
                         </span>
                       </button>
                     ))}
@@ -625,11 +930,11 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
                         key="create-custom-skill"
                         type="button"
                         onMouseDown={() => handleAddSkill(skillInput.trim())}
-                        className="w-full text-left px-3 py-2 text-xs text-indigo-600 dark:text-indigo-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors font-medium flex items-center justify-between cursor-pointer"
+                        className="w-full text-left px-3 py-2 text-xs text-accent dark:text-indigo-400 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] font-medium flex items-center justify-between cursor-pointer"
                       >
-                        <span>{data.language === 'fr' ? `Créer "${skillInput.trim()}"` : `Create "${skillInput.trim()}"`}</span>
-                        <span className="text-[10px] text-gray-400 dark:text-gray-500">
-                          {data.language === 'fr' ? 'Personnalisé' : 'Custom'}
+                        <span>{isFr ? `Créer "${skillInput.trim()}"` : `Create "${skillInput.trim()}"`}</span>
+                        <span className="text-[11px] text-ink-muted dark:text-gray-400">
+                          {isFr ? 'Personnalisé' : 'Custom'}
                         </span>
                       </button>
                     )}
@@ -639,9 +944,9 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
 
               {/* Dynamic Quick Recommendations */}
               {!skillInput.trim() && (
-                <div className="mt-3">
-                  <span className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider block mb-1.5">
-                    {data.language === 'fr' ? 'Suggestions rapides :' : 'Quick recommendations:'}
+                <div className="mt-3.5">
+                  <span className="text-[11px] font-semibold text-ink-muted dark:text-gray-400 uppercase tracking-wider block mb-1.5">
+                    {isFr ? 'Suggestions rapides' : 'Quick recommendations'}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {getQuickRecommendations().map(recSkill => (
@@ -649,7 +954,7 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
                         key={recSkill}
                         type="button"
                         onClick={() => handleAddSkill(recSkill)}
-                        className="text-[10px] bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 dark:border-gray-700 px-2 py-0.5 rounded transition cursor-pointer font-semibold"
+                        className="text-xs bg-surface-subtle hover:bg-surface-muted dark:bg-gray-800 dark:hover:bg-gray-750 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 px-2.5 py-1 rounded-md transition-colors duration-[var(--duration-fast)] cursor-pointer font-medium"
                       >
                         + {recSkill}
                       </button>
@@ -660,9 +965,9 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
 
               {/* Missing Job Description Keywords */}
               {!skillInput.trim() && missingKeywords && missingKeywords.length > 0 && (
-                <div className="mt-3">
-                  <span className="text-[10px] font-bold text-red-500 dark:text-red-400 uppercase tracking-wider block mb-1.5">
-                    {data.language === 'fr' ? 'Mots-clés manquants de l\'annonce :' : 'Missing Keywords from JD:'}
+                <div className="mt-3.5">
+                  <span className="text-[11px] font-semibold text-status-danger uppercase tracking-wider block mb-1.5">
+                    {isFr ? "Mots-clés manquants de l'annonce" : 'Missing Keywords from JD'}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {missingKeywords.map(keyword => (
@@ -670,8 +975,8 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
                         key={keyword}
                         type="button"
                         onClick={() => handleAddSkill(keyword)}
-                        className="text-[10px] bg-red-50 hover:bg-red-100 dark:bg-red-950/20 dark:text-red-300 dark:border-red-900/60 dark:hover:bg-red-900/40 px-2 py-0.5 rounded border border-red-100 dark:border-red-950/40 transition cursor-pointer font-semibold"
-                        title={data.language === 'fr' ? `Ajouter "${keyword}"` : `Add "${keyword}"`}
+                        className="text-xs bg-status-danger-subtle hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-status-danger border border-rose-200 dark:border-rose-900/70 px-2.5 py-1 rounded-md transition-colors duration-[var(--duration-fast)] cursor-pointer font-medium"
+                        title={isFr ? `Ajouter "${keyword}"` : `Add "${keyword}"`}
                       >
                         + {keyword}
                       </button>
@@ -681,63 +986,90 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
               )}
 
               {/* AI action buttons */}
-              <div className="flex flex-wrap gap-2 mt-4 pt-3 border-t border-gray-100 dark:border-gray-800/80">
+              <div className="flex flex-wrap gap-2 mt-4 pt-3.5 border-t border-border-subtle dark:border-gray-800">
                 <button
+                  type="button"
                   onClick={() => setRewriteSkillsOpen(true)}
-                  className="flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 px-2.5 py-1 rounded transition w-max cursor-pointer"
+                  className={AI_SECONDARY_BTN_CLASS}
                 >
-                  <Sparkles size={12} /> {data.language === 'fr' ? 'Optimiser avec IA' : 'Optimize with AI'}
+                  <AppIcon icon={Sparkles} size={13} />
+                  <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleGenerateSkillsFromExperience}
                   disabled={isGeneratingSkills || data.experience.length === 0}
-                  className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 px-2.5 py-1 rounded transition w-max disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-status-success bg-status-success-subtle hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900/70 transition-colors duration-[var(--duration-fast)] w-max disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
-                  {isGeneratingSkills ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                  {data.language === 'fr' ? 'Générer depuis les expériences' : 'Generate from Experience'}
+                  <AppIcon
+                    icon={isGeneratingSkills ? Loader2 : Sparkles}
+                    size={13}
+                    className={isGeneratingSkills ? 'animate-spin' : undefined}
+                  />
+                  <span>{isFr ? 'Générer depuis les expériences' : 'Generate from Experience'}</span>
                 </button>
               </div>
             </div>
 
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">{t.languages}</label>
-              {data.resumeLanguages.map((lang) => (
-                <div key={lang.id} className="grid grid-cols-4 gap-2 mb-2 relative pr-8">
-                  <div className="col-span-2">
-                    <input type="text" value={lang.name} placeholder="English, Français..." onChange={(e) => updateArrayItem('resumeLanguages', lang.id, { name: e.target.value })} className="w-full p-2 text-sm bg-white text-gray-900 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" />
-                  </div>
-                  <div className="col-span-2 relative flex items-center pr-2">
-                    <select value={lang.level} onChange={(e) => updateArrayItem('resumeLanguages', lang.id, { level: Number(e.target.value) })} className="w-full p-2 text-base sm:text-xl tracking-normal sm:tracking-widest border border-gray-300 dark:border-gray-700 dark:bg-gray-800 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 appearance-none bg-white dark:bg-gray-800 text-yellow-500 transition-colors">
-                      <option value={1}>★☆☆</option>
-                      <option value={2}>★★☆</option>
-                      <option value={3}>★★★</option>
-                    </select>
-                    <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center px-1 text-gray-400">
-                      <ChevronDown size={14} />
+            <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
+              <label className={LABEL_CLASS}>{t.languages}</label>
+              <div className="space-y-2 mb-3">
+                {data.resumeLanguages.map((lang) => (
+                  <div key={lang.id} className="grid grid-cols-4 gap-2.5 items-center relative pr-9">
+                    <div className="col-span-2">
+                      <input
+                        type="text"
+                        value={lang.name}
+                        placeholder="English, Français..."
+                        onChange={(e) => updateArrayItem('resumeLanguages', lang.id, { name: e.target.value })}
+                        className={INPUT_CLASS}
+                      />
                     </div>
+                    <div className="col-span-2 relative flex items-center">
+                      <select
+                        value={lang.level}
+                        onChange={(e) => updateArrayItem('resumeLanguages', lang.id, { level: Number(e.target.value) })}
+                        className="w-full px-3 py-2 pr-8 text-base sm:text-lg tracking-wider bg-white dark:bg-gray-950 text-amber-500 dark:text-amber-400 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 appearance-none transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                      >
+                        <option value={1} className="bg-white dark:bg-gray-900 text-amber-500 dark:text-amber-400">★☆☆</option>
+                        <option value={2} className="bg-white dark:bg-gray-900 text-amber-500 dark:text-amber-400">★★☆</option>
+                        <option value={3} className="bg-white dark:bg-gray-900 text-amber-500 dark:text-amber-400">★★★</option>
+                      </select>
+                      <div className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-ink-muted dark:text-gray-400">
+                        <AppIcon icon={ChevronDown} size={14} />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeArrayItem('resumeLanguages', lang.id)}
+                      className={`absolute right-0 top-1/2 -translate-y-1/2 ${DELETE_ICON_BTN_CLASS}`}
+                      title={isFr ? 'Supprimer cette langue' : 'Delete language'}
+                      aria-label={isFr ? 'Supprimer cette langue' : 'Delete language'}
+                    >
+                      <AppIcon icon={Trash2} size={15} />
+                    </button>
                   </div>
-                  <button onClick={() => removeArrayItem('resumeLanguages', lang.id)} className="absolute right-0 top-1/2 -translate-y-1/2 text-red-400 hover:text-red-600 p-1 cursor-pointer">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-              <button 
+                ))}
+              </div>
+              <button
+                type="button"
                 onClick={() => addArrayItem('resumeLanguages', { id: Date.now().toString(), name: '', level: 2 })}
-                className="flex items-center text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold mt-1 cursor-pointer"
+                className={ADD_ITEM_BTN_CLASS}
               >
-                <Plus size={16} className="mr-1" /> {t.addLanguage}
+                <AppIcon icon={Plus} size={15} />
+                <span>{t.addLanguage}</span>
               </button>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-600 dark:text-gray-400 mb-2">{t.interests}</label>
-              <textarea 
-                value={data.interests.map(i => i.name).join(',')} 
+            <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
+              <label className={LABEL_CLASS}>{t.interests}</label>
+              <textarea
+                value={data.interests.map(i => i.name).join(',')}
                 onChange={(e) => {
                   const items = e.target.value.split(',');
                   handleFieldChange('interests', items.map((name, i) => ({ id: `int-${i}`, name })));
                 }}
-                className="w-full p-2 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors" 
+                className={`${TEXTAREA_CLASS} resize-y`}
                 rows={2}
                 placeholder={t.interestsPlaceholder}
               />
@@ -747,60 +1079,79 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
       </div>
 
       {/* COVER LETTER SECTION */}
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-sm border border-gray-200 dark:border-gray-800 transition-colors">
-        <button 
-          className="w-full flex items-center justify-between p-4 font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition cursor-pointer"
+      <div className={SECTION_CARD_CLASS}>
+        <button
+          type="button"
+          aria-expanded={openSection === 'coverLetter'}
+          className={SECTION_HEADER_CLASS}
           onClick={() => toggleSection('coverLetter')}
         >
           <div className="flex items-center gap-2">
-            <FileText size={18} className="text-gray-500 dark:text-gray-400" />
-            <span>{data.language === 'fr' ? 'Lettre de Motivation' : 'Cover Letter'}</span>
+            <AppIcon icon={FileText} size={16} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{isFr ? 'Lettre de Motivation' : 'Cover Letter'}</span>
           </div>
-          {openSection === 'coverLetter' ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          <AppIcon
+            icon={openSection === 'coverLetter' ? ChevronUp : ChevronDown}
+            size={17}
+            className="text-ink-muted dark:text-gray-400 shrink-0"
+          />
         </button>
         {openSection === 'coverLetter' && (
-          <div className="p-4 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 space-y-3">
-             <div className="flex justify-between items-center flex-wrap gap-2">
-               <div className="flex gap-1.5 text-[10px]">
-                 <button
-                   type="button"
-                   onClick={() => setCoverLetterMode('edit')}
-                   className={`px-2 py-0.5 rounded border transition cursor-pointer font-bold ${coverLetterMode === 'edit' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
-                 >
-                   {data.language === 'fr' ? '✏️ Modifier' : '✏️ Edit'}
-                 </button>
-                 <button
-                   type="button"
-                   onClick={() => setCoverLetterMode('preview')}
-                   className={`px-2 py-0.5 rounded border transition cursor-pointer font-bold ${coverLetterMode === 'preview' ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
-                 >
-                   {data.language === 'fr' ? '👁️ Aperçu' : '👁️ Preview'}
-                 </button>
-               </div>
+          <div className={`${SECTION_BODY_CLASS} space-y-3`}>
+            <div className="flex justify-between items-center flex-wrap gap-2">
+              <div className={SEGMENTED_GROUP_CLASS}>
+                <button
+                  type="button"
+                  onClick={() => setCoverLetterMode('edit')}
+                  className={getSegmentedBtnClass(coverLetterMode === 'edit')}
+                >
+                  <AppIcon icon={Pencil} size={12} />
+                  <span>{isFr ? 'Modifier' : 'Edit'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCoverLetterMode('preview')}
+                  className={getSegmentedBtnClass(coverLetterMode === 'preview')}
+                >
+                  <AppIcon icon={Eye} size={12} />
+                  <span>{isFr ? 'Aperçu' : 'Preview'}</span>
+                </button>
+              </div>
 
-               <button
-                  onClick={handleGenerateCoverLetter}
-                  disabled={isGeneratingCoverLetter}
-                  className="flex items-center gap-2 text-xs bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 px-3 py-1.5 rounded-full font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition cursor-pointer disabled:opacity-50"
-               >
-                 {isGeneratingCoverLetter ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                 {data.language === 'fr' ? 'Générer avec IA' : 'Generate with AI'}
-               </button>
-             </div>
+              <button
+                type="button"
+                onClick={handleGenerateCoverLetter}
+                disabled={isGeneratingCoverLetter}
+                className={AI_SECONDARY_BTN_CLASS}
+              >
+                <AppIcon
+                  icon={isGeneratingCoverLetter ? Loader2 : Sparkles}
+                  size={14}
+                  className={isGeneratingCoverLetter ? 'animate-spin' : undefined}
+                />
+                <span>{isFr ? 'Générer avec IA' : 'Generate with AI'}</span>
+              </button>
+            </div>
 
-             {coverLetterMode === 'edit' ? (
-               <textarea 
-                 value={data.coverLetter || ''} 
-                 onChange={(e) => handleFieldChange('coverLetter', e.target.value)} 
-                 rows={15}
-                 className="w-full p-3 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition font-sans text-xs resize-none"
-                 placeholder={data.language === 'fr' ? "Votre lettre de motivation apparaîtra ici..." : "Your cover letter will appear here..."}
-               />
-             ) : (
-               <div className="w-full p-4 min-h-[300px] border border-gray-200 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300 rounded leading-relaxed bg-gray-50/20 text-xs">
-                 {data.coverLetter ? <MarkdownRenderer content={data.coverLetter} /> : <span className="text-gray-400 italic">{data.language === 'fr' ? 'Aucune lettre de motivation rédigée.' : 'No cover letter written.'}</span>}
-               </div>
-             )}
+            {coverLetterMode === 'edit' ? (
+              <textarea
+                value={data.coverLetter || ''}
+                onChange={(e) => handleFieldChange('coverLetter', e.target.value)}
+                rows={14}
+                className={`${TEXTAREA_CLASS} font-sans resize-y`}
+                placeholder={isFr ? 'Votre lettre de motivation apparaîtra ici...' : 'Your cover letter will appear here...'}
+              />
+            ) : (
+              <div className={`${PREVIEW_BOX_CLASS} min-h-[300px]`}>
+                {data.coverLetter ? (
+                  <MarkdownRenderer content={data.coverLetter} />
+                ) : (
+                  <span className="text-ink-muted dark:text-gray-500 italic text-xs">
+                    {isFr ? 'Aucune lettre de motivation rédigée.' : 'No cover letter written.'}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -812,7 +1163,7 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
         onApply={(newData) => onChange({ ...data, ...newData })}
       />
 
-      <AIRewriteModal 
+      <AIRewriteModal
         isOpen={!!rewriteIndex}
         onClose={() => setRewriteIndex(null)}
         originalText={rewriteIndex ? data.experience.find(e => e.id === rewriteIndex)?.description || '' : ''}
@@ -826,7 +1177,7 @@ export default function ResumeForm({ data, onChange, missingKeywords = [], activ
         }}
       />
 
-      <AIRewriteModal 
+      <AIRewriteModal
         isOpen={rewriteSkillsOpen}
         onClose={() => setRewriteSkillsOpen(false)}
         originalText={data.skills.map(s => s.name).join(', ')}
