@@ -12,7 +12,6 @@ import {
   Briefcase,
   Target,
   Coins,
-  ChevronDown,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
@@ -26,12 +25,14 @@ import {
   setSelectedGeminiModel,
 } from '../../utils/geminiApiService';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
+import { AppIcon } from '../Common/AppIcon';
 import { apiService } from '../../utils/apiService';
 
 interface Props {
   resumeData: ResumeData;
   selectedApplication?: JobApplication | null;
   onOpenSettings?: () => void;
+  defaultOpen?: boolean;
 }
 
 const STORAGE_KEY = 'ats_ai_chat_session_history';
@@ -40,8 +41,10 @@ export default function AIChatWidget({
   resumeData,
   selectedApplication,
   onOpenSettings,
+  defaultOpen = false,
 }: Props) {
-  const [isOpen, setIsOpen] = useState(false);
+  const isFr = resumeData.language !== 'en';
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY);
@@ -59,6 +62,7 @@ export default function AIChatWidget({
   const [currentModel, setCurrentModel] = useState<string>(() => getSelectedGeminiModel());
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -103,6 +107,19 @@ export default function AIChatWidget({
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
   }, [inputMessage, isOpen]);
 
+  // Close chat drawer on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        setIsOpen(false);
+        setConfirmClear(false);
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [isOpen]);
+
   const hasApiKey = Boolean(apiKey.trim()) || apiService.isLoggedIn();
 
   const handleSendMessage = async (customPrompt?: string) => {
@@ -111,7 +128,11 @@ export default function AIChatWidget({
 
     if (!hasApiKey) {
       setShowKeyInput(true);
-      setError('Veuillez renseigner votre clé API Gemini pour démarrer le chat.');
+      setError(
+        isFr
+          ? 'Veuillez renseigner votre clé API Gemini pour démarrer le chat.'
+          : 'Please enter your Gemini API key to start chatting.'
+      );
       return;
     }
 
@@ -126,6 +147,7 @@ export default function AIChatWidget({
     setMessages(newHistory);
     setInputMessage('');
     setError(null);
+    setConfirmClear(false);
     setLoading(true);
 
     try {
@@ -149,7 +171,12 @@ export default function AIChatWidget({
 
       setMessages([...newHistory, assistantMsg]);
     } catch (err: any) {
-      setError(err.message || "Une erreur est survenue lors de l'appel IA.");
+      setError(
+        err.message ||
+          (isFr
+            ? "Une erreur est survenue lors de l'appel IA."
+            : 'An error occurred while calling the AI.')
+      );
     } finally {
       setLoading(false);
     }
@@ -163,11 +190,10 @@ export default function AIChatWidget({
   };
 
   const handleClearHistory = () => {
-    if (window.confirm('Effacer tout l’historique de cette discussion ?')) {
-      setMessages([]);
-      setError(null);
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
+    setMessages([]);
+    setError(null);
+    setConfirmClear(false);
+    sessionStorage.removeItem(STORAGE_KEY);
   };
 
   const handleCopyMessage = (id: string, text: string) => {
@@ -189,186 +215,236 @@ export default function AIChatWidget({
   // Quick suggestion prompts
   const suggestions = [
     {
-      icon: <Target size={13} className="text-indigo-500" />,
-      label: 'Compétences à ajouter',
-      prompt: 'Quelles compétences clés me manquent ou devrais-je valoriser davantage pour correspondre à cette offre ou ce poste ?',
+      icon: Target,
+      label: isFr ? 'Compétences à ajouter' : 'Skills to add',
+      prompt:
+        'Quelles compétences clés me manquent ou devrais-je valoriser davantage pour correspondre à cette offre ou ce poste ?',
     },
     {
-      icon: <Coins size={13} className="text-emerald-500" />,
-      label: 'Estimer salaire / TJM',
-      prompt: 'Peux-tu estimer mon salaire de marché réaliste (en CDI brut/net) et mon TJM freelance pour ce profil et cette offre en 2026, avec des arguments de négociation ?',
+      icon: Coins,
+      label: isFr ? 'Estimer salaire / TJM' : 'Salary / Rate estimate',
+      prompt:
+        'Peux-tu estimer mon salaire de marché réaliste (en CDI brut/net) et mon TJM freelance pour ce profil et cette offre en 2026, avec des arguments de négociation ?',
     },
     {
-      icon: <Sparkles size={13} className="text-amber-500" />,
-      label: 'Forces & Faiblesses',
-      prompt: 'Fais une analyse rapide de mes points forts et axes d’amélioration par rapport à cette offre/ce rôle.',
+      icon: Sparkles,
+      label: isFr ? 'Forces & Faiblesses' : 'Strengths & Gaps',
+      prompt:
+        'Fais une analyse rapide de mes points forts et axes d’amélioration par rapport à cette offre/ce rôle.',
     },
     {
-      icon: <Briefcase size={13} className="text-purple-500" />,
-      label: 'Arguments d’entretien',
-      prompt: 'Quels sont les 3 meilleurs arguments concrets (réalisations chiffrées de mon CV) à préparer pour l’entretien d’embauche ?',
+      icon: Briefcase,
+      label: isFr ? 'Arguments d’entretien' : 'Interview talking points',
+      prompt:
+        'Quels sont les 3 meilleurs arguments concrets (réalisations chiffrées de mon CV) à préparer pour l’entretien d’embauche ?',
     },
   ];
 
   // Context subtitle
   const contextBadge = selectedApplication
-    ? `Candidature : ${selectedApplication.companyName || 'En cours'}`
+    ? `${isFr ? 'Candidature' : 'Application'} : ${selectedApplication.companyName || (isFr ? 'En cours' : 'In progress')}`
     : resumeData.targetJobDescription
-    ? 'Offre ciblée définie'
-    : `CV : ${resumeData.personalInfo.fullName || 'Profil général'}`;
+    ? isFr
+      ? 'Offre ciblée définie'
+      : 'Target job set'
+    : `CV : ${resumeData.personalInfo.fullName || (isFr ? 'Profil général' : 'General profile')}`;
 
   return (
     <>
-      {/* Floating Action Button (Info-Bulle) */}
+      {/* Floating Action Button */}
       <div className="fixed bottom-16 right-4 lg:bottom-6 lg:right-6 z-40 flex items-center">
         {!isOpen && (
           <button
             type="button"
             onClick={() => setIsOpen(true)}
-            className="group relative flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white pl-3.5 pr-4 py-2.5 rounded-full shadow-xl hover:shadow-indigo-500/25 transition-all duration-300 transform hover:-translate-y-0.5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:ring-offset-2 dark:focus:ring-offset-gray-900"
-            title="Ouvrir l'assistant IA Carrière"
-            aria-label="Assistant IA Carrière"
+            data-testid="ai-chat-fab"
+            className="group relative flex items-center gap-2 bg-accent hover:bg-accent-hover text-accent-foreground pl-3.5 pr-4 py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-[var(--duration-base)] ease-premium hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
+            title={isFr ? "Ouvrir l'assistant IA Carrière" : 'Open Career AI Assistant'}
+            aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
           >
-            <div className="relative">
-              <Sparkles size={18} className="animate-pulse" />
-              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-gray-900" />
+            <div className="relative flex items-center justify-center">
+              <AppIcon icon={Sparkles} size={17} />
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-accent"
+              />
             </div>
-            <span className="text-xs font-semibold tracking-wide hidden sm:inline">
-              Assistant IA
+            <span className="text-xs font-semibold tracking-tight hidden sm:inline">
+              {isFr ? 'Assistant IA' : 'AI Assistant'}
             </span>
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur-sm">
-              {selectedApplication ? 'Candidature' : 'CV'}
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/18 text-white">
+              {selectedApplication ? (isFr ? 'Candidature' : 'Job') : 'CV'}
             </span>
           </button>
         )}
       </div>
 
-      {/* Chat Window Modal */}
+      {/* Chat Window */}
       {isOpen && (
         <div
           role="dialog"
-          aria-label="Assistant IA Carrière"
-          className="fixed bottom-16 right-3 sm:right-6 lg:bottom-6 z-40 w-[calc(100vw-24px)] sm:w-[420px] md:w-[460px] h-[540px] max-h-[82vh] flex flex-col rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 overflow-hidden transition-all duration-200 animate-in fade-in slide-in-from-bottom-4"
+          aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
+          data-testid="ai-chat-window"
+          className="fixed bottom-16 right-3 sm:right-6 lg:bottom-6 z-40 w-[calc(100vw-24px)] sm:w-[420px] md:w-[460px] h-[540px] max-h-[82vh] flex flex-col rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 overflow-hidden transition-all duration-[var(--duration-base)] ease-premium"
         >
           {/* Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-indigo-600 to-purple-700 text-white flex items-center justify-between shadow-sm shrink-0">
+          <div className="px-4 py-3 bg-surface-card dark:bg-gray-900 border-b border-border-subtle dark:border-gray-800 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="p-1.5 bg-white/15 rounded-lg shrink-0">
-                <Bot size={18} className="text-indigo-100" />
+              <div className="w-8 h-8 rounded-[var(--radius-control)] bg-accent-subtle dark:bg-indigo-950/70 border border-accent-border dark:border-indigo-800/70 text-accent dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <AppIcon icon={Bot} size={17} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h3 className="font-semibold text-xs text-white truncate">
-                    Coach & Assistant IA
+                  <h3 className="font-semibold text-xs text-ink-primary dark:text-gray-100 truncate">
+                    {isFr ? 'Coach & Assistant IA' : 'AI Career Coach'}
                   </h3>
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 shrink-0" />
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-status-success shrink-0"
+                  />
                 </div>
-                <p className="text-[10px] text-indigo-100/80 truncate">
+                <p className="text-[11px] text-ink-muted dark:text-gray-400 truncate">
                   {contextBadge}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearHistory}
-                  title="Effacer la discussion"
-                  className="p-1.5 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <Trash2 size={15} />
-                </button>
-              )}
+              {messages.length > 0 &&
+                (confirmClear ? (
+                  <div className="flex items-center gap-1 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] px-1.5 py-0.5">
+                    <span className="text-[10px] font-medium text-ink-secondary dark:text-gray-300 px-1">
+                      {isFr ? 'Effacer ?' : 'Clear?'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearHistory}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-status-danger-subtle text-status-danger hover:opacity-90 transition-opacity cursor-pointer"
+                    >
+                      {isFr ? 'Oui' : 'Yes'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClear(false)}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-medium text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 transition-colors cursor-pointer"
+                    >
+                      {isFr ? 'Non' : 'No'}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    title={isFr ? 'Effacer la discussion' : 'Clear conversation'}
+                    aria-label={isFr ? 'Effacer la discussion' : 'Clear conversation'}
+                    className="h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                  >
+                    <AppIcon icon={Trash2} size={15} />
+                  </button>
+                ))}
+
               <button
                 type="button"
                 onClick={() => {
                   if (onOpenSettings) onOpenSettings();
-                  else setShowKeyInput(prev => !prev);
+                  else setShowKeyInput((prev) => !prev);
                 }}
-                title="Clé API Gemini"
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                title={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
+                aria-label={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
+                className={`h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                   hasApiKey
-                    ? 'text-indigo-100 hover:text-white hover:bg-white/10'
-                    : 'text-amber-200 bg-amber-500/20 hover:bg-amber-500/30'
+                    ? 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                    : 'bg-status-warning-subtle text-status-warning border border-amber-300/70 dark:border-amber-800/70'
                 }`}
               >
-                <Key size={15} />
+                <AppIcon icon={Key} size={15} />
               </button>
+
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
-                title="Réduire le chat"
-                className="p-1.5 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                onClick={() => {
+                  setIsOpen(false);
+                  setConfirmClear(false);
+                }}
+                title={isFr ? 'Fermer' : 'Close'}
+                aria-label={isFr ? 'Fermer l’assistant' : 'Close assistant'}
+                className="h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
               >
-                <ChevronDown size={17} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                title="Fermer"
-                className="p-1.5 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <X size={16} />
+                <AppIcon icon={X} size={16} />
               </button>
             </div>
           </div>
 
           {/* Inline Key Configuration Alert */}
           {(showKeyInput || !hasApiKey) && (
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs shrink-0">
+            <div className="p-3 bg-status-warning-subtle/80 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-800/70 text-ink-primary dark:text-amber-100 text-xs shrink-0">
               <div className="flex items-start gap-2 mb-2">
-                <AlertCircle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <span className="font-semibold">Clé API requise :</span> Pour discuter avec l'assistant, renseignez votre clé Google Gemini.
+                <AppIcon
+                  icon={AlertCircle}
+                  size={15}
+                  className="text-status-warning shrink-0 mt-0.5"
+                />
+                <div className="flex-1 text-ink-secondary dark:text-amber-100">
+                  <span className="font-semibold text-ink-primary dark:text-white">
+                    {isFr ? 'Clé API requise :' : 'API Key required:'}
+                  </span>{' '}
+                  {isFr
+                    ? "Pour discuter avec l'assistant, renseignez votre clé Google Gemini."
+                    : 'Enter your Google Gemini API key to chat with the assistant.'}
                 </div>
               </div>
               <form onSubmit={handleSaveInlineApiKey} className="flex gap-2">
                 <input
                   type="password"
-                  placeholder="Collez votre clé API Gemini (AIzaSy...)"
+                  placeholder={
+                    isFr
+                      ? 'Collez votre clé API Gemini (AIzaSy...)'
+                      : 'Paste your Gemini API key (AIzaSy...)'
+                  }
                   value={keyDraft}
                   onChange={(e) => setKeyDraft(e.target.value)}
-                  className="flex-1 px-2.5 py-1 text-xs rounded border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="flex-1 px-2.5 py-1.5 text-xs rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded font-medium text-xs transition-colors cursor-pointer"
+                  className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] font-semibold text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer"
                 >
-                  Valider
+                  {isFr ? 'Valider' : 'Save'}
                 </button>
               </form>
             </div>
           )}
 
           {/* Quick Suggestions Pills */}
-          <div className="p-2 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+          <div className="px-3 py-2 border-b border-border-subtle dark:border-gray-800 bg-surface-subtle/60 dark:bg-gray-950/50 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
             {suggestions.map((sug, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => handleSendMessage(sug.prompt)}
                 disabled={loading}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-200 dark:hover:border-indigo-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-surface-card dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 hover:text-accent dark:hover:text-indigo-300 hover:border-accent-border dark:hover:border-indigo-800 transition-colors duration-[var(--duration-fast)] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
-                {sug.icon}
+                <AppIcon icon={sug.icon} size={12} className="text-accent dark:text-indigo-400 shrink-0" />
                 <span>{sug.label}</span>
               </button>
             ))}
           </div>
 
           {/* Message History */}
-          <div className="flex-1 p-3.5 overflow-y-auto space-y-3 text-xs bg-gray-50/30 dark:bg-gray-950/30">
+          <div className="flex-1 p-3.5 overflow-y-auto space-y-3 text-xs bg-surface-canvas/70 dark:bg-gray-950/60">
             {messages.length === 0 && (
-              <div className="h-full flex flex-col items-center justify-center text-center p-4 text-gray-500 dark:text-gray-400">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-3 shadow-inner">
-                  <Sparkles size={24} />
+              <div className="h-full flex flex-col items-center justify-center text-center p-4 text-ink-muted dark:text-gray-400">
+                <div className="w-11 h-11 rounded-[var(--radius-card)] bg-accent-subtle dark:bg-indigo-950/60 border border-accent-border/70 dark:border-indigo-800/60 flex items-center justify-center text-accent dark:text-indigo-400 mb-3">
+                  <AppIcon icon={Sparkles} size={22} />
                 </div>
-                <h4 className="font-semibold text-sm text-gray-800 dark:text-gray-200 mb-1">
-                  Posez vos questions à l'IA
+                <h4 className="font-semibold text-sm text-ink-primary dark:text-gray-100 mb-1">
+                  {isFr ? "Posez vos questions à l'IA" : 'Ask the AI anything'}
                 </h4>
-                <p className="text-[11px] leading-relaxed max-w-xs mb-3">
-                  Interrogez l'assistant sur l'adéquation de votre CV avec l'offre ciblée, vos compétences ou une estimation de salaire / TJM.
+                <p className="text-[11px] leading-relaxed max-w-xs mb-4 text-ink-muted dark:text-gray-400">
+                  {isFr
+                    ? "Interrogez l'assistant sur l'adéquation de votre CV avec l'offre ciblée, vos compétences ou une estimation de salaire / TJM."
+                    : 'Ask about how your CV matches the target role, missing skills, or salary / daily rate benchmarks.'}
                 </p>
                 <div className="grid grid-cols-1 gap-1.5 w-full max-w-xs text-left">
                   {suggestions.slice(0, 2).map((s, idx) => (
@@ -376,10 +452,10 @@ export default function AIChatWidget({
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(s.prompt)}
-                      className="text-[11px] p-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors flex items-center gap-2 cursor-pointer shadow-sm"
+                      className="text-[11px] p-2.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-secondary dark:text-gray-200 hover:border-accent dark:hover:border-indigo-500 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] flex items-center gap-2 cursor-pointer shadow-[var(--shadow-card)]"
                     >
-                      {s.icon}
-                      <span className="truncate">{s.label}</span>
+                      <AppIcon icon={s.icon} size={13} className="text-accent dark:text-indigo-400 shrink-0" />
+                      <span className="truncate font-medium">{s.label}</span>
                     </button>
                   ))}
                 </div>
@@ -394,29 +470,30 @@ export default function AIChatWidget({
                   className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs shadow-sm ${
+                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs shadow-[var(--shadow-card)] ${
                       isUser
-                        ? 'bg-indigo-600 text-white rounded-tr-sm'
-                        : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-gray-100 rounded-tl-sm'
+                        ? 'bg-accent text-accent-foreground rounded-tr-sm'
+                        : 'bg-surface-card dark:bg-gray-850 border border-border-subtle dark:border-gray-700/80 text-ink-primary dark:text-gray-100 rounded-tl-sm'
                     }`}
                   >
                     {!isUser ? (
                       <div>
-                        <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-gray-100 dark:border-gray-700/80 text-[10px] text-gray-500 dark:text-gray-400">
-                          <span className="flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
-                            <Bot size={12} />
-                            Assistant IA
+                        <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-border-subtle dark:border-gray-700/80 text-[10px] text-ink-muted dark:text-gray-400">
+                          <span className="flex items-center gap-1 font-semibold text-accent dark:text-indigo-400">
+                            <AppIcon icon={Bot} size={12} />
+                            {isFr ? 'Assistant IA' : 'AI Assistant'}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleCopyMessage(msg.id, msg.content)}
-                            title="Copier la réponse"
-                            className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer p-0.5"
+                            title={isFr ? 'Copier la réponse' : 'Copy reply'}
+                            aria-label={isFr ? 'Copier la réponse' : 'Copy reply'}
+                            className="text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] cursor-pointer p-0.5 rounded"
                           >
                             {copiedId === msg.id ? (
-                              <Check size={12} className="text-emerald-500" />
+                              <AppIcon icon={Check} size={12} className="text-status-success" />
                             ) : (
-                              <Copy size={12} />
+                              <AppIcon icon={Copy} size={12} />
                             )}
                           </button>
                         </div>
@@ -432,22 +509,36 @@ export default function AIChatWidget({
 
             {loading && (
               <div className="flex justify-start">
-                <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs shadow-sm flex items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-indigo-500 animate-bounce" style={{ animationDelay: '0ms' }} />
-                    <span className="w-2 h-2 rounded-full bg-indigo-500 animate-bounce" style={{ animationDelay: '150ms' }} />
-                    <span className="w-2 h-2 rounded-full bg-indigo-500 animate-bounce" style={{ animationDelay: '300ms' }} />
+                <div className="bg-surface-card dark:bg-gray-850 border border-border-subtle dark:border-gray-700/80 text-ink-secondary dark:text-gray-300 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs shadow-[var(--shadow-card)] flex items-center gap-2">
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      style={{ animationDelay: '0ms' }}
+                    />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      style={{ animationDelay: '150ms' }}
+                    />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      style={{ animationDelay: '300ms' }}
+                    />
                   </div>
-                  <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                    L'IA analyse le CV et le marché...
+                  <span className="text-[11px] text-ink-muted dark:text-gray-400">
+                    {isFr
+                      ? "L'IA analyse le CV et le marché..."
+                      : 'AI is analyzing your CV and market...'}
                   </span>
                 </div>
               </div>
             )}
 
             {error && (
-              <div className="p-2.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs flex items-start gap-2">
-                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+              <div
+                role="alert"
+                className="p-2.5 rounded-[var(--radius-control)] bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-status-danger dark:text-rose-300 text-xs flex items-start gap-2"
+              >
+                <AppIcon icon={AlertCircle} size={14} className="shrink-0 mt-0.5" />
                 <div className="flex-1">
                   <p>{error}</p>
                 </div>
@@ -458,7 +549,7 @@ export default function AIChatWidget({
           </div>
 
           {/* Footer / Input Area */}
-          <div className="p-2.5 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shrink-0">
+          <div className="p-3 border-t border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 shrink-0">
             <div className="relative flex items-end">
               <textarea
                 ref={textareaRef}
@@ -466,39 +557,51 @@ export default function AIChatWidget({
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Posez une question sur votre CV, compétences, salaire..."
+                placeholder={
+                  isFr
+                    ? 'Posez une question sur votre CV, compétences, salaire...'
+                    : 'Ask a question about your CV, skills, salary...'
+                }
                 disabled={loading}
-                className="w-full pl-3 pr-10 py-2 text-xs leading-relaxed rounded-xl border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none max-h-36 transition-colors disabled:opacity-50"
+                className="w-full pl-3 pr-10 py-2 text-xs leading-relaxed rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-subtle/60 dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none max-h-36 transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
               />
               <button
                 type="button"
                 onClick={() => handleSendMessage()}
                 disabled={!inputMessage.trim() || loading}
-                className="absolute right-1.5 bottom-1.5 p-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 text-white rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
-                title="Envoyer (Entrée)"
+                className="absolute right-1.5 bottom-1.5 p-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 text-accent-foreground rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:cursor-not-allowed"
+                title={isFr ? 'Envoyer (Entrée)' : 'Send (Enter)'}
+                aria-label={isFr ? 'Envoyer le message' : 'Send message'}
               >
-                <Send size={14} />
+                <AppIcon icon={Send} size={14} />
               </button>
             </div>
-            <div className="flex items-center justify-between mt-1.5 px-1 text-[10px] text-gray-400 dark:text-gray-500">
-              <span className="hidden sm:inline">Entrée : envoyer · Maj+Entrée : nouvelle ligne</span>
+            <div className="flex items-center justify-between mt-1.5 px-0.5 text-[10px] text-ink-muted dark:text-gray-500">
+              <span className="hidden sm:inline">
+                {isFr
+                  ? 'Entrée : envoyer · Maj+Entrée : nouvelle ligne'
+                  : 'Enter: send · Shift+Enter: new line'}
+              </span>
               <div className="flex items-center gap-1.5 ml-auto">
-                <span className="text-[9px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-semibold">Modèle :</span>
+                <span className="text-[9px] text-ink-muted dark:text-gray-500 uppercase tracking-wider font-semibold">
+                  {isFr ? 'Modèle :' : 'Model:'}
+                </span>
                 <select
+                  aria-label={isFr ? 'Modèle Gemini' : 'Gemini model'}
                   value={currentModel}
                   onChange={(e) => {
                     const nextModel = e.target.value;
                     setCurrentModel(nextModel);
                     setSelectedGeminiModel(nextModel);
                   }}
-                  className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[10px] rounded px-1.5 py-0.5 border border-gray-200 dark:border-gray-700 focus:outline-none cursor-pointer font-medium"
+                  className="bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-200 text-[10px] rounded-[var(--radius-control)] px-2 py-0.5 border border-border-subtle dark:border-gray-700 focus:outline-none focus:border-accent cursor-pointer font-medium"
                 >
                   {AVAILABLE_GEMINI_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.name}
                     </option>
                   ))}
-                  {!AVAILABLE_GEMINI_MODELS.some(m => m.id === currentModel) && (
+                  {!AVAILABLE_GEMINI_MODELS.some((m) => m.id === currentModel) && (
                     <option value={currentModel}>{currentModel}</option>
                   )}
                 </select>

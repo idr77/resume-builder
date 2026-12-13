@@ -1,0 +1,189 @@
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import AIChatWidget from '../../components/Chat/AIChatWidget';
+import MarkdownRenderer from '../../components/Common/MarkdownRenderer';
+import CloudLoginPage from '../../components/Auth/CloudLoginPage';
+import { initialResumeState, type ResumeData } from '../../types/resume';
+import type { JobApplication } from '../../types/tracker';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', createMemoryStorage());
+  vi.stubGlobal('sessionStorage', createMemoryStorage());
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
+  const sampleResume: ResumeData = {
+    ...initialResumeState,
+    language: 'fr',
+    personalInfo: {
+      fullName: 'Camille Martin',
+      jobTitle: 'Ingénieure DevOps',
+      email: 'camille@example.com',
+      phone: '',
+      location: 'Lyon',
+    },
+    targetJobDescription: 'Poste Kubernetes & Terraform',
+  };
+
+  const sampleApplication: JobApplication = {
+    id: 'app-1',
+    companyName: 'CloudScale',
+    roleTitle: 'Staff SRE',
+    jobDescription: 'Kubernetes, Terraform, AWS',
+    appliedDate: '2026-12-10',
+    status: 'interviewing',
+    interviewSteps: [],
+  };
+
+  it('renders MarkdownRenderer with sober light/dark contrast and readable code/quote blocks', () => {
+    const md = [
+      '## Synthèse',
+      '### Points forts',
+      '- Maîtrise de `Kubernetes` et **Terraform**',
+      '1. Expérience production',
+      '> Conseil : chiffrez vos gains de latence.',
+      '```yaml',
+      'replicas: 3',
+      '```',
+    ].join('\n');
+
+    const html = renderToStaticMarkup(React.createElement(MarkdownRenderer, { content: md }));
+
+    expect(html).toContain('data-component="markdown-renderer"');
+    expect(html).toContain('Synthèse');
+    expect(html).toContain('Points forts');
+    expect(html).toContain('Kubernetes');
+    expect(html).toContain('Terraform');
+    expect(html).toContain('replicas: 3');
+    expect(html).toContain('dark:text-gray-100');
+    expect(html).toContain('dark:text-gray-200');
+    expect(html).not.toContain('text-pink-600');
+  });
+
+  it('renders AIChatWidget FAB cleanly with unified thin icons and no decorative gradients', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: sampleResume,
+        selectedApplication: sampleApplication,
+      })
+    );
+
+    expect(html).toContain('data-testid="ai-chat-fab"');
+    expect(html).toContain('Assistant IA');
+    expect(html).toContain('Candidature');
+    expect(html).toContain('stroke-width="1.75"');
+    expect(html).toContain('data-icon-variant="outline"');
+    expect(html).not.toContain('data-icon-variant="filled"');
+    expect(html).not.toContain('bg-gradient-to-r');
+    expect(html).not.toContain('animate-pulse');
+  });
+
+  it('renders open AIChatWidget with context, quick suggestions, Gemini selector, and dark mode contrast', () => {
+    sessionStorage.setItem(
+      'ats_ai_chat_session_history',
+      JSON.stringify([
+        {
+          id: 'u1',
+          role: 'user',
+          content: 'Quels points mettre en avant ?',
+          timestamp: '2026-12-13T01:00:00Z',
+        },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: '### Recommandation\nMettez en avant **Kubernetes** et `Terraform`.',
+          timestamp: '2026-12-13T01:00:05Z',
+        },
+      ])
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: sampleResume,
+        selectedApplication: sampleApplication,
+        defaultOpen: true,
+      })
+    );
+
+    expect(html).toContain('data-testid="ai-chat-window"');
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('Candidature : CloudScale');
+    expect(html).toContain('Compétences à ajouter');
+    expect(html).toContain('Estimer salaire / TJM');
+    expect(html).toContain('gemini-4-hydrogen');
+    expect(html).toContain('Quels points mettre en avant ?');
+    expect(html).toContain('data-component="markdown-renderer"');
+    expect(html).toContain('dark:bg-gray-900');
+    expect(html).toContain('dark:bg-gray-850');
+    expect(html).toContain('stroke-width="1.75"');
+    expect(html).not.toContain('bg-gradient-to-r');
+  });
+
+  it('renders CloudLoginPage with sober Premium styling, offline option, and FR/EN support', () => {
+    const frHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'fr',
+        onLanguageChange: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+      })
+    );
+
+    expect(frHtml).toContain('data-testid="cloud-login-page"');
+    expect(frHtml).toContain('ResumeBuilder');
+    expect(frHtml).toContain('Serveur Cloud PostgreSQL détecté');
+    expect(frHtml).toContain('Connexion à votre espace');
+    expect(frHtml).toContain('Continuer hors-ligne (Stockage navigateur uniquement)');
+    expect(frHtml).toContain('dark:bg-gray-950');
+    expect(frHtml).toContain('dark:bg-gray-900');
+    expect(frHtml).toContain('stroke-width="1.75"');
+    expect(frHtml).toContain('data-icon-variant="outline"');
+    expect(frHtml).not.toContain('data-icon-variant="filled"');
+    expect(frHtml).not.toContain('animate-pulse');
+
+    const enHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'en',
+        onLanguageChange: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+      })
+    );
+
+    expect(enHtml).toContain('Sign in to your workspace');
+    expect(enHtml).toContain('Continue offline (Browser storage only)');
+  });
+});
