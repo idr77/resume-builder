@@ -19,6 +19,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { apiService } from '../../utils/apiService';
+import { BillingApiError } from '../../types/billing';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS, restoreItemAtIndex } from '../../utils/toastQueue';
 import {
@@ -77,6 +79,7 @@ export default function ApplicationTracker({
   uiMode = 'advanced',
 }: Props) {
   const isSimpleMode = uiMode === 'simple';
+  const { openUpgradeModal } = useEntitlements();
   const [applications, setApplications] = useState<JobApplication[]>(() => {
     if (initialApplications.length > 0) return initialApplications;
     if (apiService.isLoggedIn()) {
@@ -268,12 +271,16 @@ export default function ApplicationTracker({
             onClick: () => handleOpenApplication(savedApp),
           },
         });
-      } catch {
-        setTrackerError(
-          isFrench
-            ? 'Échec de la sauvegarde Cloud de la candidature.'
-            : 'Cloud save failed for the new application.'
-        );
+      } catch (err) {
+        if (err instanceof BillingApiError) {
+          openUpgradeModal('unlimited_applications', err.message);
+        } else {
+          setTrackerError(
+            isFrench
+              ? 'Échec de la sauvegarde Cloud de la candidature.'
+              : 'Cloud save failed for the new application.'
+          );
+        }
       } finally {
         setIsLoading(false);
       }

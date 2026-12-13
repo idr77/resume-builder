@@ -18,4 +18,6 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
 
     @EntityGraph(attributePaths = "interviewSteps")
     Optional<JobApplication> findByUserIdAndId(UUID userId, UUID id);
+
+    long countByUserId(UUID userId);
 }

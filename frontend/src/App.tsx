@@ -8,7 +8,10 @@ import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
-import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp } from 'lucide-react';
+import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown } from 'lucide-react';
+import { useEntitlements } from './components/Billing/EntitlementsContext';
+import { UpgradeModal } from './components/Billing/UpgradeModal';
+import { BillingApiError } from './types/billing';
 import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
 import { ToastContainer } from './components/Common/Toast';
 import { ToastContext } from './components/Common/ToastContext';
@@ -118,6 +121,17 @@ function App({
   const [showVersionModal, setShowVersionModal] = useState<boolean>(false);
   const [requestedEditorSection, setRequestedEditorSection] = useState<{ section: string; nonce: number } | null>(null);
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
+  const {
+    isPro,
+    freemiumEnabled,
+    canUseFeature,
+    refreshEntitlements,
+    upgradeModalOpen,
+    upgradeModalFeature,
+    upgradeModalMessage,
+    openUpgradeModal,
+    closeUpgradeModal,
+  } = useEntitlements();
   const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>(initialCloudState);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => apiService.isLoggedIn());
   const [offlineBypass, setOfflineBypass] = useState<boolean>(false);
@@ -153,6 +167,41 @@ function App({
     window.addEventListener('ats_auth_changed', handleAuthChanged);
     return () => window.removeEventListener('ats_auth_changed', handleAuthChanged);
   }, []);
+
+  // Handle Stripe return query params (?billing=success or ?billing=cancel)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const billingStatus = params.get('billing');
+    if (billingStatus === 'success') {
+      refreshEntitlements();
+      pushToast({
+        variant: 'success',
+        message:
+          resumeData.language === 'fr'
+            ? 'Abonnement Pro activé avec succès !'
+            : 'Pro subscription activated!',
+        description:
+          resumeData.language === 'fr'
+            ? 'Vos avantages Pro et vos 500 000 jetons mensuels sont prêts.'
+            : 'Your Pro benefits and 500,000 monthly tokens are ready.',
+      });
+      params.delete('billing');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } else if (billingStatus === 'cancel') {
+      pushToast({
+        variant: 'info',
+        message:
+          resumeData.language === 'fr'
+            ? 'Paiement annulé — vous restez sur votre plan actuel.'
+            : 'Checkout canceled — you remain on your current plan.',
+      });
+      params.delete('billing');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, [refreshEntitlements]);
 
   useEffect(() => {
     const syncUiMode = () => {
@@ -541,6 +590,10 @@ function App({
 
   const handleTranslate = async (targetLang: 'en' | 'fr') => {
     const isFr = resumeData.language === 'fr';
+    if (!canUseFeature('translate_cv')) {
+      openUpgradeModal('translate_cv');
+      return;
+    }
     const online = await apiService.checkHealth();
     const isCloudConnected = online && apiService.isLoggedIn();
     const apiKey = localStorage.getItem('gemini_api_key');
@@ -570,7 +623,14 @@ function App({
         const systemInstruction = `You are a professional resume translation assistant. Translate the following CV JSON structure into ${targetLang === 'en' ? 'English' : 'French'}. Preserve all JSON keys exactly and output ONLY valid JSON without any wrapper markdown.`;
         const userPrompt = JSON.stringify(dataToTranslate);
         
-        translatedJson = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI');
+        translatedJson = await apiService.proxyLlm(
+          systemInstruction,
+          userPrompt,
+          'GEMINI',
+          undefined,
+          undefined,
+          'TRANSLATE_CV'
+        );
         // Clean potential wrapper tags from AI response
         if (translatedJson.startsWith('```')) {
           translatedJson = translatedJson.replace(/^```json\n?|```$/g, '').trim();
@@ -597,11 +657,15 @@ function App({
             }
           : undefined,
       });
-    } catch (e) {
-      pushToast({
-        variant: 'error',
-        message: t.translationError,
-      });
+    } catch (e: any) {
+      if (e instanceof BillingApiError) {
+        openUpgradeModal('translate_cv', e.message);
+      } else {
+        pushToast({
+          variant: 'error',
+          message: t.translationError,
+        });
+      }
     } finally {
       setIsTranslating(false);
     }
@@ -809,8 +873,31 @@ function App({
           })}
         </nav>
 
-        {/* Right: Utility Controls (UI Mode, AI Translate, Theme, Settings, Cloud, UI Language) */}
+        {/* Right: Utility Controls (Plan Badge, UI Mode, AI Translate, Theme, Settings, Cloud, UI Language) */}
         <div className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium shrink-0">
+          {freemiumEnabled && (
+            <button
+              type="button"
+              onClick={() => openUpgradeModal(null)}
+              className={`btn-press hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-control)] text-[11px] font-semibold border cursor-pointer ${
+                isPro
+                  ? 'bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 border-accent-border dark:border-indigo-800/80'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60'
+              }`}
+              title={
+                isPro
+                  ? resumeData.language === 'fr'
+                    ? 'Plan Pro actif'
+                    : 'Pro plan active'
+                  : resumeData.language === 'fr'
+                    ? 'Passer à ResumeBuilder Pro'
+                    : 'Upgrade to ResumeBuilder Pro'
+              }
+            >
+              <AppIcon icon={Crown} size={12} />
+              <span>{isPro ? 'Pro' : resumeData.language === 'fr' ? 'Passer Pro' : 'Go Pro'}</span>
+            </button>
+          )}
           {/* UI Mode Switcher (Simple / Advanced) */}
           <div
             className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
@@ -1245,6 +1332,14 @@ function App({
         isOpenModal={showVersionModal}
         onCloseModal={() => setShowVersionModal(false)}
         onNavigateWorkflow={handleSelectWorkflowTab}
+      />
+
+      <UpgradeModal
+        isOpen={upgradeModalOpen}
+        onClose={closeUpgradeModal}
+        language={resumeData.language}
+        triggeredFeature={upgradeModalFeature}
+        customMessage={upgradeModalMessage}
       />
     </div>
     <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />

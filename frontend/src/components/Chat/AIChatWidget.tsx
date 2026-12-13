@@ -43,6 +43,8 @@ import {
 } from '../../utils/geminiApiService';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon } from '../Common/AppIcon';
+import { BillingApiError } from '../../types/billing';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
@@ -74,6 +76,7 @@ export default function AIChatWidget({
 }: Props) {
   const isFr = resumeData.language !== 'en';
   const isSimpleMode = uiMode === 'simple';
+  const { openUpgradeModal } = useEntitlements();
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
@@ -304,6 +307,12 @@ export default function AIChatWidget({
 
       setMessages([...newHistory, assistantMsg]);
     } catch (err: any) {
+      if (err instanceof BillingApiError) {
+        openUpgradeModal(
+          err.code === 'FEATURE_REQUIRES_PRO' ? 'chat_multimodal' : null,
+          err.message
+        );
+      }
       setError(
         err.message ||
           (isFr

@@ -1,6 +1,7 @@
-import { Palette, Layout, Type, X } from 'lucide-react';
+import { Palette, Layout, Type, X, Lock } from 'lucide-react';
 import type { ResumeStyleSettings } from '../../types/resume';
 import { AppIcon } from '../Common/AppIcon';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 
 interface Props {
   settings: ResumeStyleSettings;
@@ -32,11 +33,20 @@ export default function StyleControls({
   className = '',
 }: Props) {
   const isFrench = language === 'fr';
+  const { canUseTemplate, canUseColor, openUpgradeModal } = useEntitlements();
 
   const updateSetting = <K extends keyof ResumeStyleSettings>(
     key: K,
     value: ResumeStyleSettings[K]
   ) => {
+    if (key === 'template' && !canUseTemplate(String(value))) {
+      openUpgradeModal('templates_premium');
+      return;
+    }
+    if (key === 'themeColor' && !canUseColor(String(value))) {
+      openUpgradeModal('colors_premium');
+      return;
+    }
     onChange({
       ...settings,
       [key]: value,
@@ -87,9 +97,13 @@ export default function StyleControls({
             }
             className={SELECT_CLASS}
           >
-            <option value="classic">{isFrench ? 'Classic (Actuel)' : 'Classic (Current)'}</option>
-            <option value="modern">Modern</option>
-            <option value="executive">Executive</option>
+            <option value="classic">{isFrench ? 'Classic (Gratuit)' : 'Classic (Free)'}</option>
+            <option value="modern">
+              {canUseTemplate('modern') ? 'Modern' : 'Modern (Pro)'}
+            </option>
+            <option value="executive">
+              {canUseTemplate('executive') ? 'Executive' : 'Executive (Pro)'}
+            </option>
           </select>
         </div>
 
@@ -102,20 +116,25 @@ export default function StyleControls({
           <div className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-control)] bg-surface-subtle/70 dark:bg-gray-850 border border-border-subtle dark:border-gray-800">
             {(Object.keys(colorMap) as Array<keyof typeof colorMap>).map((col) => {
               const isActive = settings.themeColor === col;
+              const isLockedColor = !canUseColor(col);
               return (
                 <button
                   key={col}
                   type="button"
                   onClick={() => updateSetting('themeColor', col)}
-                  aria-label={colorMap[col].name}
+                  aria-label={isLockedColor ? `${colorMap[col].name} (Pro)` : colorMap[col].name}
                   aria-pressed={isActive}
-                  title={colorMap[col].name}
-                  className={`w-5 h-5 rounded-full ${colorMap[col].bg} transition-all duration-[var(--duration-fast)] ease-[var(--ease-premium)] cursor-pointer ${
+                  title={isLockedColor ? `${colorMap[col].name} (Pro)` : colorMap[col].name}
+                  className={`relative w-5 h-5 rounded-full ${colorMap[col].bg} transition-all duration-[var(--duration-fast)] ease-[var(--ease-premium)] cursor-pointer flex items-center justify-center ${
                     isActive
                       ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface-card dark:ring-offset-gray-900 scale-110'
-                      : 'hover:scale-105 opacity-85 hover:opacity-100'
+                      : isLockedColor
+                        ? 'opacity-55 hover:opacity-85'
+                        : 'hover:scale-105 opacity-85 hover:opacity-100'
                   }`}
-                />
+                >
+                  {isLockedColor && <AppIcon icon={Lock} size={10} className="text-white" />}
+                </button>
               );
             })}
           </div>

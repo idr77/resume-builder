@@ -1,6 +1,7 @@
 import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
 import { apiService } from './apiService';
+import { BillingApiError } from '../types/billing';
 import { formatFileSize, type ProcessedChatAttachment } from './chatAttachmentService';
 import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
 
@@ -580,17 +581,22 @@ export const sendAiChatMessage = async ({
   // If connected to Cloud backend, use proxyLlm with selected model
   if (isCloudConnected && apiService.isLoggedIn()) {
     try {
+      const featureUsed = inlineImages.length > 0 ? 'CHAT_MULTIMODAL' : 'CHAT_BASIC';
       const response = await apiService.proxyLlm(
         systemPrompt,
         userPrompt,
         'GEMINI',
         activeModel,
-        inlineImages.length > 0 ? inlineImages : undefined
+        inlineImages.length > 0 ? inlineImages : undefined,
+        featureUsed
       );
       if (response && response.trim()) {
         return response.trim();
       }
     } catch (cloudErr: any) {
+      if (cloudErr instanceof BillingApiError) {
+        throw cloudErr;
+      }
       console.warn('Cloud proxy failed, attempting direct Gemini fallback if key exists:', cloudErr);
       // If we have an apiKey locally, fall through to direct call
       if (!apiKey) {

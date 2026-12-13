@@ -1,5 +1,13 @@
 import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
+import {
+  BillingApiError,
+  isEntitlementErrorCode,
+  type AdminUsageSummary,
+  type AdminUserRow,
+  type BillingCycle,
+  type EntitlementsResponse,
+} from '../types/billing';
 
 const getDefaultApiBaseUrl = (): string => {
   if (typeof window !== 'undefined') {
@@ -69,8 +77,8 @@ class ApiService {
     }
   }
 
-  private handleAuthFailure(response: Response) {
-    if (response.status === 401 || response.status === 403) {
+  private handleAuthFailure(response: Response, errorCode?: string) {
+    if (response.status === 401 || (response.status === 403 && !isEntitlementErrorCode(errorCode))) {
       this.logout();
     }
   }
@@ -88,6 +96,7 @@ class ApiService {
     }
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
+    if (data.role) localStorage.setItem('ats_backend_role', data.role);
     window.dispatchEvent(new Event('ats_auth_changed'));
     return data;
   }
@@ -104,6 +113,7 @@ class ApiService {
     }
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
+    if (data.role) localStorage.setItem('ats_backend_role', data.role);
     window.dispatchEvent(new Event('ats_auth_changed'));
     return data;
   }
@@ -112,6 +122,7 @@ class ApiService {
     this.invalidateApplicationCaches();
     localStorage.removeItem('ats_backend_jwt');
     localStorage.removeItem('ats_backend_email');
+    localStorage.removeItem('ats_backend_role');
     window.dispatchEvent(new Event('ats_auth_changed'));
   }
 
@@ -213,8 +224,18 @@ class ApiService {
       body: JSON.stringify({ versionName, resumeData, isLocked }),
     });
     if (!response.ok) {
-      this.handleAuthFailure(response);
-      throw new Error('Impossible de sauvegarder la version');
+      const data = await this.parseJsonSafe(response);
+      this.handleAuthFailure(response, data.code);
+      if (isEntitlementErrorCode(data.code)) {
+        throw new BillingApiError(
+          data.error || 'Limite de versions atteinte',
+          response.status,
+          data.code,
+          data.feature,
+          data.limit
+        );
+      }
+      throw new Error(data.error || 'Impossible de sauvegarder la version');
     }
     return response.json();
   }
@@ -291,8 +312,18 @@ class ApiService {
       body: JSON.stringify(app),
     });
     if (!response.ok) {
-      this.handleAuthFailure(response);
-      throw new Error('Impossible d\'enregistrer la candidature');
+      const data = await this.parseJsonSafe(response);
+      this.handleAuthFailure(response, data.code);
+      if (isEntitlementErrorCode(data.code)) {
+        throw new BillingApiError(
+          data.error || 'Limite de candidatures atteinte',
+          response.status,
+          data.code,
+          data.feature,
+          data.limit
+        );
+      }
+      throw new Error(data.error || 'Impossible d\'enregistrer la candidature');
     }
     const saved: JobApplication = await response.json();
     this.setCachedApplicationDetail(saved);
@@ -335,13 +366,105 @@ class ApiService {
     return response.ok;
   }
 
+  // Billing & Entitlements
+  async getEntitlements(): Promise<EntitlementsResponse> {
+    const response = await fetch(`${API_BASE_URL}/billing/entitlements`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de charger les droits du compte');
+    }
+    return data as EntitlementsResponse;
+  }
+
+  async createCheckoutSession(billingCycle: BillingCycle): Promise<{ url: string }> {
+    const response = await fetch(`${API_BASE_URL}/billing/checkout-session`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ billingCycle }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new BillingApiError(
+        data.error || 'Impossible de démarrer le paiement Stripe',
+        response.status,
+        data.code || 'BILLING_ERROR'
+      );
+    }
+    return data;
+  }
+
+  async createPortalSession(): Promise<{ url: string }> {
+    const response = await fetch(`${API_BASE_URL}/billing/portal-session`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new BillingApiError(
+        data.error || 'Impossible d’ouvrir le portail de facturation',
+        response.status,
+        data.code || 'BILLING_ERROR'
+      );
+    }
+    return data;
+  }
+
+  // Admin Management
+  async getAdminUsers(query = ''): Promise<AdminUserRow[]> {
+    const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+    const response = await fetch(`${API_BASE_URL}/admin/users${qs}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de charger la liste des utilisateurs');
+    }
+    return data as AdminUserRow[];
+  }
+
+  async updateAdminUserPlan(
+    userId: string,
+    payload: { planTier?: 'FREE' | 'PRO'; tokenBalance?: number }
+  ): Promise<any> {
+    const response = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/plan`, {
+      method: 'PATCH',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de modifier le plan de cet utilisateur');
+    }
+    return data;
+  }
+
+  async getAdminUsageSummary(): Promise<AdminUsageSummary> {
+    const response = await fetch(`${API_BASE_URL}/admin/usage/summary`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de charger le résumé d’utilisation IA');
+    }
+    return data as AdminUsageSummary;
+  }
+
   // Proxy LLM Service
   async proxyLlm(
     systemPrompt: string,
     userPrompt: string,
     provider = 'GEMINI',
     model?: string,
-    attachments?: Array<{ mimeType: string; data: string; name?: string }>
+    attachments?: Array<{ mimeType: string; data: string; name?: string }>,
+    featureUsed?: string
   ): Promise<string> {
     const localApiKey = localStorage.getItem('gemini_api_key') || undefined;
     const selectedModel = model || localStorage.getItem('gemini_model') || 'gemini-4-hydrogen';
@@ -352,6 +475,9 @@ class ApiService {
       apiKey: localApiKey,
       model: selectedModel,
     };
+    if (featureUsed) {
+      payload.featureUsed = featureUsed;
+    }
     if (attachments && attachments.length > 0) {
       payload.attachments = attachments;
     }
@@ -360,8 +486,18 @@ class ApiService {
       headers: this.getHeaders(),
       body: JSON.stringify(payload),
     });
-    const data = await response.json();
+    const data = await this.parseJsonSafe(response);
     if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      if (isEntitlementErrorCode(data.code)) {
+        throw new BillingApiError(
+          data.error || 'Cette fonctionnalité nécessite ResumeBuilder Pro.',
+          response.status,
+          data.code,
+          data.feature,
+          data.limit
+        );
+      }
       throw new Error(data.error || 'L\'appel de l\'assistant IA a échoué');
     }
     return data.response;

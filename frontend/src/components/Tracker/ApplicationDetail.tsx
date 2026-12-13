@@ -7,6 +7,8 @@ import {
   generateInterviewPrepWithGemini,
 } from '../../utils/geminiApiService';
 import { apiService } from '../../utils/apiService';
+import { BillingApiError } from '../../types/billing';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import {
@@ -180,6 +182,7 @@ export default function ApplicationDetail({
   uiMode = 'advanced',
 }: Props) {
   const isSimpleMode = uiMode === 'simple';
+  const { openUpgradeModal } = useEntitlements();
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
   const [jdText, setJdText] = useState(application.jobDescription);
 
@@ -1108,7 +1111,7 @@ export default function ApplicationDetail({
           
           - Alignez le contenu de la lettre sur les exigences de l'offre d'emploi tout en valorisant les meilleures réalisations du candidat issues du CV et du dossier de compétences.
         `;
-        letter = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI');
+        letter = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI', undefined, undefined, 'COVER_LETTER');
       } else {
         letter = await generateCoverLetterWithGemini(
           apiKey!,
@@ -1150,8 +1153,12 @@ export default function ApplicationDetail({
         },
       });
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      setAiError(error?.message || 'An error occurred.');
+      if (err instanceof BillingApiError) {
+        openUpgradeModal('cover_letter', err.message);
+      } else {
+        const error = err as { message?: string };
+        setAiError(error?.message || 'An error occurred.');
+      }
     } finally {
       setIsGeneratingLetter(false);
     }
@@ -1204,7 +1211,7 @@ export default function ApplicationDetail({
           - Sous la section "### Sujets techniques & Méthodes à réviser", vous DEVEZ adapter le contenu pour préparer spécifiquement le candidat à ces technologies (notions d'architectures, structures de données, bonnes pratiques de code).
           - Vous DEVEZ ajouter une sous-section explicite "#### 🧠 Exercices de Coding / Debugging Pratique" à cet endroit. Générez 1 ou 2 exercices concrets (comme des énigmes algorithmiques types Codingame, ou des snippets de code avec des bugs à corriger) avec leurs corrections optimales élégantes et explications pédagogiques claires.
         `;
-        prepGuide = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI');
+        prepGuide = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI', undefined, undefined, 'INTERVIEW_PREP');
       } else {
         prepGuide = await generateInterviewPrepWithGemini(
           apiKey!,
@@ -1226,8 +1233,12 @@ export default function ApplicationDetail({
           : `Prep guide generated for "${stepTitle}"`,
       });
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      setAiError(error?.message || 'An error occurred.');
+      if (err instanceof BillingApiError) {
+        openUpgradeModal('interview_prep', err.message);
+      } else {
+        const error = err as { message?: string };
+        setAiError(error?.message || 'An error occurred.');
+      }
     } finally {
       setLoadingStepId(null);
     }
@@ -1315,7 +1326,7 @@ export default function ApplicationDetail({
       `;
 
       if (isCloudConnected) {
-        resultText = await apiService.proxyLlm(systemInstruction, detailsPrompt, 'GEMINI');
+        resultText = await apiService.proxyLlm(systemInstruction, detailsPrompt, 'GEMINI', undefined, undefined, 'SALARY_ESTIMATE');
       } else {
         resultText = await generateAtsAdviceWithGemini(apiKey!, systemInstruction, detailsPrompt);
       }
@@ -1342,8 +1353,12 @@ export default function ApplicationDetail({
         message: isFrench ? 'Estimation salariale générée' : 'Salary estimate generated',
       });
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      setAiError(error?.message || 'An error occurred.');
+      if (err instanceof BillingApiError) {
+        openUpgradeModal('salary_estimate', err.message);
+      } else {
+        const error = err as { message?: string };
+        setAiError(error?.message || 'An error occurred.');
+      }
     } finally {
       setIsEstimatingSalary(false);
     }

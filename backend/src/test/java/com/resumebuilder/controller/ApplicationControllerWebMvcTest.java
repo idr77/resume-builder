@@ -7,6 +7,7 @@ import com.resumebuilder.entity.InterviewStep;
 import com.resumebuilder.entity.JobApplication;
 import com.resumebuilder.repository.JobApplicationRepository;
 import com.resumebuilder.repository.UserRepository;
+import com.resumebuilder.service.PlanEntitlementsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -40,6 +41,9 @@ class ApplicationControllerWebMvcTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private PlanEntitlementsService entitlementsService;
 
     @MockitoBean
     private JwtUtils jwtUtils;

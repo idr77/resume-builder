@@ -9,4 +9,6 @@ import java.util.UUID;
 @Repository
 public interface UserTokensQuotaRepository extends JpaRepository<UserTokensQuota, UUID> {
     Optional<UserTokensQuota> findByUserId(UUID userId);
+    Optional<UserTokensQuota> findByStripeCustomerId(String stripeCustomerId);
+    Optional<UserTokensQuota> findByStripeSubscriptionId(String stripeSubscriptionId);
 }

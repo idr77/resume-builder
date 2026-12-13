@@ -1,6 +1,7 @@
 package com.resumebuilder.service;
 
 import com.resumebuilder.entity.*;
+import com.resumebuilder.exception.QuotaLimitExceededException;
 import com.resumebuilder.repository.*;
 import com.resumebuilder.service.llm.LlmAttachment;
 import com.resumebuilder.service.llm.LlmClient;
@@ -8,6 +9,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -22,22 +26,31 @@ public class AiGatewayService {
     private final TokenUsageLogRepository logRepository;
     private final UserRepository userRepository;
     private final EncryptionService encryptionService;
+    private final PlanEntitlementsService entitlementsService;
+    private final RateLimitService rateLimitService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Value("${app.security.global-gemini-key:}") // Fallback to empty if not configured
+    @Value("${app.security.global-gemini-key:}")
     private String globalGeminiKey;
 
-    public AiGatewayService(ApplicationContext context, 
-                             UserApiKeyRepository apiKeyRepository,
-                             UserTokensQuotaRepository quotaRepository,
-                             TokenUsageLogRepository logRepository,
-                             UserRepository userRepository,
-                             EncryptionService encryptionService) {
+    public AiGatewayService(ApplicationContext context,
+                            UserApiKeyRepository apiKeyRepository,
+                            UserTokensQuotaRepository quotaRepository,
+                            TokenUsageLogRepository logRepository,
+                            UserRepository userRepository,
+                            EncryptionService encryptionService,
+                            PlanEntitlementsService entitlementsService,
+                            RateLimitService rateLimitService,
+                            TransactionTemplate transactionTemplate) {
         this.context = context;
         this.apiKeyRepository = apiKeyRepository;
         this.quotaRepository = quotaRepository;
         this.logRepository = logRepository;
         this.userRepository = userRepository;
         this.encryptionService = encryptionService;
+        this.entitlementsService = entitlementsService;
+        this.rateLimitService = rateLimitService;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Transactional
@@ -59,24 +72,21 @@ public class AiGatewayService {
                     });
             entity.setEncryptedApiKey(enc.encryptedData());
             entity.setEncryptionIv(enc.iv());
-            entity.setUpdatedAt(java.time.OffsetDateTime.now());
+            entity.setUpdatedAt(OffsetDateTime.now());
             apiKeyRepository.save(entity);
         } catch (Exception ex) {
             throw new RuntimeException("Erreur lors du chiffrement de la clé API : " + ex.getMessage(), ex);
         }
     }
 
-    @Transactional
     public String requestAiService(UUID userId, String systemPrompt, String userPrompt, String preferredProvider) {
-        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, null);
+        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, null, Collections.emptyList(), "AI_REQUEST");
     }
 
-    @Transactional
     public String requestAiService(UUID userId, String systemPrompt, String userPrompt, String preferredProvider, String model) {
-        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, model, Collections.emptyList());
+        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, model, Collections.emptyList(), "AI_REQUEST");
     }
 
-    @Transactional
     public String requestAiService(
             UUID userId,
             String systemPrompt,
@@ -85,75 +95,126 @@ public class AiGatewayService {
             String model,
             List<LlmAttachment> attachments
     ) {
+        return requestAiService(userId, systemPrompt, userPrompt, preferredProvider, model, attachments, "AI_REQUEST");
+    }
+
+    /**
+     * Executes an AI request without holding a DB transaction open during external HTTP I/O (AGENTS.md).
+     */
+    public String requestAiService(
+            UUID userId,
+            String systemPrompt,
+            String userPrompt,
+            String preferredProvider,
+            String model,
+            List<LlmAttachment> attachments,
+            String featureUsed
+    ) {
         List<LlmAttachment> safeAttachments = attachments != null ? attachments : Collections.emptyList();
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
+        String normalizedFeature = PlanEntitlementsService.normalizeFeature(featureUsed);
 
-        // 1. Check if the user has their own API key configured for the preferred provider
-        Optional<UserApiKey> userKeyOpt = apiKeyRepository.findByUserIdAndProvider(userId, preferredProvider);
+        // 1. Per-user rate limit & Option A feature/model/attachment entitlement check
+        rateLimitService.checkLlmRateLimit(userId);
+        entitlementsService.assertCanUseAiFeature(userId, normalizedFeature, model, !safeAttachments.isEmpty());
 
-        if (userKeyOpt.isPresent()) {
-            UserApiKey apiKeyEntity = userKeyOpt.get();
-            try {
-                // Decrypt user key
-                String plainKey = encryptionService.decrypt(
-                    apiKeyEntity.getEncryptedApiKey(), 
-                    apiKeyEntity.getEncryptionIv()
-                );
-                
-                LlmClient client = (LlmClient) context.getBean(preferredProvider);
-                return client.generateResponse(systemPrompt, userPrompt, plainKey, model, safeAttachments);
-            } catch (Exception ex) {
-                throw new RuntimeException("Échec du déchiffrement de votre clé d'API personnelle : " + ex.getMessage(), ex);
-            }
+        // 2. Check if user has a personal API key (BYOK) for this provider
+        Optional<String> decryptedUserKey = resolveUserPersonalKey(userId, preferredProvider);
+        if (decryptedUserKey.isPresent()) {
+            LlmClient client = (LlmClient) context.getBean(preferredProvider);
+            return client.generateResponse(systemPrompt, userPrompt, decryptedUserKey.get(), model, safeAttachments);
         }
 
-        // 2. Otherwise, use global system key and enforce credit limits
+        // 3. Otherwise use global server key with strict budget & quota safeguards
         if (globalGeminiKey == null || globalGeminiKey.trim().isEmpty()) {
             throw new IllegalArgumentException("Aucune clé API personnelle configurée, et le serveur ne possède pas de clé globale active.");
         }
 
-        UserTokensQuota quota = quotaRepository.findByUserId(userId)
-            .orElseGet(() -> {
-                // Initialize default free tier with 50,000 tokens
-                UserTokensQuota newQuota = new UserTokensQuota(user, 50000, "FREE");
-                return quotaRepository.save(newQuota);
-            });
-
-        // Enforce quota limits for FREE tier
-        boolean isPro = "PRO".equals(quota.getSubscriptionStatus());
-        if (!isPro && quota.getTokenBalance() <= 0) {
-            throw new IllegalStateException("Votre solde de jetons gratuits est épuisé. Veuillez configurer votre clé d'API personnelle dans les paramètres.");
-        }
-
-        // Rough pre-estimate cost to lock credit (include ~258 tokens per inline image)
         int sysLen = systemPrompt != null ? systemPrompt.length() : 0;
         int usrLen = userPrompt != null ? userPrompt.length() : 0;
         int attachmentCost = safeAttachments.size() * 258;
-        int estimatedCost = ((sysLen + usrLen) / 4) + attachmentCost;
-        
-        // Deduct preventatively
-        if (!isPro) {
-            quota.setTokenBalance(Math.max(0, quota.getTokenBalance() - estimatedCost));
-            quotaRepository.save(quota);
-        }
+        int estimatedCost = Math.max(1, ((sysLen + usrLen) / 4) + attachmentCost);
 
-        // Default global client is Google Gemini
+        // Short DB transaction: verify global daily cap, verify user quota, and pre-deduct preventatively
+        transactionTemplate.executeWithoutResult(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
+            UserTokensQuota quota = entitlementsService.getOrCreateQuota(user);
+            boolean isEffectivePro = quota.isEffectivePro(OffsetDateTime.now());
+
+            if (entitlementsService.isFreemiumEnabled() && !isEffectivePro && !entitlementsService.isFreeGlobalAiEnabled()) {
+                throw new QuotaLimitExceededException(
+                        "FREE_AI_KEY_REQUIRED",
+                        "L'IA financée par le serveur est désactivée pour le plan Gratuit. Ajoutez votre clé API Gemini personnelle dans les paramètres ou passez à Pro."
+                );
+            }
+
+            // Global daily cap protects the host's paid Gemini key
+            rateLimitService.checkGlobalDailyTokenCap();
+
+            int currentBalance = quota.getTokenBalance() != null ? quota.getTokenBalance() : 0;
+            if (currentBalance <= 0) {
+                String msg = isEffectivePro
+                        ? "Votre quota mensuel Pro de jetons IA est atteint. Il sera renouvelé automatiquement à la prochaine échéance ou utilisez votre clé API personnelle."
+                        : "Votre solde de jetons gratuits est épuisé. Passez à Pro ou configurez votre clé API personnelle dans les paramètres.";
+                throw new QuotaLimitExceededException("QUOTA_EXCEEDED", msg);
+            }
+
+            quota.setTokenBalance(Math.max(0, currentBalance - estimatedCost));
+            quota.setUpdatedAt(OffsetDateTime.now());
+            quotaRepository.save(quota);
+        });
+
+        // External HTTP call strictly OUTSIDE any DB transaction
         LlmClient defaultClient = (LlmClient) context.getBean("GEMINI");
-        String response = defaultClient.generateResponse(systemPrompt, userPrompt, globalGeminiKey, model, safeAttachments);
-
-        // Adjust real cost after response is completed
-        int realCost = defaultClient.estimateTokenCost((systemPrompt != null ? systemPrompt : "") + (userPrompt != null ? userPrompt : ""), response) + attachmentCost;
-        
-        if (!isPro) {
-            int adjustment = estimatedCost - realCost;
-            quota.setTokenBalance(Math.max(0, quota.getTokenBalance() + adjustment));
-            quotaRepository.save(quota);
+        String response;
+        try {
+            response = defaultClient.generateResponse(systemPrompt, userPrompt, globalGeminiKey, model, safeAttachments);
+        } catch (RuntimeException ex) {
+            // Refund pre-deducted tokens if the upstream LLM call failed
+            transactionTemplate.executeWithoutResult(status -> quotaRepository.findByUserId(userId).ifPresent(q -> {
+                int current = q.getTokenBalance() != null ? q.getTokenBalance() : 0;
+                q.setTokenBalance(current + estimatedCost);
+                q.setUpdatedAt(OffsetDateTime.now());
+                quotaRepository.save(q);
+            }));
+            throw ex;
         }
 
-        // Log consumption
-        logRepository.save(new TokenUsageLog(user, "AI_REQUEST", "SYSTEM_GEMINI", realCost));
+        int realCost = Math.max(1, defaultClient.estimateTokenCost(
+                (systemPrompt != null ? systemPrompt : "") + (userPrompt != null ? userPrompt : ""),
+                response
+        ) + attachmentCost);
+
+        // Short DB transaction: adjust exact balance and persist audit log
+        transactionTemplate.executeWithoutResult(status -> {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
+            quotaRepository.findByUserId(userId).ifPresent(quota -> {
+                int adjustment = estimatedCost - realCost;
+                int current = quota.getTokenBalance() != null ? quota.getTokenBalance() : 0;
+                quota.setTokenBalance(Math.max(0, current + adjustment));
+                quota.setUpdatedAt(OffsetDateTime.now());
+                quotaRepository.save(quota);
+            });
+            logRepository.save(new TokenUsageLog(user, normalizedFeature, "SYSTEM_GEMINI", realCost));
+        });
 
         return response;
+    }
+
+    private Optional<String> resolveUserPersonalKey(UUID userId, String preferredProvider) {
+        Optional<UserApiKey> userKeyOpt = apiKeyRepository.findByUserIdAndProvider(userId, preferredProvider);
+        if (userKeyOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        UserApiKey apiKeyEntity = userKeyOpt.get();
+        try {
+            return Optional.of(encryptionService.decrypt(
+                    apiKeyEntity.getEncryptedApiKey(),
+                    apiKeyEntity.getEncryptionIv()
+            ));
+        } catch (Exception ex) {
+            throw new RuntimeException("Échec du déchiffrement de votre clé d'API personnelle : " + ex.getMessage(), ex);
+        }
     }
 }

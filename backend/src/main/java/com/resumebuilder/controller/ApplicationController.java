@@ -3,8 +3,10 @@ package com.resumebuilder.controller;
 import com.resumebuilder.entity.InterviewStep;
 import com.resumebuilder.entity.JobApplication;
 import com.resumebuilder.entity.User;
+import com.resumebuilder.exception.FeatureLockedException;
 import com.resumebuilder.repository.JobApplicationRepository;
 import com.resumebuilder.repository.UserRepository;
+import com.resumebuilder.service.PlanEntitlementsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -17,11 +19,14 @@ public class ApplicationController {
 
     private final JobApplicationRepository applicationRepository;
     private final UserRepository userRepository;
+    private final PlanEntitlementsService entitlementsService;
 
     public ApplicationController(JobApplicationRepository applicationRepository,
-                                 UserRepository userRepository) {
+                                 UserRepository userRepository,
+                                 PlanEntitlementsService entitlementsService) {
         this.applicationRepository = applicationRepository;
         this.userRepository = userRepository;
+        this.entitlementsService = entitlementsService;
     }
 
     private UUID getAuthenticatedUserId() {
@@ -121,6 +126,19 @@ public class ApplicationController {
         }
 
         if (application == null) {
+            try {
+                long existingCount = applicationRepository.countByUserId(userId);
+                entitlementsService.assertCanCreateApplication(userId, existingCount);
+            } catch (FeatureLockedException ex) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("error", ex.getMessage());
+                body.put("code", ex.getCode());
+                body.put("feature", ex.getFeature());
+                if (ex.getLimit() != null) {
+                    body.put("limit", ex.getLimit());
+                }
+                return ResponseEntity.status(403).body(body);
+            }
             application = new JobApplication();
             application.setUser(user);
         }

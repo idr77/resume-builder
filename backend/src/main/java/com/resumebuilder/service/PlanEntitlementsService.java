@@ -1,0 +1,353 @@
+package com.resumebuilder.service;
+
+import com.resumebuilder.dto.EntitlementsResponse;
+import com.resumebuilder.entity.User;
+import com.resumebuilder.entity.UserTokensQuota;
+import com.resumebuilder.exception.FeatureLockedException;
+import com.resumebuilder.repository.UserApiKeyRepository;
+import com.resumebuilder.repository.UserRepository;
+import com.resumebuilder.repository.UserTokensQuotaRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.*;
+
+@Service
+public class PlanEntitlementsService {
+
+    public static final int UNLIMITED = -1;
+
+    private static final Set<String> PRO_ONLY_AI_FEATURES = Set.of(
+            "GLOBAL_OPTIMIZE",
+            "TRANSLATE_CV",
+            "COVER_LETTER",
+            "INTERVIEW_PREP",
+            "SALARY_ESTIMATE",
+            "ATS_ADVISOR",
+            "CHAT_MULTIMODAL"
+    );
+
+    private static final List<String> FREE_TEMPLATES = List.of("classic");
+    private static final List<String> PRO_TEMPLATES = List.of("classic", "modern", "executive");
+
+    private static final List<String> FREE_COLORS = List.of("slate", "navy");
+    private static final List<String> PRO_COLORS = List.of("slate", "navy", "emerald", "indigo", "burgundy");
+
+    private static final List<String> FREE_MODELS = List.of("gemini-3.5-flash-lite", "gemini-4-hydrogen");
+    private static final List<String> PRO_MODELS = List.of("gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-argon");
+
+    private final UserRepository userRepository;
+    private final UserTokensQuotaRepository quotaRepository;
+    private final UserApiKeyRepository apiKeyRepository;
+
+    @Value("${app.freemium.enabled:false}")
+    private boolean freemiumEnabled;
+
+    @Value("${app.freemium.free-global-ai-enabled:true}")
+    private boolean freeGlobalAiEnabled;
+
+    @Value("${app.freemium.free-token-allowance:30000}")
+    private int freeTokenAllowance;
+
+    @Value("${app.freemium.pro-token-allowance:500000}")
+    private int proTokenAllowance;
+
+    @Value("${app.freemium.free-max-versions:2}")
+    private int freeMaxVersions;
+
+    @Value("${app.freemium.free-max-applications:5}")
+    private int freeMaxApplications;
+
+    @Value("${app.admin.emails:}")
+    private String adminEmailsRaw;
+
+    @Value("${app.stripe.secret-key:}")
+    private String stripeSecretKey;
+
+    public PlanEntitlementsService(UserRepository userRepository,
+                                   UserTokensQuotaRepository quotaRepository,
+                                   UserApiKeyRepository apiKeyRepository) {
+        this.userRepository = userRepository;
+        this.quotaRepository = quotaRepository;
+        this.apiKeyRepository = apiKeyRepository;
+    }
+
+    public boolean isFreemiumEnabled() {
+        return freemiumEnabled;
+    }
+
+    public boolean isFreeGlobalAiEnabled() {
+        return freeGlobalAiEnabled;
+    }
+
+    public int getFreeTokenAllowance() {
+        return freeTokenAllowance;
+    }
+
+    public int getProTokenAllowance() {
+        return proTokenAllowance;
+    }
+
+    public boolean isStripeConfigured() {
+        return stripeSecretKey != null && !stripeSecretKey.trim().isEmpty();
+    }
+
+    public boolean isConfiguredAdminEmail(String email) {
+        if (email == null || email.isBlank() || adminEmailsRaw == null || adminEmailsRaw.isBlank()) {
+            return false;
+        }
+        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        for (String candidate : adminEmailsRaw.split(",")) {
+            if (candidate.trim().toLowerCase(Locale.ROOT).equals(normalized)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Synchronizes ROLE_ADMIN and complimentary PRO status for emails configured in APP_ADMIN_EMAILS.
+     */
+    @Transactional
+    public User syncAdminBootstrapIfNeeded(User user) {
+        if (user == null) {
+            return null;
+        }
+        if (isConfiguredAdminEmail(user.getEmail())) {
+            if (!"ROLE_ADMIN".equals(user.getRole())) {
+                user.setRole("ROLE_ADMIN");
+                user.setUpdatedAt(OffsetDateTime.now());
+                user = userRepository.save(user);
+            }
+            UserTokensQuota quota = getOrCreateQuota(user);
+            if (!quota.isEffectivePro(OffsetDateTime.now())) {
+                grantComplimentaryPro(quota, proTokenAllowance, null);
+                quotaRepository.save(quota);
+            }
+        }
+        return user;
+    }
+
+    @Transactional
+    public UserTokensQuota getOrCreateQuota(User user) {
+        UserTokensQuota quota = quotaRepository.findByUserId(user.getId())
+                .orElseGet(() -> {
+                    UserTokensQuota created = new UserTokensQuota(user, freeTokenAllowance, "FREE");
+                    created.setPlanTier("FREE");
+                    created.setBillingCycle("NONE");
+                    created.setMonthlyTokenLimit(freeTokenAllowance);
+                    return quotaRepository.save(created);
+                });
+        return refreshMonthlyQuotaIfDue(quota);
+    }
+
+    @Transactional
+    public UserTokensQuota getOrCreateQuota(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
+        return getOrCreateQuota(user);
+    }
+
+    /**
+     * Resets monthly PRO token balance automatically when quotaResetAt has passed.
+     */
+    @Transactional
+    public UserTokensQuota refreshMonthlyQuotaIfDue(UserTokensQuota quota) {
+        OffsetDateTime now = OffsetDateTime.now();
+        if (quota.isEffectivePro(now)) {
+            if (quota.getQuotaResetAt() == null) {
+                quota.setQuotaResetAt(now.plusMonths(1));
+                quota.setMonthlyTokenLimit(proTokenAllowance);
+                quota.setUpdatedAt(now);
+                return quotaRepository.save(quota);
+            }
+            if (!quota.getQuotaResetAt().isAfter(now)) {
+                quota.setTokenBalance(quota.getMonthlyTokenLimit() != null && quota.getMonthlyTokenLimit() > 0
+                        ? quota.getMonthlyTokenLimit()
+                        : proTokenAllowance);
+                quota.setQuotaResetAt(now.plusMonths(1));
+                quota.setUpdatedAt(now);
+                return quotaRepository.save(quota);
+            }
+        }
+        return quota;
+    }
+
+    public void grantComplimentaryPro(UserTokensQuota quota, int tokenAllowance, OffsetDateTime expiresAt) {
+        OffsetDateTime now = OffsetDateTime.now();
+        quota.setPlanTier("PRO");
+        quota.setSubscriptionStatus("PRO");
+        quota.setBillingCycle("COMPLIMENTARY");
+        quota.setGrantedByAdmin(true);
+        quota.setCancelAtPeriodEnd(false);
+        quota.setSubscriptionEndsAt(expiresAt);
+        quota.setMonthlyTokenLimit(tokenAllowance);
+        quota.setTokenBalance(Math.max(quota.getTokenBalance() != null ? quota.getTokenBalance() : 0, tokenAllowance));
+        quota.setQuotaResetAt(now.plusMonths(1));
+        quota.setUpdatedAt(now);
+    }
+
+    public void revokeToFree(UserTokensQuota quota, Integer customBalance) {
+        OffsetDateTime now = OffsetDateTime.now();
+        quota.setPlanTier("FREE");
+        quota.setSubscriptionStatus("FREE");
+        quota.setBillingCycle("NONE");
+        quota.setGrantedByAdmin(false);
+        quota.setCancelAtPeriodEnd(false);
+        quota.setSubscriptionEndsAt(null);
+        quota.setQuotaResetAt(null);
+        quota.setMonthlyTokenLimit(freeTokenAllowance);
+        if (customBalance != null) {
+            quota.setTokenBalance(Math.max(0, customBalance));
+        } else {
+            int current = quota.getTokenBalance() != null ? quota.getTokenBalance() : 0;
+            quota.setTokenBalance(Math.min(current, freeTokenAllowance));
+        }
+        quota.setUpdatedAt(now);
+    }
+
+    @Transactional
+    public EntitlementsResponse getEntitlements(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
+        user = syncAdminBootstrapIfNeeded(user);
+        UserTokensQuota quota = getOrCreateQuota(user);
+
+        boolean effectivePro = !freemiumEnabled || quota.isEffectivePro(OffsetDateTime.now());
+        boolean isAdmin = "ROLE_ADMIN".equals(user.getRole());
+        boolean hasPersonalKey = !apiKeyRepository.findByUserId(userId).isEmpty();
+
+        Map<String, Boolean> features = new LinkedHashMap<>();
+        features.put("templates_premium", effectivePro);
+        features.put("colors_premium", effectivePro);
+        features.put("unlimited_versions", effectivePro);
+        features.put("version_locking", effectivePro);
+        features.put("unlimited_applications", effectivePro);
+        features.put("global_optimize", effectivePro);
+        features.put("translate_cv", effectivePro);
+        features.put("cover_letter", effectivePro);
+        features.put("ats_advisor", effectivePro);
+        features.put("interview_prep", effectivePro);
+        features.put("salary_estimate", effectivePro);
+        features.put("skills_dossier", effectivePro);
+        features.put("onenote_export", effectivePro);
+        features.put("chat_multimodal", effectivePro);
+        features.put("advanced_ai_models", effectivePro);
+
+        return new EntitlementsResponse(
+                quota.isEffectivePro(OffsetDateTime.now()) ? "PRO" : "FREE",
+                quota.getSubscriptionStatus(),
+                quota.getBillingCycle(),
+                effectivePro,
+                isAdmin,
+                freemiumEnabled,
+                freeGlobalAiEnabled,
+                isStripeConfigured(),
+                hasPersonalKey,
+                Boolean.TRUE.equals(quota.getGrantedByAdmin()),
+                Boolean.TRUE.equals(quota.getCancelAtPeriodEnd()),
+                quota.getTokenBalance() != null ? quota.getTokenBalance() : 0,
+                quota.getMonthlyTokenLimit() != null ? quota.getMonthlyTokenLimit() : freeTokenAllowance,
+                quota.getQuotaResetAt(),
+                quota.getSubscriptionEndsAt(),
+                effectivePro ? UNLIMITED : freeMaxVersions,
+                effectivePro ? UNLIMITED : freeMaxApplications,
+                effectivePro ? PRO_TEMPLATES : FREE_TEMPLATES,
+                effectivePro ? PRO_COLORS : FREE_COLORS,
+                effectivePro ? PRO_MODELS : FREE_MODELS,
+                features
+        );
+    }
+
+    @Transactional
+    public void assertCanCreateVersion(UUID userId, long currentVersionCount) {
+        if (!freemiumEnabled) {
+            return;
+        }
+        UserTokensQuota quota = getOrCreateQuota(userId);
+        if (quota.isEffectivePro(OffsetDateTime.now())) {
+            return;
+        }
+        if (currentVersionCount >= freeMaxVersions) {
+            throw new FeatureLockedException(
+                    "VERSION_LIMIT_REACHED",
+                    "unlimited_versions",
+                    freeMaxVersions,
+                    "Le plan Gratuit est limité à " + freeMaxVersions + " versions de CV dans le Cloud. Passez à Pro pour des versions illimitées."
+            );
+        }
+    }
+
+    @Transactional
+    public void assertCanCreateApplication(UUID userId, long currentApplicationCount) {
+        if (!freemiumEnabled) {
+            return;
+        }
+        UserTokensQuota quota = getOrCreateQuota(userId);
+        if (quota.isEffectivePro(OffsetDateTime.now())) {
+            return;
+        }
+        if (currentApplicationCount >= freeMaxApplications) {
+            throw new FeatureLockedException(
+                    "APPLICATION_LIMIT_REACHED",
+                    "unlimited_applications",
+                    freeMaxApplications,
+                    "Le plan Gratuit est limité à " + freeMaxApplications + " candidatures actives. Passez à Pro pour un suivi illimité."
+            );
+        }
+    }
+
+    /**
+     * Option A BYOK enforcement:
+     * Personal API keys bypass token balance consumption on Free features,
+     * but PRO-only features, multimodal attachments, and advanced models remain locked to PRO.
+     */
+    @Transactional
+    public void assertCanUseAiFeature(UUID userId, String featureUsed, String model, boolean hasAttachments) {
+        if (!freemiumEnabled) {
+            return;
+        }
+        UserTokensQuota quota = getOrCreateQuota(userId);
+        if (quota.isEffectivePro(OffsetDateTime.now())) {
+            return;
+        }
+
+        String normalizedFeature = normalizeFeature(featureUsed);
+        if (PRO_ONLY_AI_FEATURES.contains(normalizedFeature)) {
+            throw new FeatureLockedException(
+                    "FEATURE_REQUIRES_PRO",
+                    normalizedFeature.toLowerCase(Locale.ROOT),
+                    "Cette fonctionnalité IA avancée est réservée au plan Pro."
+            );
+        }
+
+        if (hasAttachments) {
+            throw new FeatureLockedException(
+                    "FEATURE_REQUIRES_PRO",
+                    "chat_multimodal",
+                    "Les pièces jointes multimodales dans le Coach IA sont réservées au plan Pro."
+            );
+        }
+
+        if (model != null && !model.isBlank()) {
+            String normalizedModel = model.trim().toLowerCase(Locale.ROOT);
+            boolean allowed = FREE_MODELS.stream().anyMatch(m -> m.equalsIgnoreCase(normalizedModel));
+            if (!allowed) {
+                throw new FeatureLockedException(
+                        "FEATURE_REQUIRES_PRO",
+                        "advanced_ai_models",
+                        "Le modèle IA sélectionné est réservé au plan Pro. Utilisez gemini-4-hydrogen ou gemini-3.5-flash-lite en mode Gratuit."
+                );
+            }
+        }
+    }
+
+    public static String normalizeFeature(String featureUsed) {
+        if (featureUsed == null || featureUsed.isBlank()) {
+            return "AI_REQUEST";
+        }
+        return featureUsed.trim().toUpperCase(Locale.ROOT);
+    }
+}

@@ -7,10 +7,12 @@ import com.resumebuilder.dto.ForgotPasswordRequest;
 import com.resumebuilder.dto.ResetPasswordRequest;
 import com.resumebuilder.dto.ValidateResetTokenRequest;
 import com.resumebuilder.entity.User;
-import com.resumebuilder.entity.UserTokensQuota;
+import com.resumebuilder.exception.RateLimitExceededException;
 import com.resumebuilder.repository.UserRepository;
-import com.resumebuilder.repository.UserTokensQuotaRepository;
 import com.resumebuilder.service.PasswordResetService;
+import com.resumebuilder.service.PlanEntitlementsService;
+import com.resumebuilder.service.RateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -21,49 +23,56 @@ import java.util.Map;
 public class AuthController {
 
     private final UserRepository userRepository;
-    private final UserTokensQuotaRepository quotaRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
     private final PasswordResetService passwordResetService;
+    private final PlanEntitlementsService entitlementsService;
+    private final RateLimitService rateLimitService;
 
-    public AuthController(UserRepository userRepository, 
-                          UserTokensQuotaRepository quotaRepository,
-                          PasswordEncoder passwordEncoder, 
+    public AuthController(UserRepository userRepository,
+                          PasswordEncoder passwordEncoder,
                           JwtUtils jwtUtils,
-                          PasswordResetService passwordResetService) {
+                          PasswordResetService passwordResetService,
+                          PlanEntitlementsService entitlementsService,
+                          RateLimitService rateLimitService) {
         this.userRepository = userRepository;
-        this.quotaRepository = quotaRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtils = jwtUtils;
         this.passwordResetService = passwordResetService;
+        this.entitlementsService = entitlementsService;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping("/signup")
     @org.springframework.transaction.annotation.Transactional
-    public ResponseEntity<?> registerUser(@RequestBody AuthRequest signupRequest) {
+    public ResponseEntity<?> registerUser(@RequestBody AuthRequest signupRequest, HttpServletRequest request) {
+        try {
+            rateLimitService.checkSignupRateLimit(extractClientIp(request));
+        } catch (RateLimitExceededException ex) {
+            return ResponseEntity.status(429).body(Map.of(
+                    "error", ex.getMessage(),
+                    "code", "RATE_LIMIT_EXCEEDED"
+            ));
+        }
+
         User existing = userRepository.findByEmail(signupRequest.email()).orElse(null);
         if (existing != null) {
             if (passwordEncoder.matches(signupRequest.password(), existing.getPasswordHash())) {
-                if (quotaRepository.findByUserId(existing.getId()).isEmpty()) {
-                    quotaRepository.save(new UserTokensQuota(existing, 50000, "FREE"));
-                }
-                String token = jwtUtils.generateToken(existing.getEmail(), existing.getId());
-                return ResponseEntity.ok(new AuthResponse(token, existing.getId(), existing.getEmail()));
+                existing = entitlementsService.syncAdminBootstrapIfNeeded(existing);
+                entitlementsService.getOrCreateQuota(existing);
+                String token = jwtUtils.generateToken(existing.getEmail(), existing.getId(), existing.getRole());
+                return ResponseEntity.ok(new AuthResponse(token, existing.getId(), existing.getEmail(), existing.getRole()));
             }
             return ResponseEntity.badRequest().body(Map.of("error", "Cet email est déjà utilisé."));
         }
 
-        // Create user
         User user = new User(signupRequest.email(), passwordEncoder.encode(signupRequest.password()));
         User savedUser = userRepository.save(user);
+        savedUser = entitlementsService.syncAdminBootstrapIfNeeded(savedUser);
+        entitlementsService.getOrCreateQuota(savedUser);
 
-        // Initialize free quota (50k tokens)
-        UserTokensQuota quota = new UserTokensQuota(savedUser, 50000, "FREE");
-        quotaRepository.save(quota);
-
-        // Generate JWT
-        String token = jwtUtils.generateToken(savedUser.getEmail(), savedUser.getId());
-        return ResponseEntity.ok(new AuthResponse(token, savedUser.getId(), savedUser.getEmail()));
+        String token = jwtUtils.generateToken(savedUser.getEmail(), savedUser.getId(), savedUser.getRole());
+        return ResponseEntity.ok(new AuthResponse(token, savedUser.getId(), savedUser.getEmail(), savedUser.getRole()));
     }
 
     @PostMapping("/login")
@@ -75,8 +84,11 @@ public class AuthController {
             return ResponseEntity.status(401).body(Map.of("error", "Email ou mot de passe incorrect."));
         }
 
-        String token = jwtUtils.generateToken(user.getEmail(), user.getId());
-        return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail()));
+        user = entitlementsService.syncAdminBootstrapIfNeeded(user);
+        entitlementsService.getOrCreateQuota(user);
+
+        String token = jwtUtils.generateToken(user.getEmail(), user.getId(), user.getRole());
+        return ResponseEntity.ok(new AuthResponse(token, user.getId(), user.getEmail(), user.getRole()));
     }
 
     @PostMapping("/forgot-password")
@@ -114,5 +126,16 @@ public class AuthController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    private String extractClientIp(HttpServletRequest request) {
+        if (request == null) {
+            return "unknown";
+        }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }

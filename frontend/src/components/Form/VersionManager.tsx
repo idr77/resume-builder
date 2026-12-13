@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiService, type SavedVersion } from '../../utils/apiService';
+import { BillingApiError } from '../../types/billing';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import {
   UNDO_TOAST_DURATION_MS,
@@ -61,6 +63,7 @@ export default function VersionManager({
   initialVersions,
 }: Props) {
   const [versions, setVersions] = useState<SavedVersion[]>(initialVersions ?? []);
+  const { openUpgradeModal } = useEntitlements();
   const [newVersionName, setNewVersionName] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isCloud, setIsCloud] = useState(false);
@@ -408,8 +411,12 @@ export default function VersionManager({
           buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
         );
       } catch (err) {
-        setVersionError(err instanceof Error ? err.message : 'network');
-        showNotification(isFrench ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed', 'error');
+        if (err instanceof BillingApiError) {
+          openUpgradeModal('unlimited_versions', err.message);
+        } else {
+          setVersionError(err instanceof Error ? err.message : 'network');
+          showNotification(isFrench ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed', 'error');
+        }
       } finally {
         setIsLoading(false);
       }
@@ -475,8 +482,12 @@ export default function VersionManager({
           'success',
           buildNextStepAction('editor', 'Éditer le CV', 'Edit CV')
         );
-      } catch {
-        showNotification(isFrench ? 'Échec de duplication Cloud' : 'Cloud duplication failed', 'error');
+      } catch (err) {
+        if (err instanceof BillingApiError) {
+          openUpgradeModal('unlimited_versions', err.message);
+        } else {
+          showNotification(isFrench ? 'Échec de duplication Cloud' : 'Cloud duplication failed', 'error');
+        }
       } finally {
         setIsLoading(false);
       }

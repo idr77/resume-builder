@@ -6,8 +6,9 @@ import com.resumebuilder.config.SecurityConfig;
 import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.repository.UserRepository;
-import com.resumebuilder.repository.UserTokensQuotaRepository;
 import com.resumebuilder.service.PasswordResetService;
+import com.resumebuilder.service.PlanEntitlementsService;
+import com.resumebuilder.service.RateLimitService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -43,7 +44,10 @@ class HealthAndAuthWebMvcTest {
     private UserRepository userRepository;
 
     @MockitoBean
-    private UserTokensQuotaRepository quotaRepository;
+    private PlanEntitlementsService entitlementsService;
+
+    @MockitoBean
+    private RateLimitService rateLimitService;
 
     @MockitoBean
     private JwtUtils jwtUtils;
@@ -67,8 +71,9 @@ class HealthAndAuthWebMvcTest {
             u.setId(userId);
             return u;
         });
-        when(quotaRepository.save(any(UserTokensQuota.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(jwtUtils.generateToken("new@example.com", userId)).thenReturn("mock-jwt-token");
+        when(entitlementsService.syncAdminBootstrapIfNeeded(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(entitlementsService.getOrCreateQuota(any(User.class))).thenReturn(new UserTokensQuota());
+        when(jwtUtils.generateToken("new@example.com", userId, "ROLE_USER")).thenReturn("mock-jwt-token");
 
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -97,7 +102,9 @@ class HealthAndAuthWebMvcTest {
         User existing = new User("jane@example.com", passwordEncoder.encode("Secret123!"));
         existing.setId(userId);
         when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(existing));
-        when(jwtUtils.generateToken("jane@example.com", userId)).thenReturn("valid-jwt");
+        when(entitlementsService.syncAdminBootstrapIfNeeded(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(entitlementsService.getOrCreateQuota(any(User.class))).thenReturn(new UserTokensQuota());
+        when(jwtUtils.generateToken("jane@example.com", userId, "ROLE_USER")).thenReturn("valid-jwt");
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

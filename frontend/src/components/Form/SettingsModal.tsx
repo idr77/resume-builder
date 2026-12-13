@@ -21,7 +21,11 @@ import {
   Sparkles,
   Settings,
   Trash2,
+  Crown,
+  ExternalLink,
 } from 'lucide-react';
+import { useEntitlements } from '../Billing/EntitlementsContext';
+import { AdminUsersSection } from '../Billing/AdminUsersSection';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
 import { ErrorState } from '../Common/ErrorState';
@@ -70,7 +74,37 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [uiMode, setUiMode] = useState<UiMode>(() => getUiMode());
+  const [isOpeningPortal, setIsOpeningPortal] = useState(false);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const {
+    entitlements,
+    isPro,
+    isAdmin,
+    freemiumEnabled,
+    stripeConfigured,
+    openUpgradeModal,
+    refreshEntitlements,
+  } = useEntitlements();
+
+  const handleOpenBillingPortal = async () => {
+    setIsOpeningPortal(true);
+    try {
+      const { url } = await apiService.createPortalSession();
+      if (url) {
+        window.location.href = url;
+      }
+    } catch (err: any) {
+      pushToast({
+        variant: 'error',
+        message:
+          err?.message ||
+          (language === 'fr'
+            ? 'Impossible d’ouvrir le portail de facturation.'
+            : 'Could not open billing portal.'),
+      });
+      setIsOpeningPortal(false);
+    }
+  };
 
   const calculateStorageSizes = () => {
     let total = 0;
@@ -595,6 +629,105 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           </div>
         )}
       </div>
+
+      {/* Section: Subscription & AI Credits (Cloud authenticated) */}
+      {isServerOnline && isLoggedIn && (
+        <div className="p-4 rounded-[var(--radius-card)] bg-surface-subtle/60 dark:bg-gray-850 border border-border-default dark:border-gray-700 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AppIcon
+                icon={Crown}
+                size={16}
+                className={isPro ? 'text-amber-500 shrink-0' : 'text-ink-muted dark:text-gray-400 shrink-0'}
+              />
+              <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100">
+                {language === 'fr' ? 'Abonnement & Crédits IA' : 'Subscription & AI Credits'}
+              </h3>
+            </div>
+            <span
+              className={`px-2 py-0.5 text-[11px] font-semibold rounded-full ${
+                entitlements.planTier === 'PRO'
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              {entitlements.planTier === 'PRO'
+                ? entitlements.grantedByAdmin
+                  ? language === 'fr'
+                    ? 'PRO (Offert)'
+                    : 'PRO (Complimentary)'
+                  : 'PRO'
+                : language === 'fr'
+                  ? 'GRATUIT'
+                  : 'FREE'}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-ink-secondary dark:text-gray-300">
+                {language === 'fr' ? 'Solde de jetons IA serveur' : 'Server AI token balance'}
+              </span>
+              <span className="font-mono font-medium text-ink-primary dark:text-gray-100">
+                {entitlements.tokenBalance.toLocaleString()} / {entitlements.monthlyTokenLimit.toLocaleString()}
+              </span>
+            </div>
+            <div className="w-full h-2 rounded-full bg-white dark:bg-gray-900 border border-border-subtle dark:border-gray-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{
+                  width: `${
+                    entitlements.monthlyTokenLimit > 0
+                      ? Math.min(100, Math.round((entitlements.tokenBalance / entitlements.monthlyTokenLimit) * 100))
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {freemiumEnabled && !isPro && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  openUpgradeModal(null);
+                }}
+                className={MODAL_PRIMARY_BTN_CLASS}
+              >
+                <AppIcon icon={Crown} size={14} />
+                <span>{language === 'fr' ? 'Passer à Pro' : 'Upgrade to Pro'}</span>
+              </button>
+            )}
+            {isPro && stripeConfigured && !entitlements.grantedByAdmin && (
+              <button
+                type="button"
+                onClick={handleOpenBillingPortal}
+                disabled={isOpeningPortal}
+                className={MODAL_SECONDARY_BTN_CLASS}
+              >
+                {isOpeningPortal ? (
+                  <AppIcon icon={Loader2} size={14} className="animate-spin" />
+                ) : (
+                  <AppIcon icon={ExternalLink} size={14} />
+                )}
+                <span>{language === 'fr' ? 'Gérer mon abonnement' : 'Manage subscription'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Section: Admin Panel (strictly visible to ROLE_ADMIN) */}
+      {isServerOnline && isLoggedIn && isAdmin && (
+        <AdminUsersSection
+          language={language}
+          onPlanUpdated={() => {
+            refreshEntitlements();
+          }}
+        />
+      )}
 
       {/* Section: Gemini API Key */}
       <div>

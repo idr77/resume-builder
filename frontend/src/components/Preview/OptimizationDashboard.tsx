@@ -4,6 +4,8 @@ import { deduplicateSynonyms } from '../../utils/atsOptimizer';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
 import { extractKeywordsWithGemini, generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
 import { apiService } from '../../utils/apiService';
+import { BillingApiError } from '../../types/billing';
+import { useEntitlements } from '../Billing/EntitlementsContext';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -61,6 +63,7 @@ export default function OptimizationDashboard({
   const lang = data.language;
   const isFrench = lang === 'fr';
   const isSimpleMode = uiMode === 'simple';
+  const { openUpgradeModal } = useEntitlements();
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
@@ -173,7 +176,7 @@ export default function OptimizationDashboard({
 
       let response = '';
       if (isCloudConnected) {
-        response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI');
+        response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', undefined, undefined, 'ATS_ADVISOR');
       } else {
         response = await generateAtsAdviceWithGemini(apiKey!, systemPrompt, userPrompt);
       }
@@ -190,7 +193,11 @@ export default function OptimizationDashboard({
           : undefined,
       });
     } catch (err: any) {
-      setAdviceError(err.message || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
+      if (err instanceof BillingApiError) {
+        openUpgradeModal('ats_advisor', err.message);
+      } else {
+        setAdviceError(err.message || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
+      }
     } finally {
       setIsGeneratingAdvice(false);
     }
@@ -238,7 +245,7 @@ export default function OptimizationDashboard({
  
         Description de poste : ${data.targetJobDescription}`;
 
-        let response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI');
+        let response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', undefined, undefined, 'ATS_EXTRACT');
 
         const startIdx = response.indexOf('[');
         const endIdx = response.lastIndexOf(']');

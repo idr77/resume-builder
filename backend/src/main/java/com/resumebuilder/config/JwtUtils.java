@@ -33,9 +33,15 @@ public class JwtUtils {
     }
 
     public String generateToken(String email, UUID userId) {
+        return generateToken(email, userId, "ROLE_USER");
+    }
+
+    public String generateToken(String email, UUID userId, String role) {
+        String safeRole = (role != null && !role.isBlank()) ? role : "ROLE_USER";
         return Jwts.builder()
                 .subject(email)
                 .claim("userId", userId.toString())
+                .claim("role", safeRole)
                 .issuedAt(new Date())
                 .expiration(new Date((new Date()).getTime() + jwtExpirationMs))
                 .signWith(getSigningKey())
@@ -58,6 +64,16 @@ public class JwtUtils {
                 .parseSignedClaims(token)
                 .getPayload();
         return claims.get("userId", String.class);
+    }
+
+    public String getRoleFromToken(String token) {
+        Claims claims = Jwts.parser()
+                .verifyWith(getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+        String role = claims.get("role", String.class);
+        return (role != null && !role.isBlank()) ? role : "ROLE_USER";
     }
 
     public boolean validateToken(String token) {

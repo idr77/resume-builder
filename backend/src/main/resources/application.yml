@@ -45,6 +45,24 @@ app:
   security:
     global-gemini-key: ${GEMINI_API_KEY:} # Populated from environment variables
     encryption-key: ${AES_MASTER_KEY}
+  admin:
+    emails: ${APP_ADMIN_EMAILS:}
+  freemium:
+    enabled: ${APP_FREEMIUM_ENABLED:false}
+    free-global-ai-enabled: ${APP_FREE_GLOBAL_AI_ENABLED:true}
+    free-token-allowance: ${APP_FREE_TOKEN_ALLOWANCE:30000}
+    pro-token-allowance: ${APP_PRO_TOKEN_ALLOWANCE:500000}
+    global-daily-token-cap: ${APP_GLOBAL_DAILY_TOKEN_CAP:500000}
+    free-max-versions: ${APP_FREE_MAX_VERSIONS:2}
+    free-max-applications: ${APP_FREE_MAX_APPLICATIONS:5}
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    price-pro-monthly: ${STRIPE_PRICE_PRO_MONTHLY:}
+    price-pro-quarterly: ${STRIPE_PRICE_PRO_QUARTERLY:}
+    price-pro-yearly: ${STRIPE_PRICE_PRO_YEARLY:}
+    success-url: ${APP_FRONTEND_URL:http://localhost:5173}?billing=success
+    cancel-url: ${APP_FRONTEND_URL:http://localhost:5173}?billing=cancel
 
 server:
   port: 8080

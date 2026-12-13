@@ -3,9 +3,11 @@ package com.resumebuilder.controller;
 import com.resumebuilder.entity.Resume;
 import com.resumebuilder.entity.ResumeVersion;
 import com.resumebuilder.entity.User;
+import com.resumebuilder.exception.FeatureLockedException;
 import com.resumebuilder.repository.ResumeRepository;
 import com.resumebuilder.repository.ResumeVersionRepository;
 import com.resumebuilder.repository.UserRepository;
+import com.resumebuilder.service.PlanEntitlementsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -20,13 +22,16 @@ public class ResumeController {
     private final ResumeRepository resumeRepository;
     private final ResumeVersionRepository versionRepository;
     private final UserRepository userRepository;
+    private final PlanEntitlementsService entitlementsService;
 
     public ResumeController(ResumeRepository resumeRepository,
                             ResumeVersionRepository versionRepository,
-                            UserRepository userRepository) {
+                            UserRepository userRepository,
+                            PlanEntitlementsService entitlementsService) {
         this.resumeRepository = resumeRepository;
         this.versionRepository = versionRepository;
         this.userRepository = userRepository;
+        this.entitlementsService = entitlementsService;
     }
 
     private UUID getAuthenticatedUserId() {
@@ -96,6 +101,19 @@ public class ResumeController {
                 versionRepository.deleteAll(existingList.subList(1, existingList.size()));
             }
         } else {
+            try {
+                long existingCount = versionRepository.countByUserId(userId);
+                entitlementsService.assertCanCreateVersion(userId, existingCount);
+            } catch (FeatureLockedException ex) {
+                Map<String, Object> body = new LinkedHashMap<>();
+                body.put("error", ex.getMessage());
+                body.put("code", ex.getCode());
+                body.put("feature", ex.getFeature());
+                if (ex.getLimit() != null) {
+                    body.put("limit", ex.getLimit());
+                }
+                return ResponseEntity.status(403).body(body);
+            }
             version = new ResumeVersion();
             version.setResume(resume);
             version.setVersionName(versionName);

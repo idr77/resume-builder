@@ -21,4 +21,7 @@ public interface ResumeVersionRepository extends JpaRepository<ResumeVersion, UU
 
     @Query("SELECT rv FROM ResumeVersion rv WHERE rv.resume.user.id = :userId AND rv.versionName = :versionName ORDER BY rv.createdAt DESC")
     List<ResumeVersion> findAllByUserIdAndVersionName(@Param("userId") UUID userId, @Param("versionName") String versionName);
+
+    @Query("SELECT COUNT(rv) FROM ResumeVersion rv WHERE rv.resume.user.id = :userId")
+    long countByUserId(@Param("userId") UUID userId);
 }

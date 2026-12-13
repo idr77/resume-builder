@@ -1,11 +1,15 @@
 package com.resumebuilder.controller;
 
+import com.resumebuilder.exception.FeatureLockedException;
+import com.resumebuilder.exception.QuotaLimitExceededException;
+import com.resumebuilder.exception.RateLimitExceededException;
 import com.resumebuilder.service.AiGatewayService;
 import com.resumebuilder.service.llm.LlmAttachment;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +34,6 @@ public class LlmController {
         return value instanceof String s ? s : null;
     }
 
-    @SuppressWarnings("unchecked")
     private static List<LlmAttachment> parseAttachments(Object rawAttachments) {
         if (!(rawAttachments instanceof List<?> items)) {
             return List.of();
@@ -74,6 +77,7 @@ public class LlmController {
         String provider = (rawProvider != null && !rawProvider.isBlank()) ? rawProvider : "GEMINI";
         String apiKey = asString(payload.get("apiKey"));
         String model = asString(payload.get("model"));
+        String featureUsed = asString(payload.get("featureUsed"));
         List<LlmAttachment> attachments = parseAttachments(payload.get("attachments"));
 
         if ((userPrompt == null || userPrompt.trim().isEmpty()) && attachments.isEmpty()) {
@@ -90,12 +94,34 @@ public class LlmController {
                 userPrompt != null ? userPrompt : "",
                 provider,
                 model,
-                attachments
+                attachments,
+                featureUsed
             );
             return ResponseEntity.ok(Map.of("response", aiResponse));
+        } catch (FeatureLockedException ex) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", ex.getMessage());
+            body.put("code", ex.getCode());
+            if (ex.getFeature() != null) {
+                body.put("feature", ex.getFeature());
+            }
+            return ResponseEntity.status(403).body(body);
+        } catch (QuotaLimitExceededException ex) {
+            int status = "GLOBAL_AI_CAP_REACHED".equals(ex.getCode()) ? 503 : 402;
+            return ResponseEntity.status(status).body(Map.of(
+                    "error", ex.getMessage(),
+                    "code", ex.getCode()
+            ));
+        } catch (RateLimitExceededException ex) {
+            return ResponseEntity.status(429).body(Map.of(
+                    "error", ex.getMessage(),
+                    "code", "RATE_LIMIT_EXCEEDED"
+            ));
         } catch (IllegalStateException ex) {
-            // Insufficient quota (tokens balance exhausted)
-            return ResponseEntity.status(402).body(Map.of("error", ex.getMessage()));
+            return ResponseEntity.status(402).body(Map.of(
+                    "error", ex.getMessage(),
+                    "code", "QUOTA_EXCEEDED"
+            ));
         } catch (Exception ex) {
             return ResponseEntity.status(500).body(Map.of("error", "L'appel de l'API d'IA a échoué: " + ex.getMessage()));
         }
