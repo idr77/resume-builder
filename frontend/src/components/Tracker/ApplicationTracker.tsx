@@ -59,6 +59,16 @@ const CARD_SURFACE_CLASS =
 const SECONDARY_BUTTON_CLASS =
   'inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border border-border-default dark:border-gray-700 px-3 py-1.5 rounded-[var(--radius-control)] hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
+const readLocalApplications = (): JobApplication[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const stored = localStorage.getItem('ats_applications_tracker');
+    return stored ? (JSON.parse(stored) as JobApplication[]) : [];
+  } catch {
+    return [];
+  }
+};
+
 export default function ApplicationTracker({
   activeResumeData,
   onSelectApplication,
@@ -67,12 +77,21 @@ export default function ApplicationTracker({
   uiMode = 'advanced',
 }: Props) {
   const isSimpleMode = uiMode === 'simple';
-  const [applications, setApplications] = useState<JobApplication[]>(initialApplications);
+  const [applications, setApplications] = useState<JobApplication[]>(() => {
+    if (initialApplications.length > 0) return initialApplications;
+    if (apiService.isLoggedIn()) {
+      return apiService.getCachedApplicationsSummary() ?? [];
+    }
+    return readLocalApplications();
+  });
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [isCloud, setIsCloud] = useState(false);
+  const [isCloud, setIsCloud] = useState(() =>
+    apiService.isLoggedIn() && apiService.getCachedApplicationsSummary() !== null
+  );
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingAppId, setLoadingAppId] = useState<string | null>(null);
   const [trackerError, setTrackerError] = useState('');
   const [openMenuAppId, setOpenMenuAppId] = useState<string | null>(null);
   const [pendingImportApps, setPendingImportApps] = useState<JobApplication[] | null>(null);
@@ -114,20 +133,22 @@ export default function ApplicationTracker({
   const loadApplications = async () => {
     setIsLoading(true);
     setTrackerError('');
-    try {
-      const online = await apiService.checkHealth();
-      if (online && apiService.isLoggedIn()) {
-        const cloudApps = await apiService.fetchApplications();
-        setApplications(cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id)));
+
+    if (apiService.isLoggedIn()) {
+      try {
+        const cloudApps = await apiService.fetchApplicationsSummary();
+        const visibleApps = cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id));
+        apiService.setCachedApplicationsSummary(visibleApps);
+        setApplications(visibleApps);
         setIsCloud(true);
         setIsLoading(false);
         return;
+      } catch (e) {
+        console.warn(
+          'Backend server offline or unauthenticated. Falling back to local applications tracker.',
+          e
+        );
       }
-    } catch (e) {
-      console.warn(
-        'Backend server offline or unauthenticated. Falling back to local applications tracker.',
-        e
-      );
     }
 
     // Local Storage Fallback
@@ -146,6 +167,34 @@ export default function ApplicationTracker({
       );
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleOpenApplication = async (app: JobApplication) => {
+    if (!isCloud || !apiService.isLoggedIn() || app.jobDescription !== undefined) {
+      onSelectApplication(app);
+      return;
+    }
+
+    const cachedDetail = apiService.getCachedApplicationDetail(app.id);
+    if (cachedDetail) {
+      onSelectApplication(cachedDetail);
+      return;
+    }
+
+    setLoadingAppId(app.id);
+    try {
+      const fullApp = await apiService.fetchApplicationById(app.id);
+      onSelectApplication(fullApp);
+    } catch {
+      pushToast({
+        variant: 'error',
+        message: isFrench
+          ? 'Impossible de charger le détail de la candidature'
+          : 'Unable to load application details',
+      });
+    } finally {
+      setLoadingAppId((prev) => (prev === app.id ? null : prev));
     }
   };
 
@@ -201,8 +250,10 @@ export default function ApplicationTracker({
       setIsLoading(true);
       try {
         const savedApp = await apiService.saveApplication(newApp);
-        const cloudApps = await apiService.fetchApplications();
-        setApplications(cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id)));
+        const cloudApps = await apiService.fetchApplicationsSummary();
+        const visibleApps = cloudApps.filter((a) => !pendingCloudDeletesRef.current.has(a.id));
+        apiService.setCachedApplicationsSummary(visibleApps);
+        setApplications(visibleApps);
         setCompanyName('');
         setRoleTitle('');
         setJobDescription('');
@@ -214,7 +265,7 @@ export default function ApplicationTracker({
             : `Application "${createdCompany}" added`,
           action: {
             label: isFrench ? 'Ouvrir la fiche' : 'Open details',
-            onClick: () => onSelectApplication(savedApp),
+            onClick: () => handleOpenApplication(savedApp),
           },
         });
       } catch {
@@ -323,8 +374,16 @@ export default function ApplicationTracker({
   };
 
   // Import / Export JSON Logic
-  const handleExportData = () => {
-    const dataStr = encodeURIComponent(JSON.stringify(applications, null, 2));
+  const handleExportData = async () => {
+    let exportApps = applications;
+    if (isCloud && apiService.isLoggedIn()) {
+      try {
+        exportApps = await apiService.fetchApplications();
+      } catch {
+        // Fallback to currently loaded list
+      }
+    }
+    const dataStr = encodeURIComponent(JSON.stringify(exportApps, null, 2));
     const a = document.createElement('a');
     a.href = 'data:text/json;charset=utf-8,' + dataStr;
     a.download = 'job_applications_tracker.json';
@@ -335,8 +394,8 @@ export default function ApplicationTracker({
       variant: 'success',
       message: isFrench ? 'Export JSON téléchargé' : 'JSON export downloaded',
       description: isFrench
-        ? `${applications.length} candidature(s) exportée(s).`
-        : `${applications.length} application(s) exported.`,
+        ? `${exportApps.length} candidature(s) exportée(s).`
+        : `${exportApps.length} application(s) exported.`,
     });
   };
 
@@ -378,7 +437,8 @@ export default function ApplicationTracker({
       setIsLoading(true);
       try {
         await apiService.syncApplications(imported);
-        const cloudApps = await apiService.fetchApplications();
+        const cloudApps = await apiService.fetchApplicationsSummary();
+        apiService.setCachedApplicationsSummary(cloudApps);
         setApplications(cloudApps);
         pushToast({
           variant: 'success',
@@ -695,7 +755,31 @@ export default function ApplicationTracker({
       </div>
 
       {/* Applications Responsive Grid */}
-      {applications.length === 0 ? (
+      {isLoading && applications.length === 0 ? (
+        <div
+          data-testid="tracker-loading-skeleton"
+          className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"
+          aria-busy="true"
+          aria-label={isFrench ? 'Chargement des candidatures...' : 'Loading applications...'}
+        >
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className={`${CARD_SURFACE_CLASS} p-4 space-y-3 animate-pulse`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-2 flex-1">
+                  <div className="h-4 w-2/3 rounded bg-surface-subtle dark:bg-gray-800" />
+                  <div className="h-3 w-1/2 rounded bg-surface-subtle dark:bg-gray-800" />
+                </div>
+                <div className="h-5 w-16 rounded-full bg-surface-subtle dark:bg-gray-800" />
+              </div>
+              <div className="h-3 w-3/4 rounded bg-surface-subtle dark:bg-gray-800" />
+              <div className="h-3 w-1/3 rounded bg-surface-subtle dark:bg-gray-800" />
+            </div>
+          ))}
+        </div>
+      ) : applications.length === 0 ? (
         <EmptyState
           icon={Briefcase}
           lang={language}
@@ -742,24 +826,29 @@ export default function ApplicationTracker({
             const stepSummary = getInterviewStepSummary(steps);
             const isMenuOpen = openMenuAppId === app.id;
             const hasSavedResume = Boolean(
-              app.resumeDataUsed && Object.keys(app.resumeDataUsed).length > 0
+              app.hasResumeDataUsed ||
+                (app.resumeDataUsed && Object.keys(app.resumeDataUsed).length > 0)
             );
+            const isOpeningThisCard = loadingAppId === app.id;
 
             return (
               <article
                 key={app.id}
                 data-testid={`tracker-card-${app.id}`}
-                onClick={() => onSelectApplication(app)}
+                onClick={() => handleOpenApplication(app)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    onSelectApplication(app);
+                    handleOpenApplication(app);
                   }
                 }}
                 tabIndex={0}
                 role="button"
+                aria-busy={isOpeningThisCard}
                 aria-label={`${app.companyName} — ${app.roleTitle}`}
-                className={`${CARD_SURFACE_CLASS} border-l-[3px] ${statusMeta.stripeClass} p-4 flex flex-col justify-between gap-3.5 cursor-pointer hover:border-border-strong dark:hover:border-gray-600 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent relative group`}
+                className={`${CARD_SURFACE_CLASS} border-l-[3px] ${statusMeta.stripeClass} p-4 flex flex-col justify-between gap-3.5 cursor-pointer hover:border-border-strong dark:hover:border-gray-600 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent relative group ${
+                  isOpeningThisCard ? 'opacity-70 pointer-events-none' : ''
+                }`}
               >
                 {/* Header: Company, Role, Status Pill & Protected Action Menu */}
                 <div className="flex items-start justify-between gap-2.5">
@@ -814,7 +903,7 @@ export default function ApplicationTracker({
                             onClick={(e) => {
                               e.stopPropagation();
                               setOpenMenuAppId(null);
-                              onSelectApplication(app);
+                              handleOpenApplication(app);
                             }}
                             className="w-full px-3 py-1.5 text-left text-xs font-medium text-ink-primary dark:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
                           >

@@ -29,16 +29,73 @@ public class ApplicationController {
         return UUID.fromString(userIdStr);
     }
 
-    // GET /api/applications - returns all user applications
+    // GET /api/applications - returns all user applications (or lightweight summaries when summary=true)
     @GetMapping
-    public ResponseEntity<List<JobApplication>> getApplications() {
+    public ResponseEntity<?> getApplications(
+            @RequestParam(name = "summary", defaultValue = "false") boolean summary) {
         UUID userId = getAuthenticatedUserId();
-        List<JobApplication> apps = applicationRepository.findByUserId(userId);
-        
-        // Sort descending by creation date
-        apps.sort((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()));
-        
+        List<JobApplication> apps = applicationRepository.findByUserIdOrderByCreatedAtDesc(userId);
+
+        if (summary) {
+            List<Map<String, Object>> summaries = apps.stream()
+                    .map(this::toSummaryMap)
+                    .toList();
+            return ResponseEntity.ok(summaries);
+        }
+
         return ResponseEntity.ok(apps);
+    }
+
+    // GET /api/applications/{id} - returns a single full application by id
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getApplicationById(@PathVariable UUID id) {
+        UUID userId = getAuthenticatedUserId();
+        Optional<JobApplication> appOpt = applicationRepository.findByUserIdAndId(userId, id);
+
+        if (appOpt.isEmpty()) {
+            return ResponseEntity.status(404).body(Map.of("error", "Candidature introuvable ou non autorisée."));
+        }
+
+        return ResponseEntity.ok(appOpt.get());
+    }
+
+    private Map<String, Object> toSummaryMap(JobApplication app) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", app.getId());
+        map.put("companyName", app.getCompanyName());
+        map.put("roleTitle", app.getRoleTitle());
+        map.put("appliedDate", app.getAppliedDate());
+        map.put("status", app.getStatus());
+        map.put("skillsDossierFileName", app.getSkillsDossierFileName());
+        map.put("resumeVersionId", app.getResumeVersionId());
+        map.put("hasResumeDataUsed", app.getResumeDataUsed() != null && !app.getResumeDataUsed().isEmpty());
+        map.put("companyType", app.getCompanyType());
+        map.put("location", app.getLocation());
+        map.put("contractType", app.getContractType());
+        map.put("salaryExpectation", app.getSalaryExpectation());
+        map.put("salaryOffer", app.getSalaryOffer());
+        map.put("tjmExpectation", app.getTjmExpectation());
+        map.put("tjmOffer", app.getTjmOffer());
+        map.put("createdAt", app.getCreatedAt());
+        map.put("updatedAt", app.getUpdatedAt());
+
+        List<Map<String, Object>> stepSummaries = (app.getInterviewSteps() != null
+                ? app.getInterviewSteps()
+                : Collections.<InterviewStep>emptyList())
+                .stream()
+                .map(step -> {
+                    Map<String, Object> s = new LinkedHashMap<>();
+                    s.put("id", step.getId());
+                    s.put("title", step.getTitle());
+                    s.put("status", step.getStatus());
+                    s.put("date", step.getDate());
+                    s.put("createdAt", step.getCreatedAt());
+                    s.put("updatedAt", step.getUpdatedAt());
+                    return s;
+                })
+                .toList();
+        map.put("interviewSteps", stepSummaries);
+        return map;
     }
 
     // POST /api/applications - creates or updates a job application with nested steps

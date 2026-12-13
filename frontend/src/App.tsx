@@ -1123,17 +1123,16 @@ function App({
                   setSelectedApplication((prev) =>
                     prev && prev.id === updated.id ? updated : prev
                   );
-                  try {
-                    const online = await apiService.checkHealth();
-                    if (online && apiService.isLoggedIn()) {
+                  if (apiService.isLoggedIn()) {
+                    try {
                       const saved = await apiService.saveApplication(updated);
                       setSelectedApplication((prev) =>
                         prev && prev.id === saved.id ? saved : prev
                       );
                       return;
+                    } catch (err) {
+                      console.warn("Cloud save failed, saving to local storage fallback", err);
                     }
-                  } catch (err) {
-                    console.warn("Cloud save failed, saving to local storage fallback", err);
                   }
 
                   const stored = localStorage.getItem('ats_applications_tracker');

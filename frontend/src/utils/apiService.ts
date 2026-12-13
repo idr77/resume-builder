@@ -24,6 +24,9 @@ export interface SavedVersion {
 }
 
 class ApiService {
+  private applicationsSummaryCache: JobApplication[] | null = null;
+  private applicationDetailCache = new Map<string, JobApplication>();
+
   private getHeaders(): HeadersInit {
     const token = localStorage.getItem('ats_backend_jwt');
     return {
@@ -106,9 +109,41 @@ class ApiService {
   }
 
   logout() {
+    this.invalidateApplicationCaches();
     localStorage.removeItem('ats_backend_jwt');
     localStorage.removeItem('ats_backend_email');
     window.dispatchEvent(new Event('ats_auth_changed'));
+  }
+
+  invalidateApplicationCaches() {
+    this.applicationsSummaryCache = null;
+    this.applicationDetailCache.clear();
+  }
+
+  getCachedApplicationsSummary(): JobApplication[] | null {
+    return this.applicationsSummaryCache;
+  }
+
+  setCachedApplicationsSummary(apps: JobApplication[]): void {
+    this.applicationsSummaryCache = apps;
+  }
+
+  getCachedApplicationDetail(id: string): JobApplication | null {
+    return this.applicationDetailCache.get(id) ?? null;
+  }
+
+  setCachedApplicationDetail(app: JobApplication): void {
+    if (app?.id) {
+      this.applicationDetailCache.set(app.id, app);
+    }
+    if (this.applicationsSummaryCache) {
+      const idx = this.applicationsSummaryCache.findIndex((a) => a.id === app.id);
+      if (idx !== -1) {
+        this.applicationsSummaryCache = this.applicationsSummaryCache.map((a) =>
+          a.id === app.id ? { ...a, ...app } : a
+        );
+      }
+    }
   }
 
   async requestPasswordReset(email: string, language: 'fr' | 'en' = 'fr'): Promise<{ message: string }> {
@@ -213,7 +248,40 @@ class ApiService {
       this.handleAuthFailure(response);
       throw new Error('Impossible de charger les candidatures');
     }
-    return response.json();
+    const apps: JobApplication[] = await response.json();
+    this.applicationsSummaryCache = apps;
+    for (const app of apps) {
+      this.applicationDetailCache.set(app.id, app);
+    }
+    return apps;
+  }
+
+  async fetchApplicationsSummary(): Promise<JobApplication[]> {
+    const response = await fetch(`${API_BASE_URL}/applications?summary=true`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) {
+      this.handleAuthFailure(response);
+      throw new Error('Impossible de charger les candidatures');
+    }
+    const summaries: JobApplication[] = await response.json();
+    this.applicationsSummaryCache = summaries;
+    return summaries;
+  }
+
+  async fetchApplicationById(id: string): Promise<JobApplication> {
+    const response = await fetch(`${API_BASE_URL}/applications/${encodeURIComponent(id)}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) {
+      this.handleAuthFailure(response);
+      throw new Error('Impossible de charger le détail de la candidature');
+    }
+    const fullApp: JobApplication = await response.json();
+    this.setCachedApplicationDetail(fullApp);
+    return fullApp;
   }
 
   async saveApplication(app: JobApplication): Promise<JobApplication> {
@@ -226,15 +294,23 @@ class ApiService {
       this.handleAuthFailure(response);
       throw new Error('Impossible d\'enregistrer la candidature');
     }
-    return response.json();
+    const saved: JobApplication = await response.json();
+    this.setCachedApplicationDetail(saved);
+    return saved;
   }
 
   async deleteApplication(id: string): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/applications/${id}`, {
+    const response = await fetch(`${API_BASE_URL}/applications/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
     if (!response.ok) this.handleAuthFailure(response);
+    if (response.ok) {
+      this.applicationDetailCache.delete(id);
+      if (this.applicationsSummaryCache) {
+        this.applicationsSummaryCache = this.applicationsSummaryCache.filter((a) => a.id !== id);
+      }
+    }
     return response.ok;
   }
 

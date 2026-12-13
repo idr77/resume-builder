@@ -16,6 +16,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-06** | 2026-10-28 | `3e5d4cd` | UI / Chat IA | Bulles de l'assistant IA illisibles en mode sombre (texte clair sur fond blanc) |
 | **BUG-07** | 2026-12-08 | Infra VM | Déploiement | `502 Bad Gateway` sur `/resume-builder/` après redéploiement d'une autre application partageant le port 80 |
 | **BUG-08** | 2026-12-10 | Frontend / Vercel | Mode Hybride | Faux positif `checkHealth()` sur hébergement statique SPA (Vercel renvoyait `index.html` en `200 OK` sur `/api/health`) |
+| **BUG-09** | 2026-12-13 | Perf / Tracker | Tracker | Temps de chargement élevé des candidatures (N+1 JPA, over-fetching JSON/TEXT, absence de cache et double appel `checkHealth()`) |
 
 ---
 
@@ -65,3 +66,14 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** La règle de rewrite SPA (`/(.*) → /index.html`) renvoyait HTTP `200 OK` avec du HTML sur `GET /api/health`, et `apiService.checkHealth()` vérifiait uniquement `response.status === 200`.
 * **Correctif (`frontend/src/utils/apiService.ts` + `vercel.json`) :** Vérification stricte de l'en-tête `content-type: application/json` et du champ JSON `status === 'UP'`, plus ajout d'un `vercel.json` racine pointant vers `frontend/`.
 * **Garde-fou :** Ne jamais considérer un simple `200 OK` comme preuve d'un endpoint API sur une SPA avec fallback `index.html`.
+
+### BUG-09 — Temps de chargement élevé lors de la sélection des candidatures (Tracker)
+* **Symptôme :** Délai notable avant l'affichage de la liste des candidatures à chaque ouverture de l'onglet `Candidatures` ou retour depuis une fiche détail, accompagné d'un flash `EmptyState`.
+* **Cause racine :**
+  1. Démontage/remontage systématique de `ApplicationTracker.tsx` sans cache mémoire + appel bloquant à `apiService.checkHealth()` (jusqu'à 1,5 s de timeout hors ligne) avant `fetchApplications()`.
+  2. Problème N+1 Hibernate sur `JobApplicationRepository.findByUserId` (`interviewSteps` en `FetchType.EAGER` sans `JOIN FETCH` / `@EntityGraph`) et absence d'index SQL sur `applications(user_id)` et `interview_steps(application_id)`.
+  3. Over-fetching de colonnes lourdes (`resumeDataUsed`, `skillsDossierText`, `jobDescription`, `coverLetterText`, `salaryEstimateAiResult`) non compressées sur la vue liste.
+* **Correctif :**
+  * Back-end : `@EntityGraph(attributePaths = "interviewSteps")` + `findByUserIdOrderByCreatedAtDesc`, migration Flyway `V3__add_applications_indexes.sql`, activation de `server.compression.enabled: true`, mode léger `GET /api/applications?summary=true` et chargement détaillé à la demande via `GET /api/applications/{id}`.
+  * Front-end : suppression des appels `checkHealth()` redondants avant les requêtes authentifiées, cache mémoire dans `apiService.ts` (liste + détails), skeleton de chargement au lieu du flash `EmptyState`.
+* **Garde-fou :** Toujours charger la liste Tracker via `summary=true` et vérifier avec `ApplicationControllerWebMvcTest` que les champs lourds restent omis du résumé.
