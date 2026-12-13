@@ -275,4 +275,34 @@ describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
     await expect(apiService.resetPassword('tok-expired', 'StrongPass123!')).rejects.toThrow('Jeton expiré');
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
+
+  it('renders persistent AI Eco Mode toggle in AIChatWidget defaulting to active and honoring localStorage (US-F24)', () => {
+    // Default state (nothing in localStorage) -> active
+    const defaultHtml = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: sampleResume,
+        defaultOpen: true,
+      })
+    );
+    expect(defaultHtml).toContain('data-testid="ai-eco-mode-toggle"');
+    expect(defaultHtml).toContain('role="switch"');
+    expect(defaultHtml).toContain('aria-checked="true"');
+    expect(defaultHtml).toContain('Mode Éco');
+    expect(defaultHtml).toContain('Actif');
+    expect(defaultHtml).toContain('dark:bg-emerald-950/50');
+    expect(defaultHtml).toContain('stroke-width="1.75"');
+
+    // Persisted disabled state in localStorage -> inactive (in EN)
+    localStorage.setItem('ats_ai_eco_mode', 'false');
+    const disabledEnHtml = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: { ...sampleResume, language: 'en' },
+        defaultOpen: true,
+      })
+    );
+    expect(disabledEnHtml).toContain('data-testid="ai-eco-mode-toggle"');
+    expect(disabledEnHtml).toContain('aria-checked="false"');
+    expect(disabledEnHtml).toContain('Eco Mode');
+    expect(disabledEnHtml).toContain('Off');
+  });
 });

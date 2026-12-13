@@ -12,12 +12,17 @@ import {
   Briefcase,
   Target,
   Coins,
+  Leaf,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import {
+  AI_ECO_MODE_CHANGED_EVENT,
+  ECO_MODE_HISTORY_LIMIT,
+  getAiEcoMode,
   restoreClearedChatMessages,
   sendAiChatMessage,
+  setAiEcoMode,
   type ChatMessage,
 } from '../../utils/aiChatService';
 import {
@@ -71,6 +76,7 @@ export default function AIChatWidget({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('gemini_api_key') || '');
   const [currentModel, setCurrentModel] = useState<string>(() => getSelectedGeminiModel());
+  const [ecoMode, setEcoMode] = useState<boolean>(() => getAiEcoMode());
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
@@ -84,17 +90,20 @@ export default function AIChatWidget({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Sync API Key & Model from localStorage / events
+  // Sync API Key, Model & Eco Mode from localStorage / events
   useEffect(() => {
     const syncSettings = () => {
       setApiKey(localStorage.getItem('gemini_api_key') || '');
       setCurrentModel(getSelectedGeminiModel());
+      setEcoMode(getAiEcoMode());
     };
     window.addEventListener('storage', syncSettings);
     window.addEventListener('gemini_model_changed', syncSettings);
+    window.addEventListener(AI_ECO_MODE_CHANGED_EVENT, syncSettings);
     return () => {
       window.removeEventListener('storage', syncSettings);
       window.removeEventListener('gemini_model_changed', syncSettings);
+      window.removeEventListener(AI_ECO_MODE_CHANGED_EVENT, syncSettings);
     };
   }, []);
 
@@ -175,6 +184,7 @@ export default function AIChatWidget({
         apiKey: apiKey.trim(),
         model: currentModel,
         isCloudConnected: isCloud,
+        ecoMode,
       });
 
       const assistantMsg: ChatMessage = {
@@ -250,6 +260,22 @@ export default function AIChatWidget({
         message: isFr ? 'Impossible de copier la réponse.' : 'Could not copy reply.',
       });
     }
+  };
+
+  const handleToggleEcoMode = () => {
+    const next = !ecoMode;
+    setEcoMode(next);
+    setAiEcoMode(next);
+    pushToast({
+      variant: 'info',
+      message: next
+        ? isFr
+          ? `Mode Éco activé (${ECO_MODE_HISTORY_LIMIT} derniers messages + résumés)`
+          : `Eco Mode enabled (last ${ECO_MODE_HISTORY_LIMIT} messages + summaries)`
+        : isFr
+          ? 'Mode Éco désactivé (historique étendu)'
+          : 'Eco Mode disabled (extended history)',
+    });
   };
 
   const handleSaveInlineApiKey = (e: React.FormEvent) => {
@@ -662,13 +688,39 @@ export default function AIChatWidget({
                 <AppIcon icon={Send} size={14} />
               </button>
             </div>
-            <div className="flex items-center justify-between mt-1.5 px-0.5 text-[10px] text-ink-muted dark:text-gray-500">
-              <span className="hidden sm:inline">
-                {isFr
-                  ? 'Entrée : envoyer · Maj+Entrée : nouvelle ligne'
-                  : 'Enter: send · Shift+Enter: new line'}
-              </span>
-              <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex items-center justify-between gap-2 mt-1.5 px-0.5 text-[10px] text-ink-muted dark:text-gray-500">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ecoMode}
+                  data-testid="ai-eco-mode-toggle"
+                  onClick={handleToggleEcoMode}
+                  title={
+                    isFr
+                      ? `Mode Éco (${ecoMode ? 'actif' : 'inactif'}) : limite l'historique API aux ${ECO_MODE_HISTORY_LIMIT} derniers messages et résume les anciens blocs JSON/textes bruts`
+                      : `Eco Mode (${ecoMode ? 'on' : 'off'}): limits API history to last ${ECO_MODE_HISTORY_LIMIT} messages and summarizes old JSON/raw texts`
+                  }
+                  aria-label={isFr ? 'Mode Éco IA' : 'AI Eco Mode'}
+                  className={`btn-press inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-control)] border text-[10px] font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0 ${
+                    ecoMode
+                      ? 'bg-status-success-subtle dark:bg-emerald-950/50 text-status-success dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
+                      : 'bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-300 border-border-subtle dark:border-gray-700 hover:text-ink-primary dark:hover:text-gray-100'
+                  }`}
+                >
+                  <AppIcon icon={Leaf} size={11} />
+                  <span>{isFr ? 'Mode Éco' : 'Eco Mode'}</span>
+                  <span className="font-semibold">
+                    {ecoMode ? (isFr ? 'Actif' : 'On') : isFr ? 'Inactif' : 'Off'}
+                  </span>
+                </button>
+                <span className="hidden md:inline truncate">
+                  {isFr
+                    ? 'Entrée · Maj+Entrée ↵'
+                    : 'Enter · Shift+Enter ↵'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 ml-auto shrink-0">
                 <span className="text-[9px] text-ink-muted dark:text-gray-500 uppercase tracking-wider font-semibold">
                   {isFr ? 'Modèle :' : 'Model:'}
                 </span>

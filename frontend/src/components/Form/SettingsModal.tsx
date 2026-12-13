@@ -214,6 +214,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       ats_default_cv_version_id: localStorage.getItem('ats_default_cv_version_id') || null,
       gemini_api_key: localStorage.getItem('gemini_api_key') || '',
       app_theme: localStorage.getItem('app_theme') || 'light',
+      ats_ai_eco_mode: localStorage.getItem('ats_ai_eco_mode') ?? 'true',
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -262,6 +263,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         if (parsed.app_theme) {
           localStorage.setItem('app_theme', parsed.app_theme);
         }
+        if (parsed.ats_ai_eco_mode !== undefined) {
+          localStorage.setItem('ats_ai_eco_mode', String(parsed.ats_ai_eco_mode));
+        }
 
         if (isServerOnline && isLoggedIn) {
           if (Array.isArray(parsed.ats_resumes_history) && parsed.ats_resumes_history.length > 0) {
@@ -307,6 +311,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     localStorage.removeItem('ats_applications_tracker');
     localStorage.removeItem('gemini_api_key');
     localStorage.removeItem('app_theme');
+    localStorage.removeItem('ats_ai_eco_mode');
     apiService.logout();
     setConfirmClearAll(false);
     pushToast({

@@ -1,14 +1,52 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
+  AI_ECO_MODE_STORAGE_KEY,
+  ECO_MODE_HISTORY_LIMIT,
   buildAiChatSystemPrompt,
   buildChatPromptWithHistory,
+  compactTextForEcoMode,
+  getAiEcoMode,
   restoreClearedChatMessages,
+  sendAiChatMessage,
+  setAiEcoMode,
+  summarizeJsonAndCodeBlocks,
   type ChatMessage,
 } from '../aiChatService';
 import { initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
 describe('aiChatService', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', createMemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
   const sampleResume: ResumeData = {
     ...initialResumeState,
     language: 'fr',
@@ -122,5 +160,152 @@ describe('aiChatService', () => {
       'm1',
       'm3',
     ]);
+  });
+
+  it('enables Eco Mode by default and persists toggle state in localStorage (US-F24)', () => {
+    expect(localStorage.getItem(AI_ECO_MODE_STORAGE_KEY)).toBeNull();
+    expect(getAiEcoMode()).toBe(true);
+
+    setAiEcoMode(false);
+    expect(localStorage.getItem(AI_ECO_MODE_STORAGE_KEY)).toBe('false');
+    expect(getAiEcoMode()).toBe(false);
+
+    setAiEcoMode(true);
+    expect(localStorage.getItem(AI_ECO_MODE_STORAGE_KEY)).toBe('true');
+    expect(getAiEcoMode()).toBe(true);
+  });
+
+  it('truncates API history to the last 6 messages in Eco Mode while preserving CV and offer context (US-F24)', () => {
+    const history: ChatMessage[] = Array.from({ length: 10 }, (_, idx) => ({
+      id: `msg-${idx + 1}`,
+      role: idx % 2 === 0 ? 'user' : 'assistant',
+      content: `Message historique numéro ${idx + 1}`,
+      timestamp: `2026-12-13T03:0${idx}:00Z`,
+    }));
+
+    expect(ECO_MODE_HISTORY_LIMIT).toBe(6);
+
+    // Default Eco Mode enabled -> only last 6 messages (5..10) are kept
+    const ecoPrompt = buildChatPromptWithHistory(history, 'Question actuelle');
+    for (let i = 1; i <= 4; i++) {
+      expect(ecoPrompt).not.toContain(`Message historique numéro ${i}\n`);
+      expect(ecoPrompt).not.toContain(`Message historique numéro ${i}\r`);
+      expect(ecoPrompt).not.toMatch(new RegExp(`Message historique numéro ${i}(?!\\d)`));
+    }
+    for (let i = 5; i <= 10; i++) {
+      expect(ecoPrompt).toContain(`Message historique numéro ${i}`);
+    }
+    expect(ecoPrompt).toContain('Question actuelle');
+
+    // Eco Mode disabled -> extended history (> 6 messages) is kept
+    const standardPrompt = buildChatPromptWithHistory(history, 'Question actuelle', { ecoMode: false });
+    for (let i = 1; i <= 10; i++) {
+      expect(standardPrompt).toContain(`Message historique numéro ${i}`);
+    }
+
+    // System prompt keeps full CV & target job offer context in Eco Mode
+    const mockApp: JobApplication = {
+      id: 'app-eco',
+      companyName: 'EcoTech',
+      roleTitle: 'Staff Engineer',
+      jobDescription: 'TypeScript, React, Kubernetes et architecture distribuée.',
+      appliedDate: '2026-12-13',
+      status: 'applied',
+      interviewSteps: [],
+      salaryExpectation: 85000,
+    };
+    const sysPrompt = buildAiChatSystemPrompt(sampleResume, mockApp, { ecoMode: true });
+    expect(sysPrompt).toContain('Alexandre Dupont');
+    expect(sysPrompt).toContain('EcoTech');
+    expect(sysPrompt).toContain('Staff Engineer');
+    expect(sysPrompt).toContain('Kubernetes');
+    expect(sysPrompt).toContain('85000 € brut/an');
+  });
+
+  it('replaces old JSON blocks and verbose raw texts with short textual summaries in Eco Mode (US-F24)', () => {
+    const largeResumeJson = JSON.stringify(
+      {
+        personalInfo: { fullName: 'Alexandre Dupont', jobTitle: 'Lead Dev' },
+        skills: ['TypeScript', 'React', 'Java', 'Docker', 'Kubernetes'],
+        experience: [{ company: 'Fintech Paris', role: 'Lead Dev Front' }],
+        education: [{ school: 'EPITA', degree: 'Ingénieur' }],
+      },
+      null,
+      2
+    );
+
+    const fencedMsg = `Voici mon profil brut :\n\`\`\`json\n${largeResumeJson}\n\`\`\`\nPeux-tu l'analyser ?`;
+    const summarizedFenced = summarizeJsonAndCodeBlocks(fencedMsg, 'fr');
+    expect(summarizedFenced).toContain('[Bloc JSON résumé');
+    expect(summarizedFenced).toContain('personalInfo');
+    expect(summarizedFenced).not.toContain('"EPITA"');
+    expect(summarizedFenced.length).toBeLessThan(fencedMsg.length);
+
+    const rawJsonMsg = `Payload envoyé : ${JSON.stringify({
+      company: 'Acme',
+      role: 'Architect',
+      stack: ['AWS', 'Terraform', 'Go', 'Kubernetes', 'Postgres'],
+      details: 'Longue description technique structurée en JSON pour tester la détection sans backticks.',
+    })} merci !`;
+    const summarizedRaw = summarizeJsonAndCodeBlocks(rawJsonMsg, 'fr');
+    expect(summarizedRaw).toContain('[Bloc JSON résumé');
+    expect(summarizedRaw).toContain('company');
+    expect(summarizedRaw).not.toContain('"Postgres"');
+
+    const longRawText = `${'Expérience significative en architecture cloud distribuée et optimisation des coûts. '.repeat(20)}`;
+    const compactedText = compactTextForEcoMode(longRawText, { language: 'fr', maxChars: 240 });
+    expect(compactedText.length).toBeLessThanOrEqual(240);
+    expect(compactedText).toContain('[résumé éco');
+
+    // In buildChatPromptWithHistory, old history messages are summarized while newMessage stays intact
+    const history: ChatMessage[] = [
+      { id: 'h1', role: 'user', content: fencedMsg, timestamp: '2026-12-13T03:00:00Z' },
+      { id: 'h2', role: 'assistant', content: longRawText, timestamp: '2026-12-13T03:01:00Z' },
+    ];
+    const promptWithEco = buildChatPromptWithHistory(history, 'Nouvelle question précise', { ecoMode: true });
+    expect(promptWithEco).toContain('[Bloc JSON résumé');
+    expect(promptWithEco).toContain('[résumé éco');
+    expect(promptWithEco).toContain('Nouvelle question précise');
+    expect(promptWithEco.length).toBeLessThan(fencedMsg.length + longRawText.length);
+  });
+
+  it('applies persisted Eco Mode during sendAiChatMessage API requests (US-F24)', async () => {
+    localStorage.setItem('gemini_api_key', 'test-key-123');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: 'Réponse concise.' }] } }],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const history: ChatMessage[] = Array.from({ length: 8 }, (_, idx) => ({
+      id: `m-${idx + 1}`,
+      role: idx % 2 === 0 ? 'user' : 'assistant',
+      content: `Tour #${idx + 1}`,
+      timestamp: '2026-12-13T03:00:00Z',
+    }));
+
+    const reply = await sendAiChatMessage({
+      resumeData: { ...sampleResume, targetJobDescription: 'Poste TypeScript Senior' },
+      history,
+      userMessage: 'Quel est mon gap principal ?',
+      isCloudConnected: false,
+    });
+
+    expect(reply).toBe('Réponse concise.');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const sentText: string = body.contents[0].parts[0].text;
+
+    // Preserves CV + offer context
+    expect(sentText).toContain('Alexandre Dupont');
+    expect(sentText).toContain('Poste TypeScript Senior');
+    // Truncated to last 6 messages (3..8), omitting 1 and 2
+    expect(sentText).not.toMatch(/Tour #1(?!\d)/);
+    expect(sentText).not.toMatch(/Tour #2(?!\d)/);
+    expect(sentText).toContain('Tour #3');
+    expect(sentText).toContain('Tour #8');
+    expect(sentText).toContain('Quel est mon gap principal ?');
   });
 });

@@ -3,6 +3,18 @@ import type { JobApplication } from '../types/tracker';
 import { apiService } from './apiService';
 import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
 
+export const AI_ECO_MODE_STORAGE_KEY = 'ats_ai_eco_mode';
+export const AI_ECO_MODE_CHANGED_EVENT = 'ai_eco_mode_changed';
+export const ECO_MODE_HISTORY_LIMIT = 6;
+export const STANDARD_HISTORY_LIMIT = 12;
+export const ECO_HISTORY_MESSAGE_MAX_CHARS = 360;
+export const ECO_RAW_JSON_MIN_CHARS = 100;
+export const ECO_CODE_BLOCK_MAX_CHARS = 180;
+export const ECO_SYSTEM_JD_MAX_CHARS = 2500;
+export const ECO_SYSTEM_DOSSIER_MAX_CHARS = 1500;
+export const ECO_SYSTEM_NOTES_MAX_CHARS = 800;
+export const ECO_SYSTEM_EXP_DESC_MAX_CHARS = 600;
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -18,7 +30,248 @@ export interface ChatRequestOptions {
   apiKey?: string;
   model?: string;
   isCloudConnected?: boolean;
+  ecoMode?: boolean;
 }
+
+export interface BuildChatPromptOptions {
+  ecoMode?: boolean;
+  maxHistoryMessages?: number;
+  maxHistoryMessageChars?: number;
+  language?: 'fr' | 'en';
+}
+
+export interface BuildSystemPromptOptions {
+  ecoMode?: boolean;
+}
+
+/**
+ * Reads the persisted AI Eco Mode preference from localStorage.
+ * Active by default (`true`) when not explicitly disabled.
+ */
+export const getAiEcoMode = (): boolean => {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return true;
+    }
+    const stored = localStorage.getItem(AI_ECO_MODE_STORAGE_KEY);
+    if (stored === null) {
+      return true;
+    }
+    return stored !== 'false';
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * Persists the AI Eco Mode preference to localStorage and notifies listeners.
+ */
+export const setAiEcoMode = (enabled: boolean): void => {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(AI_ECO_MODE_STORAGE_KEY, enabled ? 'true' : 'false');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(AI_ECO_MODE_CHANGED_EVENT));
+    }
+  } catch (e) {
+    console.warn('Could not persist AI Eco Mode preference:', e);
+  }
+};
+
+/**
+ * Formats a short textual summary for a parsed JSON value.
+ */
+const formatJsonSummary = (
+  parsed: unknown,
+  rawLength: number,
+  language: 'fr' | 'en'
+): string => {
+  if (Array.isArray(parsed)) {
+    return language === 'en'
+      ? `[JSON list summary: ${parsed.length} item(s), ~${rawLength} chars]`
+      : `[Liste JSON résumée : ${parsed.length} élément(s), ~${rawLength} car.]`;
+  }
+  if (parsed && typeof parsed === 'object') {
+    const keys = Object.keys(parsed as Record<string, unknown>);
+    const preview = keys.slice(0, 5).join(', ');
+    const more = keys.length > 5 ? `, +${keys.length - 5}` : '';
+    const keyDetail = keys.length > 0 ? `: ${preview}${more}` : '';
+    return language === 'en'
+      ? `[JSON block summary (${keys.length} key(s)${keyDetail}, ~${rawLength} chars)]`
+      : `[Bloc JSON résumé (${keys.length} clé(s)${keyDetail ? ` ${keyDetail}` : ''}, ~${rawLength} car.)]`;
+  }
+  return language === 'en'
+    ? `[JSON summary (~${rawLength} chars)]`
+    : `[Bloc JSON résumé (~${rawLength} car.)]`;
+};
+
+/**
+ * Scans text for standalone or embedded raw JSON objects/arrays above `minChars`
+ * using balanced-brace tracking and replaces them with short textual summaries.
+ */
+const replaceRawJsonBlocks = (
+  text: string,
+  language: 'fr' | 'en',
+  minChars: number = ECO_RAW_JSON_MIN_CHARS
+): string => {
+  let result = '';
+  let i = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch !== '{' && ch !== '[') {
+      result += ch;
+      i += 1;
+      continue;
+    }
+
+    // Attempt balanced scan for a JSON object or array
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let endIdx = -1;
+
+    for (let j = i; j < text.length; j += 1) {
+      const c = text[j];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c === '\\') {
+          escaped = true;
+        } else if (c === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (c === '"') {
+        inString = true;
+      } else if (c === '{' || c === '[') {
+        depth += 1;
+      } else if (c === '}' || c === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          endIdx = j;
+          break;
+        }
+      }
+    }
+
+    if (endIdx !== -1) {
+      const candidate = text.slice(i, endIdx + 1);
+      if (candidate.length >= minChars) {
+        try {
+          const parsed = JSON.parse(candidate);
+          if (parsed && typeof parsed === 'object') {
+            result += formatJsonSummary(parsed, candidate.length, language);
+            i = endIdx + 1;
+            continue;
+          }
+        } catch {
+          // Not valid JSON; check if it looks like a large JSON-like dump
+          if (candidate.length >= 160 && /"[^"]+"\s*:/.test(candidate)) {
+            result +=
+              language === 'en'
+                ? `[JSON block summary (~${candidate.length} chars)]`
+                : `[Bloc JSON résumé (~${candidate.length} car.)]`;
+            i = endIdx + 1;
+            continue;
+          }
+        }
+      }
+    }
+
+    result += ch;
+    i += 1;
+  }
+
+  return result;
+};
+
+/**
+ * Replaces fenced markdown JSON/code blocks and raw JSON payloads with short
+ * textual summaries to reduce token usage in Eco Mode.
+ */
+export const summarizeJsonAndCodeBlocks = (
+  text: string,
+  language: 'fr' | 'en' = 'fr'
+): string => {
+  if (!text) return '';
+
+  // 1. Replace fenced markdown code blocks
+  const afterFenced = text.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (fullMatch, rawLang, body) => {
+    const lang = String(rawLang || '').trim().toLowerCase();
+    const trimmedBody = String(body || '').trim();
+
+    if (lang === 'json' || ((trimmedBody.startsWith('{') || trimmedBody.startsWith('[')) && trimmedBody.length >= 40)) {
+      try {
+        const parsed = JSON.parse(trimmedBody);
+        return formatJsonSummary(parsed, trimmedBody.length, language);
+      } catch {
+        if (lang === 'json' || /"[^"]+"\s*:/.test(trimmedBody)) {
+          return language === 'en'
+            ? `[JSON block summary (~${trimmedBody.length} chars)]`
+            : `[Bloc JSON résumé (~${trimmedBody.length} car.)]`;
+        }
+      }
+    }
+
+    if (trimmedBody.length > ECO_CODE_BLOCK_MAX_CHARS) {
+      const lineCount = trimmedBody.split('\n').length;
+      const label = lang || 'code';
+      return language === 'en'
+        ? `[${label} block summary (~${trimmedBody.length} chars, ${lineCount} lines)]`
+        : `[Bloc ${label} résumé (~${trimmedBody.length} car., ${lineCount} lignes)]`;
+    }
+
+    return fullMatch;
+  });
+
+  // 2. Replace unfenced raw JSON objects/arrays
+  return replaceRawJsonBlocks(afterFenced, language);
+};
+
+/**
+ * Compacts raw text and embedded JSON blocks into a concise textual summary
+ * when its length exceeds `maxChars`.
+ */
+export const compactTextForEcoMode = (
+  text: string,
+  options: { language?: 'fr' | 'en'; maxChars?: number } = {}
+): string => {
+  if (!text) return '';
+  const language = options.language ?? 'fr';
+  const maxChars = options.maxChars ?? ECO_HISTORY_MESSAGE_MAX_CHARS;
+  const originalLength = text.length;
+
+  const withoutJsonBlocks = summarizeJsonAndCodeBlocks(text, language);
+  const normalized = withoutJsonBlocks
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (normalized.length <= maxChars) {
+    return normalized;
+  }
+
+  const suffix =
+    language === 'en'
+      ? `… [eco summary: ${originalLength} chars]`
+      : `… [résumé éco : ${originalLength} car.]`;
+  const targetLen = Math.max(60, maxChars - suffix.length);
+  let slice = normalized.slice(0, targetLen);
+
+  const lastSpace = Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n'));
+  if (lastSpace > targetLen * 0.6) {
+    slice = slice.slice(0, lastSpace);
+  }
+
+  return `${slice.trimEnd()}${suffix}`;
+};
 
 /**
  * Builds a structured system prompt injecting the current candidate CV context
@@ -26,19 +279,30 @@ export interface ChatRequestOptions {
  */
 export const buildAiChatSystemPrompt = (
   resumeData: ResumeData,
-  application?: JobApplication | null
+  application?: JobApplication | null,
+  options?: BuildSystemPromptOptions
 ): string => {
   const isFrench = resumeData.language === 'fr';
+  const lang: 'fr' | 'en' = isFrench ? 'fr' : 'en';
+  const isEcoMode = options?.ecoMode ?? getAiEcoMode();
+
+  const compactField = (value: string, maxChars: number): string => {
+    if (!value) return '';
+    return isEcoMode
+      ? compactTextForEcoMode(value, { language: lang, maxChars })
+      : value;
+  };
 
   // Candidate summary from CV
   const name = resumeData.personalInfo.fullName || 'Candidat';
   const title = resumeData.personalInfo.jobTitle || 'Non spécifié';
   const location = resumeData.personalInfo.location || 'France';
-  const summary = resumeData.summary || 'Non renseigné';
+  const summary = compactField(resumeData.summary || '', 800) || 'Non renseigné';
   const skillsList = resumeData.skills.map(s => s.name).join(', ') || 'Aucune';
 
   const experiencesList = resumeData.experience.map(exp => {
-    return `- ${exp.role} chez ${exp.company} (${exp.startDate} - ${exp.current ? 'Présent' : exp.endDate}) : ${exp.description.replace(/\n+/g, ' ')}`;
+    const desc = compactField(exp.description.replace(/\n+/g, ' '), ECO_SYSTEM_EXP_DESC_MAX_CHARS);
+    return `- ${exp.role} chez ${exp.company} (${exp.startDate} - ${exp.current ? 'Présent' : exp.endDate}) : ${desc}`;
   }).join('\n');
 
   const educationList = resumeData.education.map(edu => {
@@ -46,10 +310,14 @@ export const buildAiChatSystemPrompt = (
   }).join('\n');
 
   // Targeted offer details
-  const targetJd = resumeData.targetJobDescription || '';
+  const targetJd = compactField(resumeData.targetJobDescription || '', ECO_SYSTEM_JD_MAX_CHARS);
   let offerContext = '';
 
   if (application) {
+    const appJd = compactField(application.jobDescription || '', ECO_SYSTEM_JD_MAX_CHARS);
+    const appDossier = compactField(application.skillsDossierText || '', ECO_SYSTEM_DOSSIER_MAX_CHARS);
+    const appNotes = compactField(application.notes || '', ECO_SYSTEM_NOTES_MAX_CHARS);
+
     offerContext = `
 === CANDIDATURE EN COURS ===
 - Entreprise ciblée : ${application.companyName || 'Non spécifié'}
@@ -64,10 +332,10 @@ export const buildAiChatSystemPrompt = (
 - TJM proposé : ${application.tjmOffer ? `${application.tjmOffer} €/jour` : 'Non renseigné'}
 - Description de l'offre :
 """
-${application.jobDescription || targetJd || 'Aucune description fournie.'}
+${appJd || targetJd || 'Aucune description fournie.'}
 """
-${application.skillsDossierText ? `- Dossier de compétences spécifique :\n"""\n${application.skillsDossierText}\n"""` : ''}
-${application.notes ? `- Notes personnelles sur l'échange :\n"""\n${application.notes}\n"""` : ''}
+${appDossier ? `- Dossier de compétences spécifique :\n"""\n${appDossier}\n"""` : ''}
+${appNotes ? `- Notes personnelles sur l'échange :\n"""\n${appNotes}\n"""` : ''}
 `;
   } else if (targetJd) {
     offerContext = `
@@ -121,19 +389,37 @@ ${offerContext}
 
 /**
  * Builds the combined user prompt incorporating previous chat history turns.
+ * In Eco Mode (active by default), limits API history to the last 6 messages
+ * and replaces old JSON blocks or verbose raw texts with short textual summaries.
  */
 export const buildChatPromptWithHistory = (
   history: ChatMessage[],
-  newMessage: string
+  newMessage: string,
+  options: BuildChatPromptOptions = {}
 ): string => {
   if (!history || history.length === 0) {
     return newMessage;
   }
 
-  // Keep last 8 messages for context window efficiency
-  const recentHistory = history.slice(-8);
+  const isEcoMode = options.ecoMode ?? getAiEcoMode();
+  const language = options.language ?? 'fr';
+  const limit =
+    options.maxHistoryMessages ??
+    (isEcoMode ? ECO_MODE_HISTORY_LIMIT : STANDARD_HISTORY_LIMIT);
+
+  const recentHistory = limit > 0 ? history.slice(-limit) : [];
+  if (recentHistory.length === 0) {
+    return newMessage;
+  }
+
+  const maxChars = options.maxHistoryMessageChars ?? ECO_HISTORY_MESSAGE_MAX_CHARS;
   const formattedHistory = recentHistory
-    .map(msg => `${msg.role === 'user' ? 'Utilisateur' : 'Assistant'}: ${msg.content}`)
+    .map((msg) => {
+      const content = isEcoMode
+        ? compactTextForEcoMode(msg.content, { language, maxChars })
+        : msg.content;
+      return `${msg.role === 'user' ? 'Utilisateur' : 'Assistant'}: ${content}`;
+    })
     .join('\n\n');
 
   return `Historique récent de la discussion :\n${formattedHistory}\n\nNouvelle question de l'utilisateur :\n${newMessage}`;
@@ -150,10 +436,16 @@ export const sendAiChatMessage = async ({
   apiKey,
   model,
   isCloudConnected = false,
+  ecoMode,
 }: ChatRequestOptions): Promise<string> => {
   const activeModel = model || getSelectedGeminiModel();
-  const systemPrompt = buildAiChatSystemPrompt(resumeData, application);
-  const userPrompt = buildChatPromptWithHistory(history, userMessage);
+  const isEcoMode = ecoMode ?? getAiEcoMode();
+  const language: 'fr' | 'en' = resumeData.language === 'en' ? 'en' : 'fr';
+  const systemPrompt = buildAiChatSystemPrompt(resumeData, application, { ecoMode: isEcoMode });
+  const userPrompt = buildChatPromptWithHistory(history, userMessage, {
+    ecoMode: isEcoMode,
+    language,
+  });
 
   // If connected to Cloud backend, use proxyLlm with selected model
   if (isCloudConnected && apiService.isLoggedIn()) {
