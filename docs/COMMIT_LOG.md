@@ -40,4 +40,5 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 | 2026-12-10 | `52ccf65` | `EPIC-T3` / CD Auto | Test job `deploy` self-hosted (retiré ensuite pour garder le dépôt public sans runner exposé) |
 | 2026-12-10 | `c583bc4` | `BUG-08` / Vercel & CI | Vérification JSON stricte dans `apiService.checkHealth()`, `vercel.json` racine pour `frontend/` et retour à une CI publique propre sans runner self-hosted |
 | 2026-12-11 | `7b82766` | `EPIC-F7` / `EPIC-T6` | Cadrage documentaire de la refonte visuelle & UX Premium en 3 phases (`FEATURES.md`, 12 stories atomiques dans `USER_STORIES.md`, `ADR-08` dans `ARCHITECTURE.md` et conventions UI/UX dans `AGENTS.md`) |
-| 2026-12-11 | *(en cours)* | `EPIC-F4` / `US-F09` | Édition multi-lignes auto-redimensionnable dans le chat IA (`AIChatWidget`, `Maj+Entrée` pour nouvelle ligne, garde IME) |
+| 2026-12-11 | `765dc62` | `EPIC-F4` / `US-F09` | Édition multi-lignes auto-redimensionnable dans le chat IA (`AIChatWidget`, `Maj+Entrée` pour nouvelle ligne, garde IME) |
+| 2026-12-13 | *(en cours)* | `EPIC-T6` / `US-T06` | Définition des design tokens Premium Tailwind CSS v4 dans `frontend/src/index.css` (surfaces clair/sombre, neutres contrastés, accent unique, typographie, rayons, espacements, transitions, `prefers-reduced-motion`) et nettoyage du CSS résiduel Vite dans `frontend/src/App.css` |

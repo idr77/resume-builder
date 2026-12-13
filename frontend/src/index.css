@@ -2,9 +2,189 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ==========================================================================
+   ResumeBuilder Design System — Tailwind CSS v4 Tokens (US-T06 / ADR-07 & ADR-08)
+   - Rétrocompatible avec les tokens existants (gray-750, gray-850, gray-950)
+   - Palette sobre : neutres contrastés + 1 accent principal (Indigo)
+   - Surfaces et textes adaptatifs Clair / Sombre via variables sémantiques
+   ========================================================================== */
+
+:root {
+  /* Surfaces (Light) */
+  --surface-canvas: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --surface-muted: #e2e8f0;
+
+  /* Borders (Light) */
+  --border-subtle: #e2e8f0;
+  --border-default: #cbd5e1;
+  --border-strong: #94a3b8;
+
+  /* Text / Ink (Light — contraste WCAG AA/AAA) */
+  --ink-primary: #0f172a;
+  --ink-secondary: #334155;
+  --ink-muted: #64748b;
+
+  /* Primary Accent (Light — Indigo sobre) */
+  --accent-primary: #4f46e5;
+  --accent-primary-hover: #4338ca;
+  --accent-primary-subtle: #eef2ff;
+  --accent-primary-border: #c7d2fe;
+  --accent-primary-foreground: #ffffff;
+
+  /* Semantic Status (Light) */
+  --status-success: #047857;
+  --status-success-subtle: #ecfdf5;
+  --status-warning: #b45309;
+  --status-warning-subtle: #fffbeb;
+  --status-danger: #be123c;
+  --status-danger-subtle: #fff1f2;
+  --status-info: #0369a1;
+  --status-info-subtle: #f0f9ff;
+}
+
+.dark {
+  /* Surfaces (Dark) */
+  --surface-canvas: #0b0f17;
+  --surface-card: #111827;
+  --surface-elevated: #1a2234;
+  --surface-subtle: #1f2937;
+  --surface-muted: #29303d;
+
+  /* Borders (Dark) */
+  --border-subtle: #1f2937;
+  --border-default: #374151;
+  --border-strong: #4b5563;
+
+  /* Text / Ink (Dark — contraste WCAG AA/AAA) */
+  --ink-primary: #f8fafc;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+
+  /* Primary Accent (Dark — Indigo contrasté) */
+  --accent-primary: #6366f1;
+  --accent-primary-hover: #818cf8;
+  --accent-primary-subtle: #1e1b4b;
+  --accent-primary-border: #3730a3;
+  --accent-primary-foreground: #ffffff;
+
+  /* Semantic Status (Dark) */
+  --status-success: #34d399;
+  --status-success-subtle: #064e3b;
+  --status-warning: #fbbf24;
+  --status-warning-subtle: #451a03;
+  --status-danger: #fb7185;
+  --status-danger-subtle: #4c0519;
+  --status-info: #38bdf8;
+  --status-info-subtle: #082f49;
+}
+
+/* Tokens statiques Tailwind v4 */
 @theme {
+  /* Neutres intermédiaires existants (rétrocompatibilité stricte) */
   --color-gray-750: #29303d;
   --color-gray-850: #1a2234;
   --color-gray-950: #0b0f17;
+
+  /* Typographie */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-page-title: 1.375rem;
+  --text-page-title--line-height: 1.75rem;
+  --text-page-title--letter-spacing: -0.02em;
+
+  --text-section-title: 1rem;
+  --text-section-title--line-height: 1.5rem;
+  --text-section-title--letter-spacing: -0.01em;
+
+  --text-card-title: 0.875rem;
+  --text-card-title--line-height: 1.25rem;
+
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.375rem;
+
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+
+  /* Rayons de bordure */
+  --radius-control: 0.5rem;
+  --radius-card: 0.75rem;
+  --radius-modal: 1rem;
+  --radius-pill: 9999px;
+
+  /* Espacements récurrents */
+  --spacing-card-x: 1.25rem;
+  --spacing-card-y: 1rem;
+  --spacing-section: 1.5rem;
+  --spacing-modal: 1.5rem;
+
+  /* Élévation sobre */
+  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shadow-popover: 0 8px 24px -4px rgb(15 23 42 / 0.12), 0 2px 6px -2px rgb(15 23 42 / 0.06);
+  --shadow-modal: 0 20px 40px -12px rgb(15 23 42 / 0.22), 0 4px 12px -4px rgb(15 23 42 / 0.08);
+
+  /* Transitions & courbes */
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 260ms;
+  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Tokens sémantiques dynamiques (résolus via :root / .dark) */
+@theme inline {
+  --color-surface-canvas: var(--surface-canvas);
+  --color-surface-card: var(--surface-card);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-muted: var(--surface-muted);
+
+  --color-border-subtle: var(--border-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+
+  --color-ink-primary: var(--ink-primary);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-primary-hover);
+  --color-accent-subtle: var(--accent-primary-subtle);
+  --color-accent-border: var(--accent-primary-border);
+  --color-accent-foreground: var(--accent-primary-foreground);
+
+  --color-status-success: var(--status-success);
+  --color-status-success-subtle: var(--status-success-subtle);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-subtle: var(--status-warning-subtle);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-subtle: var(--status-danger-subtle);
+  --color-status-info: var(--status-info);
+  --color-status-info-subtle: var(--status-info-subtle);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
