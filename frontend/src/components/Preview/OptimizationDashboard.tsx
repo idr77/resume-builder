@@ -29,6 +29,7 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
+import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
   data: ResumeData;
@@ -38,6 +39,7 @@ interface Props {
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
   onOpenSettings?: () => void;
   defaultDiagnosticOpen?: boolean;
+  uiMode?: UiMode;
 }
 
 const CARD_CLASS =
@@ -54,9 +56,11 @@ export default function OptimizationDashboard({
   onNavigateWorkflow,
   onOpenSettings,
   defaultDiagnosticOpen = false,
+  uiMode = 'advanced',
 }: Props) {
   const lang = data.language;
   const isFrench = lang === 'fr';
+  const isSimpleMode = uiMode === 'simple';
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
@@ -382,15 +386,17 @@ export default function OptimizationDashboard({
           >
             {isFrench ? 'Description de poste (Cible)' : 'Target Job Description'}
           </label>
-          <span className="text-caption text-ink-muted dark:text-gray-400">
-            {hasJobDescription
-              ? isFrench
-                ? `${data.targetJobDescription!.trim().length} caractères`
-                : `${data.targetJobDescription!.trim().length} characters`
-              : isFrench
-              ? 'Collez l’annonce complète pour une extraction fiable'
-              : 'Paste the full job posting for accurate extraction'}
-          </span>
+          {!isSimpleMode && (
+            <span className="text-caption text-ink-muted dark:text-gray-400">
+              {hasJobDescription
+                ? isFrench
+                  ? `${data.targetJobDescription!.trim().length} caractères`
+                  : `${data.targetJobDescription!.trim().length} characters`
+                : isFrench
+                ? 'Collez l’annonce complète pour une extraction fiable'
+                : 'Paste the full job posting for accurate extraction'}
+            </span>
+          )}
         </div>
 
         <textarea
@@ -623,8 +629,9 @@ export default function OptimizationDashboard({
         </div>
       </section>
 
-      {/* 3. Collapsible Detailed ATS Diagnostic & AI Advisor */}
-      <section className={`${CARD_CLASS} overflow-hidden`}>
+      {/* 3. Collapsible Detailed ATS Diagnostic & AI Advisor (Advanced Mode) */}
+      {!isSimpleMode && (
+      <section data-testid="ats-detailed-diagnostic" className={`${CARD_CLASS} overflow-hidden`}>
         <button
           type="button"
           aria-expanded={isDiagnosticOpen}
@@ -951,6 +958,7 @@ export default function OptimizationDashboard({
           </div>
         )}
       </section>
+      )}
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />}
     </div>
   );

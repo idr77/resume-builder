@@ -47,6 +47,7 @@ import { ErrorState } from '../Common/ErrorState';
 import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS, MODAL_TEXTAREA_CLASS } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
   application: JobApplication;
@@ -55,6 +56,7 @@ interface Props {
   onUpdate: (app: JobApplication) => void;
   language: 'en' | 'fr';
   onOpenSettings?: () => void;
+  uiMode?: UiMode;
 }
 
 const CARD_CLASS =
@@ -175,7 +177,9 @@ export default function ApplicationDetail({
   onUpdate,
   language,
   onOpenSettings,
+  uiMode = 'advanced',
 }: Props) {
+  const isSimpleMode = uiMode === 'simple';
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
   const [jdText, setJdText] = useState(application.jobDescription);
 
@@ -1429,19 +1433,21 @@ export default function ApplicationDetail({
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowOneNotePanel((prev) => !prev)}
-            aria-expanded={showOneNotePanel}
-            className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-[var(--radius-control)] border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
-              showOneNotePanel
-                ? 'bg-accent-subtle dark:bg-indigo-950/60 border-accent-border dark:border-indigo-700 text-accent dark:text-indigo-300'
-                : 'bg-surface-card dark:bg-gray-850 border-border-default dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white'
-            }`}
-          >
-            <AppIcon icon={Share2} size={13} />
-            <span>{isFrench ? 'Export OneNote' : 'OneNote Export'}</span>
-          </button>
+          {!isSimpleMode && (
+            <button
+              type="button"
+              onClick={() => setShowOneNotePanel((prev) => !prev)}
+              aria-expanded={showOneNotePanel}
+              className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-[var(--radius-control)] border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                showOneNotePanel
+                  ? 'bg-accent-subtle dark:bg-indigo-950/60 border-accent-border dark:border-indigo-700 text-accent dark:text-indigo-300'
+                  : 'bg-surface-card dark:bg-gray-850 border-border-default dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white'
+              }`}
+            >
+              <AppIcon icon={Share2} size={13} />
+              <span>{isFrench ? 'Export OneNote' : 'OneNote Export'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1470,7 +1476,7 @@ export default function ApplicationDetail({
       })()}
 
       {/* OneNote Export Panel */}
-      {showOneNotePanel && (
+      {!isSimpleMode && showOneNotePanel && (
         <section
           aria-label={isFrench ? 'Export Formaté pour OneNote' : 'Formatted Export for OneNote'}
           data-testid="onenote-export-panel"
@@ -1652,7 +1658,8 @@ export default function ApplicationDetail({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Sidebar: Associated CV, Recruitment Timeline & Skills Dossier */}
         <div className="lg:col-span-4 space-y-4">
-          {/* Associated CV Manager */}
+          {/* Associated CV Manager (Advanced Mode) */}
+          {!isSimpleMode && (
           <section className={`${CARD_CLASS} p-4 text-xs space-y-3`}>
             <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
               <AppIcon icon={FileText} size={15} className="text-accent" />
@@ -1708,6 +1715,7 @@ export default function ApplicationDetail({
               </select>
             </div>
           </section>
+          )}
 
           {/* Recruitment Timeline */}
           <section className={`${CARD_CLASS} p-4 text-xs space-y-3`}>
@@ -1816,7 +1824,8 @@ export default function ApplicationDetail({
             )}
           </section>
 
-          {/* Detailed Skills Dossier Uploader */}
+          {/* Detailed Skills Dossier Uploader (Advanced Mode) */}
+          {!isSimpleMode && (
           <section className={`${CARD_CLASS} p-4 text-xs space-y-2.5`}>
             <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
               <AppIcon icon={FileUp} size={15} className="text-accent" />
@@ -1891,6 +1900,7 @@ export default function ApplicationDetail({
               </div>
             )}
           </section>
+          )}
         </div>
 
         {/* Right Main Column: Step Notes & AI Coach, Cover Letter, Salary Simulator, JD & Notes */}
@@ -2205,7 +2215,8 @@ export default function ApplicationDetail({
             )}
           </section>
 
-          {/* 3. Compensation Simulator & AI Estimator */}
+          {/* 3. Compensation Simulator & AI Estimator (Advanced Mode) */}
+          {!isSimpleMode && (
           <section
             data-testid="detail-salary-simulator"
             className={`${CARD_CLASS} p-4 sm:p-5 text-xs space-y-4`}
@@ -2466,6 +2477,7 @@ export default function ApplicationDetail({
               />
             )}
           </section>
+          )}
 
           {/* 4. Job Description & General Application Notes */}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">

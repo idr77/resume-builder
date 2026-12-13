@@ -2,6 +2,7 @@ import type { ApplicationStatus, InterviewStep, JobApplication } from '../types/
 import type { Language } from '../types/resume';
 import type { ErrorStatePreset } from '../components/Common/ErrorState';
 import { classifyErrorPreset } from './errorHelpers';
+import type { UiMode } from './uiMode';
 
 export type TrackerFilter = 'all' | 'in_progress' | ApplicationStatus;
 
@@ -180,4 +181,15 @@ export function getInterviewStepSummary(steps: InterviewStep[] = []): InterviewS
  */
 export function resolveTrackerErrorPreset(message: string): ErrorStatePreset {
   return classifyErrorPreset(message);
+}
+
+/**
+ * En Mode Simplifié, les filtres avancés de statut sont ignorés de façon non destructive
+ * (la valeur sélectionnée en Mode Avancé est conservée pour un retour à chaud).
+ */
+export function resolveEffectiveTrackerFilter(
+  uiMode: UiMode,
+  selectedFilter: TrackerFilter
+): TrackerFilter {
+  return uiMode === 'simple' ? 'all' : selectedFilter;
 }

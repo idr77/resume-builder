@@ -51,6 +51,7 @@ import { apiService } from '../../utils/apiService';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
+import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
   resumeData: ResumeData;
@@ -58,6 +59,7 @@ interface Props {
   onOpenSettings?: () => void;
   defaultOpen?: boolean;
   initialError?: string | null;
+  uiMode?: UiMode;
 }
 
 const STORAGE_KEY = 'ats_ai_chat_session_history';
@@ -68,8 +70,10 @@ export default function AIChatWidget({
   onOpenSettings,
   defaultOpen = false,
   initialError = null,
+  uiMode = 'advanced',
 }: Props) {
   const isFr = resumeData.language !== 'en';
+  const isSimpleMode = uiMode === 'simple';
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
@@ -530,22 +534,24 @@ export default function AIChatWidget({
                   </button>
                 ))}
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenSettings) onOpenSettings();
-                  else setShowKeyInput((prev) => !prev);
-                }}
-                title={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
-                aria-label={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
-                className={`h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
-                  hasApiKey
-                    ? 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800'
-                    : 'bg-status-warning-subtle text-status-warning border border-amber-300/70 dark:border-amber-800/70'
-                }`}
-              >
-                <AppIcon icon={Key} size={15} />
-              </button>
+              {(!isSimpleMode || !hasApiKey) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onOpenSettings) onOpenSettings();
+                    else setShowKeyInput((prev) => !prev);
+                  }}
+                  title={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
+                  aria-label={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
+                  className={`h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                    hasApiKey
+                      ? 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                      : 'bg-status-warning-subtle text-status-warning border border-amber-300/70 dark:border-amber-800/70'
+                  }`}
+                >
+                  <AppIcon icon={Key} size={15} />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -920,7 +926,11 @@ export default function AIChatWidget({
                 <AppIcon icon={Send} size={14} />
               </button>
             </div>
-            <div className="flex items-center justify-between gap-2 mt-1.5 px-0.5 text-[10px] text-ink-muted dark:text-gray-500">
+            {!isSimpleMode && (
+            <div
+              data-testid="chat-advanced-settings"
+              className="flex items-center justify-between gap-2 mt-1.5 px-0.5 text-[10px] text-ink-muted dark:text-gray-500"
+            >
               <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
@@ -977,6 +987,7 @@ export default function AIChatWidget({
                 </select>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}

@@ -26,6 +26,7 @@ import {
   filterApplications,
   getApplicationStatusMeta,
   getInterviewStepSummary,
+  resolveEffectiveTrackerFilter,
   type TrackerFilter,
 } from '../../utils/trackerHelpers';
 import { AppIcon } from '../Common/AppIcon';
@@ -41,6 +42,7 @@ import {
 } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
   activeResumeData: ResumeData;
@@ -48,6 +50,7 @@ interface Props {
   language: 'en' | 'fr';
   /** Liste initiale optionnelle (utile notamment pour le rendu serveur et les tests). */
   initialApplications?: JobApplication[];
+  uiMode?: UiMode;
 }
 
 const CARD_SURFACE_CLASS =
@@ -61,7 +64,9 @@ export default function ApplicationTracker({
   onSelectApplication,
   language,
   initialApplications = [],
+  uiMode = 'advanced',
 }: Props) {
+  const isSimpleMode = uiMode === 'simple';
   const [applications, setApplications] = useState<JobApplication[]>(initialApplications);
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -402,9 +407,10 @@ export default function ApplicationTracker({
   };
 
   const statusCounts = useMemo(() => computeTrackerStatusCounts(applications), [applications]);
+  const effectiveFilter = resolveEffectiveTrackerFilter(uiMode, filter);
   const filteredApps = useMemo(
-    () => filterApplications(applications, filter, searchQuery),
-    [applications, filter, searchQuery]
+    () => filterApplications(applications, effectiveFilter, searchQuery),
+    [applications, effectiveFilter, searchQuery]
   );
 
   const counterItems: Array<{
@@ -450,44 +456,57 @@ export default function ApplicationTracker({
     <div className="max-w-7xl mx-auto space-y-4 pb-6">
       {/* Tracker Top Controls */}
       <div className={`${CARD_SURFACE_CLASS} p-3.5 sm:px-4 flex flex-wrap justify-between items-center gap-3`}>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportData}
-            disabled={isLoading}
-            className={SECONDARY_BUTTON_CLASS}
-            title={isFrench ? 'Exporter en JSON' : 'Export to JSON'}
-          >
-            <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400" />
-            <span>{isFrench ? 'Exporter' : 'Export'}</span>
-          </button>
-
-          <label className={SECONDARY_BUTTON_CLASS}>
-            <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400" />
-            <span>{isFrench ? 'Importer' : 'Import'}</span>
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleImportData}
-              className="hidden"
+        {!isSimpleMode ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportData}
               disabled={isLoading}
-            />
-          </label>
-        </div>
+              className={SECONDARY_BUTTON_CLASS}
+              title={isFrench ? 'Exporter en JSON' : 'Export to JSON'}
+            >
+              <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400" />
+              <span>{isFrench ? 'Exporter' : 'Export'}</span>
+            </button>
+
+            <label className={SECONDARY_BUTTON_CLASS}>
+              <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400" />
+              <span>{isFrench ? 'Importer' : 'Import'}</span>
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleImportData}
+                className="hidden"
+                disabled={isLoading}
+              />
+            </label>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-medium text-ink-secondary dark:text-gray-300">
+            <AppIcon icon={Briefcase} size={14} className="text-accent shrink-0" />
+            <span>
+              {isFrench
+                ? `${applications.length} candidature(s)`
+                : `${applications.length} application(s)`}
+            </span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5">
           {isLoading && <AppIcon icon={Loader2} size={15} className="animate-spin text-accent" />}
 
-          <div
-            className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-              isCloud
-                ? 'bg-status-success-subtle text-status-success border-emerald-200 dark:border-emerald-900/60'
-                : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
-            }`}
-          >
-            <AppIcon icon={isCloud ? Cloud : Database} size={12} />
-            <span>{isCloud ? 'Cloud' : 'Local'}</span>
-          </div>
+          {!isSimpleMode && (
+            <div
+              className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                isCloud
+                  ? 'bg-status-success-subtle text-status-success border-emerald-200 dark:border-emerald-900/60'
+                  : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
+              }`}
+            >
+              <AppIcon icon={isCloud ? Cloud : Database} size={12} />
+              <span>{isCloud ? 'Cloud' : 'Local'}</span>
+            </div>
+          )}
 
           <button
             type="button"
@@ -562,19 +581,21 @@ export default function ApplicationTracker({
             </div>
           </div>
 
-          <div>
-            <label htmlFor="tracker-new-jd" className={MODAL_LABEL_CLASS}>
-              {isFrench ? 'Description de poste' : 'Job description'}
-            </label>
-            <textarea
-              id="tracker-new-jd"
-              rows={3}
-              value={jobDescription}
-              onChange={(e) => setJobDescription(e.target.value)}
-              placeholder={isFrench ? 'Collez la description ici...' : 'Paste the job description here...'}
-              className={`${MODAL_TEXTAREA_CLASS} resize-y`}
-            />
-          </div>
+          {!isSimpleMode && (
+            <div>
+              <label htmlFor="tracker-new-jd" className={MODAL_LABEL_CLASS}>
+                {isFrench ? 'Description de poste' : 'Job description'}
+              </label>
+              <textarea
+                id="tracker-new-jd"
+                rows={3}
+                value={jobDescription}
+                onChange={(e) => setJobDescription(e.target.value)}
+                placeholder={isFrench ? 'Collez la description ici...' : 'Paste the job description here...'}
+                className={`${MODAL_TEXTAREA_CLASS} resize-y`}
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-1">
             <button
@@ -611,23 +632,26 @@ export default function ApplicationTracker({
             />
           </div>
 
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value as TrackerFilter)}
-            aria-label={isFrench ? 'Filtrer par statut' : 'Filter by status'}
-            className="px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
-          >
-            <option value="all">{isFrench ? 'Tous les statuts' : 'All Statuses'}</option>
-            <option value="in_progress">{isFrench ? 'En cours (Actives)' : 'In Progress (Active)'}</option>
-            <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
-            <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
-            <option value="interviewing">{isFrench ? 'Entretien en cours' : 'Interviewing'}</option>
-            <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
-            <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
-          </select>
+          {!isSimpleMode && (
+            <select
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as TrackerFilter)}
+              aria-label={isFrench ? 'Filtrer par statut' : 'Filter by status'}
+              className="px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
+            >
+              <option value="all">{isFrench ? 'Tous les statuts' : 'All Statuses'}</option>
+              <option value="in_progress">{isFrench ? 'En cours (Actives)' : 'In Progress (Active)'}</option>
+              <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
+              <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
+              <option value="interviewing">{isFrench ? 'Entretien en cours' : 'Interviewing'}</option>
+              <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
+              <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
+            </select>
+          )}
         </div>
 
-        {/* Clickable Status Counters Bar */}
+        {/* Clickable Status Counters Bar (Advanced Mode) */}
+        {!isSimpleMode && (
         <div
           role="group"
           data-testid="tracker-status-counters"
@@ -667,6 +691,7 @@ export default function ApplicationTracker({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Applications Responsive Grid */}
@@ -816,7 +841,7 @@ export default function ApplicationTracker({
                   </div>
                 </div>
 
-                {/* Interview Steps Mini-Timeline & Metadata */}
+                {/* Date & Fine Metadata (Advanced Mode) */}
                 <div className="pt-2.5 border-t border-border-subtle dark:border-gray-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted dark:text-gray-400">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="inline-flex items-center gap-1 shrink-0">
@@ -824,7 +849,7 @@ export default function ApplicationTracker({
                       <span>{app.appliedDate}</span>
                     </span>
 
-                    {hasSavedResume && (
+                    {!isSimpleMode && hasSavedResume && (
                       <span
                         className="inline-flex items-center gap-1 text-ink-secondary dark:text-gray-300 shrink-0"
                         title={isFrench ? 'CV associé' : 'Associated CV'}
@@ -835,7 +860,7 @@ export default function ApplicationTracker({
                     )}
                   </div>
 
-                  {stepSummary.total > 0 ? (
+                  {!isSimpleMode && (stepSummary.total > 0 ? (
                     <div className="inline-flex items-center gap-2 shrink-0">
                       {/* Mini Step Timeline Dots */}
                       <div className="flex items-center gap-1" aria-hidden="true">
@@ -864,7 +889,7 @@ export default function ApplicationTracker({
                     <span className="text-[11px] text-ink-muted dark:text-gray-500">
                       {isFrench ? 'Aucune étape' : 'No steps yet'}
                     </span>
-                  )}
+                  ))}
                 </div>
               </article>
             );

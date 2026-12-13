@@ -13,6 +13,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     3. **Aperçu & Export (`preview`)** : studio PDF plein écran (CV & Lettre de motivation) avec panneau `StyleControls` repliable (`🎨 Style & Design ▾`).
     4. **Candidatures (`tracker`)** : gestion complète du pipeline de candidatures et d'entretiens.
   * Support bilingue **Français / Anglais** (`frontend/src/i18n/translations.ts`) + traduction automatique complète du CV via IA.
+  * **Sélecteur Mode Simplifié / Mode Avancé (`US-F26`, `frontend/src/utils/uiMode.ts`) :** état unique `uiMode: 'simple' | 'advanced'` persisté dans `localStorage` (`ats_ui_mode`) et accessible dans l'en-tête et les paramètres ; le Mode Simplifié recentre l'interface sur les parcours courants (actions CV essentielles, matching rapide ATS, export et suivi de base des candidatures) en masquant de manière non destructive les filtres complexes, métadonnées fines et réglages avancés (diagnostic ATS détaillé, simulateur salarial/OneNote/dossier, sélecteur de modèle/Mode Éco dans le chat), tandis que le Mode Avancé préserve l'intégralité des écrans avec bascule à chaud sans perte d'état.
   * Bascule **Thème Clair / Sombre** persistée (`localStorage`).
 
 ---

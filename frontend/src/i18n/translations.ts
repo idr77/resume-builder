@@ -110,6 +110,13 @@ export const translations = {
       requestNewToken: 'Request a new link',
       showPassword: 'Show password',
       hidePassword: 'Hide password'
+    },
+    uiMode: {
+      label: 'Interface Mode',
+      simple: 'Simple',
+      advanced: 'Advanced',
+      simpleTitle: 'Simple Mode: essential CV actions, quick job matching, export and basic tracking',
+      advancedTitle: 'Advanced Mode: full ATS diagnostics, tracker filters and AI settings'
     }
   },
   fr: {
@@ -221,6 +228,13 @@ export const translations = {
       requestNewToken: 'Demander un nouveau lien',
       showPassword: 'Afficher le mot de passe',
       hidePassword: 'Masquer le mot de passe'
+    },
+    uiMode: {
+      label: 'Mode d’interface',
+      simple: 'Simplifié',
+      advanced: 'Avancé',
+      simpleTitle: 'Mode Simplifié : actions CV essentielles, matching rapide, export et suivi de base',
+      advancedTitle: 'Mode Avancé : tous les diagnostics ATS, filtres et réglages détaillés'
     }
   }
 };

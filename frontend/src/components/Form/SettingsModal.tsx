@@ -34,6 +34,12 @@ import {
 } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import {
+  UI_MODE_STORAGE_KEY,
+  getUiMode,
+  setUiMode as persistUiMode,
+  type UiMode,
+} from '../../utils/uiMode';
 
 interface Props {
   isOpen: boolean;
@@ -63,6 +69,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [uiMode, setUiMode] = useState<UiMode>(() => getUiMode());
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   const calculateStorageSizes = () => {
@@ -100,6 +107,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       const isPredefined = AVAILABLE_GEMINI_MODELS.some(m => m.id === curModel);
       setIsCustomModel(!isPredefined);
       if (!isPredefined) setCustomModelInput(curModel);
+      setUiMode(getUiMode());
       calculateStorageSizes();
       checkBackendHealthAndAuth();
       setAuthError('');
@@ -117,6 +125,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
 
     const finalModel = isCustomModel ? (customModelInput.trim() || 'gemini-4-hydrogen') : selectedModel;
     setSelectedGeminiModel(finalModel);
+    persistUiMode(uiMode);
 
     if (isServerOnline && isLoggedIn && trimmedKey) {
       try {
@@ -215,6 +224,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       gemini_api_key: localStorage.getItem('gemini_api_key') || '',
       app_theme: localStorage.getItem('app_theme') || 'light',
       ats_ai_eco_mode: localStorage.getItem('ats_ai_eco_mode') ?? 'true',
+      ats_ui_mode: localStorage.getItem(UI_MODE_STORAGE_KEY) || 'advanced',
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
@@ -266,6 +276,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         if (parsed.ats_ai_eco_mode !== undefined) {
           localStorage.setItem('ats_ai_eco_mode', String(parsed.ats_ai_eco_mode));
         }
+        if (parsed.ats_ui_mode === 'simple' || parsed.ats_ui_mode === 'advanced') {
+          persistUiMode(parsed.ats_ui_mode);
+        }
 
         if (isServerOnline && isLoggedIn) {
           if (Array.isArray(parsed.ats_resumes_history) && parsed.ats_resumes_history.length > 0) {
@@ -312,6 +325,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     localStorage.removeItem('gemini_api_key');
     localStorage.removeItem('app_theme');
     localStorage.removeItem('ats_ai_eco_mode');
+    localStorage.removeItem(UI_MODE_STORAGE_KEY);
     apiService.logout();
     setConfirmClearAll(false);
     pushToast({
@@ -347,6 +361,73 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         </>
       }
     >
+      {/* Section: Interface Complexity Mode */}
+      <div className="border-b border-border-subtle dark:border-gray-800 pb-5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+            <AppIcon icon={Settings} size={14} className="text-accent" />
+            <span>{language === 'fr' ? 'Mode d’interface' : 'Interface Mode'}</span>
+          </h4>
+          <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
+            {uiMode === 'simple'
+              ? language === 'fr'
+                ? 'Simplifié'
+                : 'Simple'
+              : language === 'fr'
+              ? 'Avancé'
+              : 'Advanced'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            aria-pressed={uiMode === 'simple'}
+            onClick={() => {
+              setUiMode('simple');
+              persistUiMode('simple');
+            }}
+            className={`text-left p-3 rounded-[var(--radius-card)] border text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+              uiMode === 'simple'
+                ? 'border-accent bg-accent-subtle/60 dark:bg-indigo-950/40 text-ink-primary dark:text-indigo-100 ring-1 ring-accent/40'
+                : 'border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-950 text-ink-secondary dark:text-gray-300 hover:border-border-default dark:hover:border-gray-700'
+            }`}
+          >
+            <div className="font-semibold text-ink-primary dark:text-gray-100">
+              {language === 'fr' ? 'Mode Simplifié' : 'Simple Mode'}
+            </div>
+            <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
+              {language === 'fr'
+                ? 'Essentiel : CV, matching rapide, export et suivi de base.'
+                : 'Essential flow: CV, quick matching, export and basic tracking.'}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={uiMode === 'advanced'}
+            onClick={() => {
+              setUiMode('advanced');
+              persistUiMode('advanced');
+            }}
+            className={`text-left p-3 rounded-[var(--radius-card)] border text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+              uiMode === 'advanced'
+                ? 'border-accent bg-accent-subtle/60 dark:bg-indigo-950/40 text-ink-primary dark:text-indigo-100 ring-1 ring-accent/40'
+                : 'border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-950 text-ink-secondary dark:text-gray-300 hover:border-border-default dark:hover:border-gray-700'
+            }`}
+          >
+            <div className="font-semibold text-ink-primary dark:text-gray-100">
+              {language === 'fr' ? 'Mode Avancé' : 'Advanced Mode'}
+            </div>
+            <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
+              {language === 'fr'
+                ? 'Tous les diagnostics ATS, filtres et réglages détaillés.'
+                : 'Full ATS diagnostics, tracker filters and detailed settings.'}
+            </p>
+          </button>
+        </div>
+      </div>
+
       {/* Section: Backend Cloud Connection */}
       <div className="border-b border-border-subtle dark:border-gray-800 pb-5">
         <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider mb-3 flex items-center gap-1.5">

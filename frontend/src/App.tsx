@@ -23,6 +23,13 @@ import CloudLoginPage from './components/Auth/CloudLoginPage';
 import AIChatWidget from './components/Chat/AIChatWidget';
 import type { JobApplication } from './types/tracker';
 import { apiService } from './utils/apiService';
+import {
+  UI_MODE_CHANGED_EVENT,
+  UI_MODE_STORAGE_KEY,
+  getUiMode,
+  setUiMode,
+  type UiMode,
+} from './utils/uiMode';
 
 /**
  * Détermine l'onglet d'aperçu PDF à afficher lors d'un changement d'onglet de workflow.
@@ -80,7 +87,15 @@ export const extractTargetCompany = (jdText: string): string => {
   return '';
 };
 
-function App() {
+export interface AppProps {
+  initialCloudState?: 'checking' | 'online' | 'offline';
+  initialWorkflowTab?: WorkflowNavTab;
+}
+
+function App({
+  initialCloudState = 'checking',
+  initialWorkflowTab = 'editor',
+}: AppProps) {
   const [resumeData, setResumeData] = useState<ResumeData>(initialResumeState);
   const [debouncedResumeData, setDebouncedResumeData] = useState<ResumeData>(initialResumeState);
   const [activeVersion, setActiveVersion] = useState<{ id: string; name: string; isLocked?: boolean } | null>(null);
@@ -93,7 +108,8 @@ function App() {
   const [isTranslating, setIsTranslating] = useState(false);
   const [aiKeywords, setAiKeywords] = useState<string[]>([]); // New state for AI keywords
   const [previewTab, setPreviewTab] = useState<'cv' | 'cl'>('cv');
-  const [workflowTab, setWorkflowTab] = useState<WorkflowNavTab>('editor');
+  const [workflowTab, setWorkflowTab] = useState<WorkflowNavTab>(initialWorkflowTab);
+  const [uiMode, setUiModeState] = useState<UiMode>(() => getUiMode());
   const [showLivePreviewInEditor, setShowLivePreviewInEditor] = useState<boolean>(() => {
     if (typeof window !== 'undefined') return window.innerWidth >= 1280;
     return false;
@@ -102,7 +118,7 @@ function App() {
   const [showVersionModal, setShowVersionModal] = useState<boolean>(false);
   const [requestedEditorSection, setRequestedEditorSection] = useState<{ section: string; nonce: number } | null>(null);
   const [selectedApplication, setSelectedApplication] = useState<JobApplication | null>(null);
-  const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>(initialCloudState);
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => apiService.isLoggedIn());
   const [offlineBypass, setOfflineBypass] = useState<boolean>(false);
   const [pendingResetToken, setPendingResetToken] = useState<string>(() => {
@@ -137,6 +153,28 @@ function App() {
     window.addEventListener('ats_auth_changed', handleAuthChanged);
     return () => window.removeEventListener('ats_auth_changed', handleAuthChanged);
   }, []);
+
+  useEffect(() => {
+    const syncUiMode = () => {
+      setUiModeState(getUiMode());
+    };
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === UI_MODE_STORAGE_KEY) {
+        syncUiMode();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(UI_MODE_CHANGED_EVENT, syncUiMode);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(UI_MODE_CHANGED_EVENT, syncUiMode);
+    };
+  }, []);
+
+  const handleChangeUiMode = (nextMode: UiMode) => {
+    const persisted = setUiMode(nextMode);
+    setUiModeState(persisted);
+  };
 
   // Load the latest resume version on mount or auth change (either from Postgres cloud DB or local localStorage fallback)
   useEffect(() => {
@@ -498,6 +536,8 @@ function App() {
   };
 
   const t = getTranslation(resumeData.language).app;
+  const tUiMode = getTranslation(resumeData.language).uiMode;
+  const isSimpleMode = uiMode === 'simple';
 
   const handleTranslate = async (targetLang: 'en' | 'fr') => {
     const isFr = resumeData.language === 'fr';
@@ -694,7 +734,10 @@ function App() {
 
   return (
     <ToastContext.Provider value={toastContextValue}>
-    <div className="flex flex-col h-[100dvh] bg-surface-canvas dark:bg-gray-950 text-ink-primary dark:text-gray-100 font-sans overflow-hidden transition-colors duration-[var(--duration-base)]">
+    <div
+      data-ui-mode={uiMode}
+      className="flex flex-col h-[100dvh] bg-surface-canvas dark:bg-gray-950 text-ink-primary dark:text-gray-100 font-sans overflow-hidden transition-colors duration-[var(--duration-base)]"
+    >
       {/* Top Main Navigation Bar */}
       <header className="px-3 sm:px-5 h-14 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center gap-2 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 z-20 shrink-0">
         {/* Left: Brand Logo & Version Trigger */}
@@ -766,37 +809,81 @@ function App() {
           })}
         </nav>
 
-        {/* Right: Utility Controls (AI Translate, Theme, Settings, Cloud, UI Language) */}
+        {/* Right: Utility Controls (UI Mode, AI Translate, Theme, Settings, Cloud, UI Language) */}
         <div className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium shrink-0">
-          {isTranslating ? (
-            <span className="anim-section-enter flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
-              <AppIcon icon={Loader2} size={13} className="animate-spin shrink-0" />
-              <span className="hidden sm:inline">{t.translating}</span>
-            </span>
-          ) : (
-            <div
-              className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
-              title={t.translateResume}
+          {/* UI Mode Switcher (Simple / Advanced) */}
+          <div
+            className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
+            role="group"
+            data-testid="ui-mode-selector"
+            data-ui-mode={uiMode}
+            aria-label={tUiMode.label}
+          >
+            <button
+              type="button"
+              data-testid="ui-mode-simple"
+              aria-pressed={uiMode === 'simple'}
+              title={tUiMode.simpleTitle}
+              className={`px-2 py-1 rounded-md transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                uiMode === 'simple'
+                  ? 'bg-surface-card dark:bg-gray-700 text-accent dark:text-indigo-300 font-semibold shadow-2xs'
+                  : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+              }`}
+              onClick={() => handleChangeUiMode('simple')}
             >
-              <span className="text-ink-muted dark:text-gray-400 px-1.5 flex items-center text-[11px]">
-                <AppIcon icon={Languages} size={13} className="2xl:mr-1 shrink-0" />
-                <span className="hidden 2xl:inline">{t.translateResume}</span>
-              </span>
-              <button
-                type="button"
-                className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
-                onClick={() => handleTranslate('en')}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
-                onClick={() => handleTranslate('fr')}
-              >
-                FR
-              </button>
-            </div>
+              {tUiMode.simple}
+            </button>
+            <button
+              type="button"
+              data-testid="ui-mode-advanced"
+              aria-pressed={uiMode === 'advanced'}
+              title={tUiMode.advancedTitle}
+              className={`px-2 py-1 rounded-md transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                uiMode === 'advanced'
+                  ? 'bg-surface-card dark:bg-gray-700 text-accent dark:text-indigo-300 font-semibold shadow-2xs'
+                  : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+              }`}
+              onClick={() => handleChangeUiMode('advanced')}
+            >
+              {tUiMode.advanced}
+            </button>
+          </div>
+
+          {(!isSimpleMode || isTranslating) && (
+            <>
+              <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block mx-0.5" />
+              {isTranslating ? (
+                <span className="anim-section-enter flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
+                  <AppIcon icon={Loader2} size={13} className="animate-spin shrink-0" />
+                  <span className="hidden sm:inline">{t.translating}</span>
+                </span>
+              ) : (
+                <div
+                  data-testid="header-ai-translate"
+                  className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
+                  title={t.translateResume}
+                >
+                  <span className="text-ink-muted dark:text-gray-400 px-1.5 flex items-center text-[11px]">
+                    <AppIcon icon={Languages} size={13} className="2xl:mr-1 shrink-0" />
+                    <span className="hidden 2xl:inline">{t.translateResume}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                    onClick={() => handleTranslate('en')}
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    className="px-1.5 py-1 rounded-md text-[11px] font-medium transition-colors duration-[var(--duration-fast)] hover:bg-surface-card dark:hover:bg-gray-700 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                    onClick={() => handleTranslate('fr')}
+                  >
+                    FR
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block mx-0.5" />
@@ -924,14 +1011,17 @@ function App() {
                           : 'Export JSON'}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowImportOpen(true)}
-                      className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
-                    >
-                      <AppIcon icon={FileUp} size={13} className="text-accent shrink-0" />
-                      <span>{t.quickImport}</span>
-                    </button>
+                    {!isSimpleMode && (
+                      <button
+                        type="button"
+                        data-testid="editor-quick-import-btn"
+                        onClick={() => setShowImportOpen(true)}
+                        className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                      >
+                        <AppIcon icon={FileUp} size={13} className="text-accent shrink-0" />
+                        <span>{t.quickImport}</span>
+                      </button>
+                    )}
 
                     {/* Wide Screen Side-by-Side Toggle Button */}
                     <button
@@ -1001,6 +1091,7 @@ function App() {
                 setAiKeywords={setAiKeywords}
                 onNavigateWorkflow={handleSelectWorkflowTab}
                 onOpenSettings={() => setShowSettings(true)}
+                uiMode={uiMode}
               />
             </div>
 
@@ -1068,6 +1159,7 @@ function App() {
                   }
                 }}
                 language={resumeData.language}
+                uiMode={uiMode}
               />
               </div>
             ) : (
@@ -1076,6 +1168,7 @@ function App() {
                 activeResumeData={resumeData} 
                 onSelectApplication={setSelectedApplication} 
                 language={resumeData.language}
+                uiMode={uiMode}
               />
               </div>
             )}
@@ -1127,6 +1220,7 @@ function App() {
         resumeData={resumeData}
         selectedApplication={selectedApplication}
         onOpenSettings={() => setShowSettings(true)}
+        uiMode={uiMode}
       />
 
       {/* Modals */}
