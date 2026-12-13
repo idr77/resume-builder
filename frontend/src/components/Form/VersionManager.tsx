@@ -63,7 +63,7 @@ export default function VersionManager({
   initialVersions,
 }: Props) {
   const [versions, setVersions] = useState<SavedVersion[]>(initialVersions ?? []);
-  const { entitlements, freemiumEnabled, isPro, openUpgradeModal } = useEntitlements();
+  const { entitlements, freemiumEnabled, isPro, canUseFeature, openUpgradeModal } = useEntitlements();
   const [newVersionName, setNewVersionName] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isCloud, setIsCloud] = useState(false);
@@ -380,6 +380,17 @@ export default function VersionManager({
     if (!newVersionName.trim()) return;
 
     const trimmedName = newVersionName.trim();
+    const isExistingName = versions.some((v) => v.name === trimmedName);
+    if (
+      freemiumEnabled &&
+      !isPro &&
+      !isExistingName &&
+      entitlements.maxVersions > 0 &&
+      versions.length >= entitlements.maxVersions
+    ) {
+      openUpgradeModal('unlimited_versions');
+      return;
+    }
     const targetData = {
       ...data,
       styleSettings: data.styleSettings || {
@@ -424,11 +435,6 @@ export default function VersionManager({
     }
 
     // Local Storage Save
-    const isExistingName = versions.some((v) => v.name === trimmedName);
-    if (freemiumEnabled && !isPro && !isExistingName && entitlements.maxVersions > 0 && versions.length >= entitlements.maxVersions) {
-      openUpgradeModal('unlimited_versions');
-      return;
-    }
     const newVersion: SavedVersion = {
       id: Date.now().toString(),
       name: trimmedName,
@@ -741,6 +747,11 @@ export default function VersionManager({
   };
 
   const handleToggleLock = async (versionId: string) => {
+    const targetCurrent = versions.find((v) => v.id === versionId);
+    if (targetCurrent && !targetCurrent.isLocked && !canUseFeature('version_locking')) {
+      openUpgradeModal('version_locking');
+      return;
+    }
     setIsLoading(true);
     let toggledLocked = false;
     const updatedVersions = versions.map((v) => {
@@ -840,6 +851,24 @@ export default function VersionManager({
           >
             <AppIcon icon={Save} size={13} />
             <span>{isFrench ? 'Enregistrer' : 'Save changes'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Quota Banner for Free Plan */}
+      {freemiumEnabled && !isPro && entitlements.maxVersions > 0 && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-control)] bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            {isFrench
+              ? `Plan Gratuit : ${versions.length} / ${entitlements.maxVersions} versions utilisées`
+              : `Free plan: ${versions.length} / ${entitlements.maxVersions} versions used`}
+          </span>
+          <button
+            type="button"
+            onClick={() => openUpgradeModal('unlimited_versions')}
+            className="font-semibold underline hover:no-underline cursor-pointer"
+          >
+            {isFrench ? 'Illimité avec Pro' : 'Unlimited with Pro'}
           </button>
         </div>
       )}

@@ -6,6 +6,7 @@ import { extractKeywordsWithGemini, generateAtsAdviceWithGemini } from '../../ut
 import { apiService } from '../../utils/apiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -63,7 +64,7 @@ export default function OptimizationDashboard({
   const lang = data.language;
   const isFrench = lang === 'fr';
   const isSimpleMode = uiMode === 'simple';
-  const { openUpgradeModal } = useEntitlements();
+  const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
@@ -98,6 +99,10 @@ export default function OptimizationDashboard({
   };
 
   const handleGenerateAiAdvice = async () => {
+    if (!canUseFeature('ats_advisor')) {
+      openUpgradeModal('ats_advisor');
+      return;
+    }
     setAdviceError('');
     setIsGeneratingAdvice(true);
     try {
@@ -883,6 +888,7 @@ export default function OptimizationDashboard({
                         ? "Générer l'audit d'adéquation IA"
                         : 'Generate AI Match Audit'}
                     </span>
+                    {!canUseFeature('ats_advisor') && <ProBadge className="ml-0.5" />}
                   </button>
                 </div>
               </div>

@@ -237,7 +237,7 @@ export default function ApplicationTracker({
     e.preventDefault();
     if (!companyName.trim() || !roleTitle.trim()) return;
 
-    if (!isCloud && freemiumEnabled && !isPro && entitlements.maxApplications > 0 && applications.length >= entitlements.maxApplications) {
+    if (freemiumEnabled && !isPro && entitlements.maxApplications > 0 && applications.length >= entitlements.maxApplications) {
       openUpgradeModal('unlimited_applications');
       return;
     }
@@ -578,6 +578,20 @@ export default function ApplicationTracker({
               <AppIcon icon={isCloud ? Cloud : Database} size={12} />
               <span>{isCloud ? 'Cloud' : 'Local'}</span>
             </div>
+          )}
+
+          {freemiumEnabled && !isPro && entitlements.maxApplications > 0 && (
+            <button
+              type="button"
+              onClick={() => openUpgradeModal('unlimited_applications')}
+              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+            >
+              <span>
+                {isFrench
+                  ? `Gratuit : ${applications.length}/${entitlements.maxApplications}`
+                  : `Free: ${applications.length}/${entitlements.maxApplications}`}
+              </span>
+            </button>
           )}
 
           <button

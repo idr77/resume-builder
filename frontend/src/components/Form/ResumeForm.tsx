@@ -18,6 +18,8 @@ import {
 import { getTranslation } from '../../i18n/translations';
 import AIRewriteModal from './AIRewriteModal';
 import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
+import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
 import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini } from '../../utils/geminiApiService';
 import { compressImage } from '../../utils/imageCompressor';
@@ -111,6 +113,7 @@ export default function ResumeForm({
   const [rewriteIndex, setRewriteIndex] = useState<string | null>(null);
   const [rewriteSkillsOpen, setRewriteSkillsOpen] = useState(false);
   const [globalOptimizeOpen, setGlobalOptimizeOpen] = useState(false);
+  const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [isGeneratingSkills, setIsGeneratingSkills] = useState(false);
   const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
@@ -367,11 +370,18 @@ export default function ResumeForm({
 
       <button
         type="button"
-        onClick={() => setGlobalOptimizeOpen(true)}
+        onClick={() => {
+          if (!canUseFeature('global_optimize')) {
+            openUpgradeModal('global_optimize');
+            return;
+          }
+          setGlobalOptimizeOpen(true);
+        }}
         className="btn-press w-full flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
       >
         <AppIcon icon={Sparkles} size={16} />
         <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
+        {!canUseFeature('global_optimize') && <ProBadge />}
       </button>
 
       {/* PERSONAL INFO SECTION */}

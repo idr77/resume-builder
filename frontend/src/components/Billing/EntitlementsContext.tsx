@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import {
   DEFAULT_FREE_GUEST_ENTITLEMENTS,
   DEFAULT_OFFLINE_ENTITLEMENTS,
+  type AdminFreemiumSettings,
   type EntitlementsResponse,
   type FeatureKey,
 } from '../../types/billing';
@@ -32,6 +33,7 @@ const EntitlementsContext = createContext<EntitlementsContextValue | null>(null)
 
 export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [rawEntitlements, setRawEntitlements] = useState<EntitlementsResponse>(DEFAULT_OFFLINE_ENTITLEMENTS);
+  const [adminLiveSettings, setAdminLiveSettings] = useState<AdminFreemiumSettings | null>(null);
   const [adminSimulateFree, setAdminSimulateFreeState] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
@@ -56,8 +58,16 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     try {
       const data = await apiService.getEntitlements();
       setRawEntitlements(data);
-      if (!data.admin) {
+      if (data.admin) {
+        try {
+          const live = await apiService.getAdminSettings();
+          setAdminLiveSettings(live);
+        } catch {
+          // Keep default simulated free config if settings call fails
+        }
+      } else {
         setAdminSimulateFreeState(false);
+        setAdminLiveSettings(null);
       }
     } catch {
       setRawEntitlements(DEFAULT_OFFLINE_ENTITLEMENTS);
@@ -86,21 +96,47 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
     [rawEntitlements.admin]
   );
 
-  // When an Admin enables "Simulate Free", project a Free-tier view while preserving admin=true
+  // When an Admin enables "Simulate Free", project a Free-tier view synced with live Admin settings
   const entitlements = useMemo<EntitlementsResponse>(() => {
     if (adminSimulateFree && rawEntitlements.admin) {
+      const proSet = new Set<string>(
+        adminLiveSettings
+          ? adminLiveSettings.proFeatures
+          : Object.keys(DEFAULT_FREE_GUEST_ENTITLEMENTS.features)
+      );
+      const isFreemiumOn = adminLiveSettings ? adminLiveSettings.freemiumEnabled : true;
+      const features: Record<string, boolean> = {};
+      for (const key of Object.keys(DEFAULT_FREE_GUEST_ENTITLEMENTS.features)) {
+        features[key] = !isFreemiumOn || !proSet.has(key);
+      }
+      const templatesUnlocked = Boolean(features.templates_premium);
+      const colorsUnlocked = Boolean(features.colors_premium);
+      const modelsUnlocked = Boolean(features.advanced_ai_models);
+      const versionsUnlimited = Boolean(features.unlimited_versions);
+      const appsUnlimited = Boolean(features.unlimited_applications);
+      const freeAllowance = adminLiveSettings?.freeTokenAllowance ?? 30000;
+
       return {
         ...DEFAULT_FREE_GUEST_ENTITLEMENTS,
         admin: true,
-        freemiumEnabled: true,
+        freemiumEnabled: isFreemiumOn,
+        effectivePro: !isFreemiumOn,
         stripeConfigured: rawEntitlements.stripeConfigured,
-        freeGlobalAiEnabled: rawEntitlements.freeGlobalAiEnabled,
-        tokenBalance: Math.min(rawEntitlements.tokenBalance, 30000),
-        monthlyTokenLimit: 30000,
+        freeGlobalAiEnabled: adminLiveSettings?.freeGlobalAiEnabled ?? rawEntitlements.freeGlobalAiEnabled,
+        tokenBalance: Math.min(rawEntitlements.tokenBalance, freeAllowance),
+        monthlyTokenLimit: freeAllowance,
+        maxVersions: versionsUnlimited ? -1 : (adminLiveSettings?.freeMaxVersions ?? 2),
+        maxApplications: appsUnlimited ? -1 : (adminLiveSettings?.freeMaxApplications ?? 5),
+        allowedTemplates: templatesUnlocked ? ['classic', 'modern', 'executive'] : ['classic'],
+        allowedColors: colorsUnlocked ? ['slate', 'navy', 'emerald', 'indigo', 'burgundy'] : ['slate', 'navy'],
+        allowedModels: modelsUnlocked
+          ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-argon']
+          : ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'],
+        features,
       };
     }
     return rawEntitlements;
-  }, [adminSimulateFree, rawEntitlements]);
+  }, [adminSimulateFree, rawEntitlements, adminLiveSettings]);
 
   const openUpgradeModal = useCallback((feature: FeatureKey | null = null, customMessage: string | null = null) => {
     setUpgradeModalFeature(feature);

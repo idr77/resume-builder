@@ -45,6 +45,7 @@ import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon } from '../Common/AppIcon';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
@@ -76,7 +77,7 @@ export default function AIChatWidget({
 }: Props) {
   const isFr = resumeData.language !== 'en';
   const isSimpleMode = uiMode === 'simple';
-  const { openUpgradeModal } = useEntitlements();
+  const { canUseFeature, canUseModel, openUpgradeModal } = useEntitlements();
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     try {
@@ -893,19 +894,33 @@ export default function AIChatWidget({
               <button
                 type="button"
                 data-testid="chat-attach-button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (!canUseFeature('chat_multimodal')) {
+                    openUpgradeModal('chat_multimodal');
+                    return;
+                  }
+                  fileInputRef.current?.click();
+                }}
                 disabled={loading || attaching}
                 title={
-                  isFr
-                    ? 'Joindre une offre (PDF, DOCX, TXT, MD ou image)'
-                    : 'Attach job offer (PDF, DOCX, TXT, MD or image)'
+                  !canUseFeature('chat_multimodal')
+                    ? isFr
+                      ? 'Pièces jointes réservées au plan Pro'
+                      : 'Attachments require Pro plan'
+                    : isFr
+                      ? 'Joindre une offre (PDF, DOCX, TXT, MD ou image)'
+                      : 'Attach job offer (PDF, DOCX, TXT, MD or image)'
                 }
                 aria-label={
                   isFr
                     ? 'Joindre un document ou une image'
                     : 'Attach document or image'
                 }
-                className="btn-press absolute left-1.5 bottom-1.5 p-1.5 text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 hover:bg-surface-muted/60 dark:hover:bg-gray-800 rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`btn-press absolute left-1.5 bottom-1.5 p-1.5 rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  !canUseFeature('chat_multimodal')
+                    ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 hover:bg-surface-muted/60 dark:hover:bg-gray-800'
+                }`}
               >
                 <AppIcon icon={Paperclip} size={15} />
               </button>
@@ -980,6 +995,10 @@ export default function AIChatWidget({
                   value={currentModel}
                   onChange={(e) => {
                     const nextModel = e.target.value;
+                    if (!canUseModel(nextModel)) {
+                      openUpgradeModal('advanced_ai_models');
+                      return;
+                    }
                     setCurrentModel(nextModel);
                     setSelectedGeminiModel(nextModel);
                   }}
@@ -987,13 +1006,14 @@ export default function AIChatWidget({
                 >
                   {AVAILABLE_GEMINI_MODELS.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name}
+                      {canUseModel(m.id) ? m.name : `${m.name} (Pro)`}
                     </option>
                   ))}
                   {!AVAILABLE_GEMINI_MODELS.some((m) => m.id === currentModel) && (
                     <option value={currentModel}>{currentModel}</option>
                   )}
                 </select>
+                {!canUseFeature('chat_multimodal') && <ProBadge label="Pro" />}
               </div>
             </div>
             )}

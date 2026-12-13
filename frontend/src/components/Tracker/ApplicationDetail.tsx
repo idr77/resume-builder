@@ -9,6 +9,7 @@ import {
 import { apiService } from '../../utils/apiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import {
@@ -182,7 +183,7 @@ export default function ApplicationDetail({
   uiMode = 'advanced',
 }: Props) {
   const isSimpleMode = uiMode === 'simple';
-  const { openUpgradeModal } = useEntitlements();
+  const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
   const [jdText, setJdText] = useState(application.jobDescription);
 
@@ -1045,6 +1046,10 @@ export default function ApplicationDetail({
 
   // Query Gemini or proxy through Backend AI Gateway to generate a custom Cover Letter
   const handleGenerateCoverLetter = async () => {
+    if (!canUseFeature('cover_letter')) {
+      openUpgradeModal('cover_letter');
+      return;
+    }
     setAiError('');
     setIsGeneratingLetter(true);
 
@@ -1166,6 +1171,10 @@ export default function ApplicationDetail({
 
   // Query Gemini or proxy through Backend AI Gateway for Interview Preparation Guide
   const handleGeneratePrep = async (stepId: string, stepTitle: string) => {
+    if (!canUseFeature('interview_prep')) {
+      openUpgradeModal('interview_prep');
+      return;
+    }
     setAiError('');
     setLoadingStepId(stepId);
 
@@ -1245,6 +1254,10 @@ export default function ApplicationDetail({
   };
 
   const handleGenerateSalaryEstimate = async () => {
+    if (!canUseFeature('salary_estimate')) {
+      openUpgradeModal('salary_estimate');
+      return;
+    }
     setAiError('');
     setIsEstimatingSalary(true);
 
@@ -1451,7 +1464,13 @@ export default function ApplicationDetail({
           {!isSimpleMode && (
             <button
               type="button"
-              onClick={() => setShowOneNotePanel((prev) => !prev)}
+              onClick={() => {
+                if (!canUseFeature('onenote_export')) {
+                  openUpgradeModal('onenote_export');
+                  return;
+                }
+                setShowOneNotePanel((prev) => !prev);
+              }}
               aria-expanded={showOneNotePanel}
               className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-[var(--radius-control)] border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                 showOneNotePanel
@@ -1461,6 +1480,7 @@ export default function ApplicationDetail({
             >
               <AppIcon icon={Share2} size={13} />
               <span>{isFrench ? 'Export OneNote' : 'OneNote Export'}</span>
+              {!canUseFeature('onenote_export') && <ProBadge />}
             </button>
           )}
         </div>
@@ -2056,6 +2076,7 @@ export default function ApplicationDetail({
                         ? 'Générer l’entraînement IA'
                         : 'Generate AI prep'}
                     </span>
+                    {!canUseFeature('interview_prep') && <ProBadge />}
                   </button>
                 </div>
 
@@ -2181,6 +2202,7 @@ export default function ApplicationDetail({
                       ? 'Générer avec IA'
                       : 'Generate with AI'}
                   </span>
+                  {!canUseFeature('cover_letter') && <ProBadge />}
                 </button>
               </div>
             </div>
@@ -2273,6 +2295,7 @@ export default function ApplicationDetail({
                     ? 'Estimer avec l’IA'
                     : 'Estimate with AI'}
                 </span>
+                {!canUseFeature('salary_estimate') && <ProBadge />}
               </button>
             </div>
 
