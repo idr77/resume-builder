@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ResumeData, Experience, Education } from '../../types/resume';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Plus,
@@ -21,6 +22,7 @@ import VersionManager from './VersionManager';
 import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini } from '../../utils/geminiApiService';
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
+import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { ToastContainer } from '../Common/Toast';
@@ -44,7 +46,7 @@ const SECTION_HEADER_CLASS =
   'w-full flex items-center justify-between px-5 py-3.5 text-sm font-semibold text-ink-primary dark:text-gray-100 hover:bg-surface-subtle/70 dark:hover:bg-gray-850/70 transition-colors duration-[var(--duration-fast)] cursor-pointer text-left';
 
 const SECTION_BODY_CLASS =
-  'px-5 py-4 border-t border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900';
+  'anim-section-enter px-5 py-4 border-t border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900';
 
 const ITEM_CARD_CLASS =
   'relative p-4 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/60 dark:bg-gray-850/70 transition-colors duration-[var(--duration-fast)]';
@@ -62,26 +64,26 @@ const TEXTAREA_CLASS =
   'w-full px-3 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]';
 
 const PREVIEW_BOX_CLASS =
-  'w-full px-3.5 py-3 bg-surface-subtle/50 dark:bg-gray-950 text-ink-primary dark:text-gray-200 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] text-sm leading-relaxed';
+  'anim-section-enter w-full px-3.5 py-3 bg-surface-subtle/50 dark:bg-gray-950 text-ink-primary dark:text-gray-200 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-control)] text-sm leading-relaxed';
 
 const SEGMENTED_GROUP_CLASS =
   'inline-flex items-center gap-0.5 p-0.5 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80';
 
 const getSegmentedBtnClass = (isActive: boolean) =>
-  `inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+  `btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
     isActive
       ? 'bg-surface-card dark:bg-gray-900 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
       : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
   }`;
 
 const AI_SECONDARY_BTN_CLASS =
-  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-accent bg-accent-subtle hover:bg-accent-subtle/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 border border-accent-border dark:border-indigo-800/80 transition-colors duration-[var(--duration-fast)] w-max cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+  'btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-accent bg-accent-subtle hover:bg-accent-subtle/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 border border-accent-border dark:border-indigo-800/80 w-max cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
 const ADD_ITEM_BTN_CLASS =
-  'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold text-accent hover:text-accent-hover bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-accent-border/70 dark:border-indigo-900/70 transition-colors duration-[var(--duration-fast)] cursor-pointer';
+  'btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold text-accent hover:text-accent-hover bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 border border-accent-border/70 dark:border-indigo-900/70 cursor-pointer';
 
 const DELETE_ICON_BTN_CLASS =
-  'p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors duration-[var(--duration-fast)] cursor-pointer';
+  'btn-press p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 cursor-pointer';
 
 export default function ResumeForm({
   data,
@@ -112,6 +114,8 @@ export default function ResumeForm({
   const [isGeneratingSkills, setIsGeneratingSkills] = useState(false);
   const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const [skillsGeneratedRecently, triggerSkillsGeneratedRecently] = useTemporaryFlag(2200);
+  const [coverLetterGeneratedRecently, triggerCoverLetterGeneratedRecently] = useTemporaryFlag(2200);
 
   // States for toggling Markdown Edit / Preview mode
   const [summaryMode, setSummaryMode] = useState<'edit' | 'preview'>('edit');
@@ -236,6 +240,7 @@ export default function ResumeForm({
         const currentNames = data.skills.map(s => s.name);
         const combined = Array.from(new Set([...currentNames, ...newNames]));
         handleFieldChange('skills', combined.map((name, i) => ({ id: `sk-${i}`, name })));
+        triggerSkillsGeneratedRecently();
         pushToast({
           variant: 'success',
           message:
@@ -282,6 +287,7 @@ export default function ResumeForm({
       const letter = await generateCoverLetterWithGemini(apiKey, JSON.stringify(resumeJsonPayload), data.targetJobDescription || '', data.language);
       handleFieldChange('coverLetter', letter);
       setOpenSection('coverLetter');
+      triggerCoverLetterGeneratedRecently();
       pushToast({
         variant: 'success',
         message:
@@ -344,7 +350,7 @@ export default function ResumeForm({
           <button
             type="button"
             onClick={onOpenVersions}
-            className="px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0"
+            className="btn-press px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
           >
             {isFr ? 'Gérer les versions' : 'Manage versions'}
           </button>
@@ -362,7 +368,7 @@ export default function ResumeForm({
       <button
         type="button"
         onClick={() => setGlobalOptimizeOpen(true)}
-        className="w-full flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer"
+        className="btn-press w-full flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
       >
         <AppIcon icon={Sparkles} size={16} />
         <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
@@ -974,7 +980,7 @@ export default function ResumeForm({
                         handleAddSkill(skillInput.trim());
                       }
                     }}
-                    className="px-4 py-2 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0"
+                    className="btn-press px-4 py-2 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
                   >
                     {isFr ? 'Ajouter' : 'Add'}
                   </button>
@@ -982,7 +988,7 @@ export default function ResumeForm({
 
                 {/* Suggestions list */}
                 {isSkillFocused && (skillInput.trim().length > 0 || suggestions.length > 0) && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-surface-elevated dark:bg-gray-900 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] shadow-[var(--shadow-popover)] z-50 max-h-60 overflow-y-auto divide-y divide-border-subtle dark:divide-gray-800">
+                  <div className="anim-popover-in origin-top absolute left-0 right-0 mt-1.5 bg-surface-elevated dark:bg-gray-900 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] shadow-[var(--shadow-popover)] z-50 max-h-60 overflow-y-auto divide-y divide-border-subtle dark:divide-gray-800">
                     {suggestions.map((suggestion, idx) => (
                       <button
                         key={suggestion}
@@ -1029,7 +1035,7 @@ export default function ResumeForm({
                         key={recSkill}
                         type="button"
                         onClick={() => handleAddSkill(recSkill)}
-                        className="text-xs bg-surface-subtle hover:bg-surface-muted dark:bg-gray-800 dark:hover:bg-gray-750 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 px-2.5 py-1 rounded-md transition-colors duration-[var(--duration-fast)] cursor-pointer font-medium"
+                        className="btn-press text-xs bg-surface-subtle hover:bg-surface-muted dark:bg-gray-800 dark:hover:bg-gray-750 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 px-2.5 py-1 rounded-md cursor-pointer font-medium"
                       >
                         + {recSkill}
                       </button>
@@ -1050,7 +1056,7 @@ export default function ResumeForm({
                         key={keyword}
                         type="button"
                         onClick={() => handleAddSkill(keyword)}
-                        className="text-xs bg-status-danger-subtle hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-status-danger border border-rose-200 dark:border-rose-900/70 px-2.5 py-1 rounded-md transition-colors duration-[var(--duration-fast)] cursor-pointer font-medium"
+                        className="btn-press text-xs bg-status-danger-subtle hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-status-danger border border-rose-200 dark:border-rose-900/70 px-2.5 py-1 rounded-md cursor-pointer font-medium"
                         title={isFr ? `Ajouter "${keyword}"` : `Add "${keyword}"`}
                       >
                         + {keyword}
@@ -1074,16 +1080,51 @@ export default function ResumeForm({
                   type="button"
                   onClick={handleGenerateSkillsFromExperience}
                   disabled={isGeneratingSkills || data.experience.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-status-success bg-status-success-subtle hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900/70 transition-colors duration-[var(--duration-fast)] w-max disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  className="btn-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium text-status-success bg-status-success-subtle hover:bg-emerald-100/80 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-900/70 w-max disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <AppIcon
-                    icon={isGeneratingSkills ? Loader2 : Sparkles}
+                    icon={isGeneratingSkills ? Loader2 : skillsGeneratedRecently ? Check : Sparkles}
                     size={13}
-                    className={isGeneratingSkills ? 'animate-spin' : undefined}
+                    className={
+                      isGeneratingSkills
+                        ? 'animate-spin'
+                        : skillsGeneratedRecently
+                        ? 'anim-check-pop text-status-success'
+                        : undefined
+                    }
                   />
-                  <span>{isFr ? 'Générer depuis les expériences' : 'Generate from Experience'}</span>
+                  <span>
+                    {isGeneratingSkills
+                      ? isFr
+                        ? 'Extraction IA...'
+                        : 'Extracting...'
+                      : skillsGeneratedRecently
+                      ? isFr
+                        ? 'Compétences extraites'
+                        : 'Skills extracted'
+                      : isFr
+                      ? 'Générer depuis les expériences'
+                      : 'Generate from Experience'}
+                  </span>
                 </button>
               </div>
+              {isGeneratingSkills && (
+                <div
+                  role="status"
+                  className="anim-section-enter anim-ai-shimmer mt-2.5 flex items-center gap-2 px-3 py-2 rounded-[var(--radius-control)] border border-accent-border/70 dark:border-indigo-900/60 bg-accent-subtle/50 dark:bg-indigo-950/25 text-xs text-accent dark:text-indigo-300"
+                >
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '0ms' }} />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
+                  </span>
+                  <span>
+                    {isFr
+                      ? 'Analyse de vos expériences par l’IA en cours...'
+                      : 'AI is analyzing your experience...'}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
@@ -1200,13 +1241,55 @@ export default function ResumeForm({
                 className={AI_SECONDARY_BTN_CLASS}
               >
                 <AppIcon
-                  icon={isGeneratingCoverLetter ? Loader2 : Sparkles}
+                  icon={
+                    isGeneratingCoverLetter
+                      ? Loader2
+                      : coverLetterGeneratedRecently
+                      ? Check
+                      : Sparkles
+                  }
                   size={14}
-                  className={isGeneratingCoverLetter ? 'animate-spin' : undefined}
+                  className={
+                    isGeneratingCoverLetter
+                      ? 'animate-spin'
+                      : coverLetterGeneratedRecently
+                      ? 'anim-check-pop text-status-success'
+                      : undefined
+                  }
                 />
-                <span>{isFr ? 'Générer avec IA' : 'Generate with AI'}</span>
+                <span>
+                  {isGeneratingCoverLetter
+                    ? isFr
+                      ? 'Rédaction IA...'
+                      : 'Drafting with AI...'
+                    : coverLetterGeneratedRecently
+                    ? isFr
+                      ? 'Lettre générée'
+                      : 'Cover letter generated'
+                    : isFr
+                    ? 'Générer avec IA'
+                    : 'Generate with AI'}
+                </span>
               </button>
             </div>
+
+            {isGeneratingCoverLetter && (
+              <div
+                role="status"
+                className="anim-section-enter anim-ai-shimmer flex items-center gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] border border-accent-border/70 dark:border-indigo-900/60 bg-accent-subtle/50 dark:bg-indigo-950/25 text-xs text-accent dark:text-indigo-300"
+              >
+                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
+                </span>
+                <span>
+                  {isFr
+                    ? 'Rédaction personnalisée de votre lettre de motivation en cours...'
+                    : 'Drafting your tailored cover letter...'}
+                </span>
+              </div>
+            )}
 
             {coverLetterMode === 'edit' ? (
               <textarea

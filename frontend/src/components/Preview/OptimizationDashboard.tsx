@@ -10,7 +10,7 @@ import {
   Check,
   CheckCircle,
   ChevronDown,
-  ChevronUp,
+  Copy,
   FileSearch,
   Loader2,
   Plus,
@@ -26,6 +26,7 @@ import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 
 interface Props {
   data: ResumeData;
@@ -60,8 +61,27 @@ export default function OptimizationDashboard({
   const [adviceError, setAdviceError] = useState<string>('');
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const [keywordsExtractedRecently, triggerKeywordsExtractedRecently] = useTemporaryFlag(2200);
+  const [adviceCopiedRecently, triggerAdviceCopiedRecently] = useTemporaryFlag(2000);
   const latestDataRef = useRef<ResumeData>(data);
   latestDataRef.current = data;
+
+  const handleCopyAdvice = async () => {
+    if (!aiAdvice) return;
+    try {
+      await navigator.clipboard.writeText(aiAdvice);
+      triggerAdviceCopiedRecently();
+      pushToast({
+        variant: 'success',
+        message: isFrench ? 'Audit ATS copié dans le presse-papiers' : 'ATS audit copied to clipboard',
+      });
+    } catch {
+      pushToast({
+        variant: 'error',
+        message: isFrench ? 'Impossible de copier l’audit.' : 'Could not copy audit.',
+      });
+    }
+  };
 
   const handleGenerateAiAdvice = async () => {
     setAdviceError('');
@@ -226,6 +246,7 @@ export default function OptimizationDashboard({
 
       const cleanedKeywords = deduplicateSynonyms(keywords);
       setAiKeywords(cleanedKeywords);
+      triggerKeywordsExtractedRecently();
       pushToast({
         variant: 'success',
         message: isFrench
@@ -381,24 +402,56 @@ export default function OptimizationDashboard({
             type="button"
             disabled={isExtracting || !hasJobDescription}
             onClick={handleExtractKeywords}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-control)] bg-accent hover:bg-accent-hover text-accent-foreground shadow-2xs transition-colors duration-[var(--duration-fast)] disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed cursor-pointer"
+            className={`btn-press inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-[var(--radius-control)] shadow-2xs disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed cursor-pointer ${
+              keywordsExtractedRecently && !isExtracting
+                ? 'bg-status-success text-white'
+                : 'bg-accent hover:bg-accent-hover text-accent-foreground'
+            }`}
           >
             <AppIcon
-              icon={isExtracting ? Loader2 : Sparkles}
+              icon={isExtracting ? Loader2 : keywordsExtractedRecently ? Check : Sparkles}
               size={14}
-              className={isExtracting ? 'animate-spin' : undefined}
+              className={
+                isExtracting
+                  ? 'animate-spin'
+                  : keywordsExtractedRecently
+                  ? 'anim-check-pop'
+                  : undefined
+              }
             />
             <span>
               {isExtracting
                 ? isFrench
                   ? 'Extraction en cours...'
                   : 'Extracting...'
+                : keywordsExtractedRecently
+                ? isFrench
+                  ? 'Mots-clés extraits'
+                  : 'Keywords extracted'
                 : isFrench
                 ? 'Extraire des mots-clés'
                 : 'Extract Keywords'}
             </span>
           </button>
         </div>
+
+        {isExtracting && (
+          <div
+            role="status"
+            className="anim-section-enter anim-ai-shimmer mt-3 flex items-center gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] border border-accent-border/70 dark:border-indigo-900/60 bg-accent-subtle/50 dark:bg-indigo-950/25 text-xs text-accent dark:text-indigo-300"
+          >
+            <span className="inline-flex items-center gap-1 shrink-0" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '0ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
+              <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
+            </span>
+            <span>
+              {isFrench
+                ? 'Analyse sémantique de l’offre et déduplication des compétences...'
+                : 'Analyzing job description and deduplicating core skills...'}
+            </span>
+          </div>
+        )}
 
         {extractError && (
           <div className="mt-3">
@@ -423,7 +476,7 @@ export default function OptimizationDashboard({
             </div>
             <div className="w-full h-1.5 rounded-full bg-surface-muted dark:bg-gray-800 mt-3 overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-[var(--duration-base)] ${
+                className={`h-full rounded-full transition-all duration-[var(--duration-slow)] ease-[var(--ease-premium)] ${
                   hasKeywords ? scoreBarClass : 'bg-transparent'
                 }`}
                 style={{ width: `${hasKeywords ? result.matchScore : 0}%` }}
@@ -490,7 +543,7 @@ export default function OptimizationDashboard({
                           type="button"
                           onClick={() => handleAddMissingKeyword(k)}
                           title={isFrench ? `Ajouter « ${k} » aux compétences` : `Add "${k}" to skills`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-status-danger-subtle/75 hover:bg-status-danger-subtle dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-status-danger dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 transition-colors duration-[var(--duration-fast)] cursor-pointer active:scale-95"
+                          className="btn-press inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-status-danger-subtle/75 hover:bg-status-danger-subtle dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-status-danger dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 cursor-pointer"
                         >
                           <span>{k}</span>
                           <AppIcon icon={Plus} size={12} className="shrink-0 opacity-80" />
@@ -548,14 +601,16 @@ export default function OptimizationDashboard({
             <span>{isFrench ? 'Diagnostic ATS détaillé & Conseiller IA' : 'Detailed ATS Audit & AI Advisor'}</span>
           </span>
           <AppIcon
-            icon={isDiagnosticOpen ? ChevronUp : ChevronDown}
+            icon={ChevronDown}
             size={16}
-            className="text-ink-muted dark:text-gray-400 shrink-0"
+            className={`text-ink-muted dark:text-gray-400 shrink-0 transition-transform duration-[var(--duration-fast)] ease-[var(--ease-premium)] ${
+              isDiagnosticOpen ? 'rotate-180' : ''
+            }`}
           />
         </button>
 
         {isDiagnosticOpen && (
-          <div className="p-4 sm:p-5 border-t border-border-subtle dark:border-gray-800 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
+          <div className="anim-section-enter p-4 sm:p-5 border-t border-border-subtle dark:border-gray-800 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
             {/* Title Match Analysis */}
             <div className={SUB_CARD_CLASS}>
               <div>
@@ -600,7 +655,7 @@ export default function OptimizationDashboard({
                 <button
                   type="button"
                   onClick={alignJobTitle}
-                  className="mt-3 w-full py-1.5 px-3 inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-[11px] font-semibold transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                  className="btn-press mt-3 w-full py-1.5 px-3 inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-[11px] font-semibold cursor-pointer"
                 >
                   <AppIcon icon={Zap} size={12} />
                   <span>{isFrench ? 'Adapter le titre du CV' : 'Align Job Title'}</span>
@@ -735,27 +790,52 @@ export default function OptimizationDashboard({
                   <span>{isFrench ? 'Conseiller ATS Intelligent (IA)' : 'Intelligent ATS AI Advisor'}</span>
                 </h4>
 
-                <button
-                  type="button"
-                  onClick={handleGenerateAiAdvice}
-                  disabled={isGeneratingAdvice || !hasJobDescription}
-                  className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] font-semibold text-xs shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed"
-                >
-                  <AppIcon
-                    icon={isGeneratingAdvice ? Loader2 : Sparkles}
-                    size={13}
-                    className={isGeneratingAdvice ? 'animate-spin' : undefined}
-                  />
-                  <span>
-                    {isGeneratingAdvice
-                      ? isFrench
-                        ? 'Analyse en cours...'
-                        : 'Analyzing...'
-                      : isFrench
-                      ? "Générer l'audit d'adéquation IA"
-                      : 'Generate AI Match Audit'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {aiAdvice && !isGeneratingAdvice && (
+                    <button
+                      type="button"
+                      onClick={handleCopyAdvice}
+                      className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-xs font-medium border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
+                    >
+                      <AppIcon
+                        icon={adviceCopiedRecently ? Check : Copy}
+                        size={13}
+                        className={adviceCopiedRecently ? 'text-status-success anim-check-pop' : undefined}
+                      />
+                      <span>
+                        {adviceCopiedRecently
+                          ? isFrench
+                            ? 'Copié'
+                            : 'Copied'
+                          : isFrench
+                          ? 'Copier'
+                          : 'Copy'}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleGenerateAiAdvice}
+                    disabled={isGeneratingAdvice || !hasJobDescription}
+                    className="btn-press inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] font-semibold text-xs shadow-2xs cursor-pointer disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:cursor-not-allowed"
+                  >
+                    <AppIcon
+                      icon={isGeneratingAdvice ? Loader2 : Sparkles}
+                      size={13}
+                      className={isGeneratingAdvice ? 'animate-spin' : undefined}
+                    />
+                    <span>
+                      {isGeneratingAdvice
+                        ? isFrench
+                          ? 'Analyse en cours...'
+                          : 'Analyzing...'
+                        : isFrench
+                        ? "Générer l'audit d'adéquation IA"
+                        : 'Generate AI Match Audit'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {adviceError && (
@@ -768,8 +848,31 @@ export default function OptimizationDashboard({
                 />
               )}
 
-              {aiAdvice ? (
-                <div className="bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] p-4 max-h-96 overflow-y-auto pr-2 transition-colors">
+              {isGeneratingAdvice ? (
+                <div
+                  role="status"
+                  className="anim-section-enter anim-ai-shimmer bg-surface-card dark:bg-gray-900 border border-accent-border/70 dark:border-indigo-900/60 rounded-[var(--radius-card)] p-4 space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium text-accent dark:text-indigo-300">
+                    <span className="inline-flex items-center gap-1" aria-hidden="true">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '0ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
+                    </span>
+                    <span>
+                      {isFrench
+                        ? "Audit ATS approfondi de votre CV face à l'offre en cours..."
+                        : 'Running deep ATS match audit against the target posting...'}
+                    </span>
+                  </div>
+                  <div className="space-y-2 opacity-60" aria-hidden="true">
+                    <div className="h-2.5 w-3/4 rounded-full bg-surface-muted dark:bg-gray-800" />
+                    <div className="h-2.5 w-full rounded-full bg-surface-muted dark:bg-gray-800" />
+                    <div className="h-2.5 w-5/6 rounded-full bg-surface-muted dark:bg-gray-800" />
+                  </div>
+                </div>
+              ) : aiAdvice ? (
+                <div className="anim-section-enter bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] p-4 max-h-96 overflow-y-auto pr-2 transition-colors">
                   <MarkdownRenderer content={aiAdvice} />
                 </div>
               ) : (

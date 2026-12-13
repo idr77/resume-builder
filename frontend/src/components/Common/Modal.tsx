@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
 import type { Language } from '../../types/resume';
+import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
 import { AppIcon } from './AppIcon';
 
 export type ModalSize = 'md' | 'lg' | '2xl' | '3xl' | '4xl';
@@ -23,13 +24,13 @@ export const MODAL_TEXTAREA_CLASS =
   'w-full px-3 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]';
 
 export const MODAL_PRIMARY_BTN_CLASS =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] bg-accent hover:bg-accent-hover text-accent-foreground shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950';
+  'btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] bg-accent hover:bg-accent-hover text-accent-foreground shadow-[var(--shadow-card)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950';
 
 export const MODAL_SECONDARY_BTN_CLASS =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  'btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 export const MODAL_ACCENT_SUBTLE_BTN_CLASS =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border border-accent-border dark:border-indigo-800/80 bg-accent-subtle hover:bg-accent-subtle/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-accent dark:text-indigo-300 transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+  'btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border border-accent-border dark:border-indigo-800/80 bg-accent-subtle hover:bg-accent-subtle/80 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-accent dark:text-indigo-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 /**
  * Détermine si une touche clavier doit fermer la modale active.
@@ -97,6 +98,7 @@ export const Modal: React.FC<ModalProps> = ({
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const backdropMouseDownRef = useRef(false);
+  const { shouldRender, isClosing } = useAnimatedPresence(isOpen, 140);
 
   onCloseRef.current = onClose;
 
@@ -138,7 +140,7 @@ export const Modal: React.FC<ModalProps> = ({
     };
   }, [isOpen, closeDisabled]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   const resolvedCloseLabel =
     closeLabel ?? (language === 'fr' ? 'Fermer la fenêtre' : 'Close dialog');
@@ -146,16 +148,19 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div
       data-modal-backdrop="true"
+      data-modal-state={isClosing ? 'closing' : 'open'}
       onMouseDown={(e) => {
         backdropMouseDownRef.current = e.target === e.currentTarget;
       }}
       onClick={(e) => {
-        if (backdropMouseDownRef.current && e.target === e.currentTarget && !closeDisabled) {
+        if (backdropMouseDownRef.current && e.target === e.currentTarget && !closeDisabled && !isClosing) {
           onCloseRef.current();
         }
         backdropMouseDownRef.current = false;
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs ${
+        isClosing ? 'anim-backdrop-out pointer-events-none' : 'anim-backdrop-in'
+      }`}
     >
       <div
         ref={panelRef}
@@ -163,7 +168,9 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] w-full ${MODAL_MAX_WIDTH[size]} flex flex-col max-h-[90vh] overflow-hidden text-ink-primary dark:text-gray-100 outline-none`}
+        className={`bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] w-full ${MODAL_MAX_WIDTH[size]} flex flex-col max-h-[90vh] overflow-hidden text-ink-primary dark:text-gray-100 outline-none ${
+          isClosing ? 'anim-modal-out' : 'anim-modal-in'
+        }`}
       >
         <div className="px-6 py-4 border-b border-border-subtle dark:border-gray-800 bg-surface-subtle/60 dark:bg-gray-950 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">

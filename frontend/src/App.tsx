@@ -8,11 +8,12 @@ import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { compressImage } from './utils/imageCompressor';
-import { Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp } from 'lucide-react';
+import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp } from 'lucide-react';
 import { AppIcon, NavIcon, type WorkflowNavTab } from './components/Common/AppIcon';
 import { ToastContainer } from './components/Common/Toast';
 import { ToastContext } from './components/Common/ToastContext';
 import { useToastQueue } from './utils/toastQueue';
+import { useTemporaryFlag } from './utils/useAnimatedPresence';
 
 const PdfStudio = lazy(() => import('./components/Preview/PdfStudio'));
 import VersionManager from './components/Form/VersionManager';
@@ -94,6 +95,7 @@ function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     return (localStorage.getItem('app_theme') as 'light' | 'dark') || 'light';
   });
+  const [exportedRecently, triggerExportedRecently] = useTemporaryFlag(2000);
   const { toasts, pushToast, dismissToast, clearToasts } = useToastQueue();
   const toastContextValue = useMemo(
     () => ({ pushToast, dismissToast, clearToasts }),
@@ -462,6 +464,7 @@ function App() {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
+    triggerExportedRecently();
     pushToast({
       variant: 'success',
       message: isFr ? 'CV exporté en JSON' : 'CV exported to JSON',
@@ -671,7 +674,7 @@ function App() {
           <button
             type="button"
             onClick={() => setShowVersionModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-xs font-medium bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted/70 dark:hover:bg-gray-750 text-ink-secondary dark:text-gray-200 border border-border-subtle dark:border-gray-700/80 transition-colors duration-[var(--duration-fast)] cursor-pointer min-w-0"
+            className="btn-press flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-xs font-medium bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted/70 dark:hover:bg-gray-750 text-ink-secondary dark:text-gray-200 border border-border-subtle dark:border-gray-700/80 cursor-pointer min-w-0"
             title={resumeData.language === 'fr' ? 'Gérer les versions de CV' : 'Manage CV versions'}
           >
             <AppIcon icon={FolderOpen} size={14} className="text-accent shrink-0" />
@@ -703,7 +706,7 @@ function App() {
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => handleSelectWorkflowTab(item.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                className={`btn-press flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium cursor-pointer ${
                   isActive
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-card/60 dark:hover:bg-gray-800/50'
@@ -713,7 +716,7 @@ function App() {
                 <span>{item.desktopLabel}</span>
                 {item.showScoreBadge && atsResult.targetKeywords.length > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-semibold ${
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-semibold transition-colors duration-[var(--duration-fast)] ${
                       isActive
                         ? 'bg-accent-subtle text-accent'
                         : 'bg-surface-muted/80 dark:bg-gray-800 text-ink-secondary dark:text-gray-300'
@@ -730,7 +733,7 @@ function App() {
         {/* Right: Utility Controls (AI Translate, Theme, Settings, Cloud, UI Language) */}
         <div className="flex items-center gap-1 sm:gap-1.5 text-xs font-medium shrink-0">
           {isTranslating ? (
-            <span className="flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
+            <span className="anim-section-enter flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
               <AppIcon icon={Loader2} size={13} className="animate-spin shrink-0" />
               <span className="hidden sm:inline">{t.translating}</span>
             </span>
@@ -765,7 +768,7 @@ function App() {
           <button
             type="button"
             onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-            className="h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+            className="btn-press h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
             title={resumeData.language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
             aria-label={resumeData.language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
           >
@@ -775,7 +778,7 @@ function App() {
           <button
             type="button"
             onClick={() => setShowSettings(true)}
-            className="h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+            className="btn-press h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
             title={resumeData.language === 'fr' ? 'Paramètres' : 'Settings'}
             aria-label={resumeData.language === 'fr' ? 'Paramètres' : 'Settings'}
           >
@@ -838,7 +841,7 @@ function App() {
       <div className="flex-1 flex overflow-hidden">
         {/* MODE 1: ÉDITEUR CV */}
         {workflowTab === 'editor' && (
-          <div className="flex-1 flex flex-col xl:flex-row h-full overflow-hidden w-full">
+          <div className="anim-view-enter flex-1 flex flex-col xl:flex-row h-full overflow-hidden w-full">
             <div className={`flex-1 flex flex-col overflow-y-auto p-3 sm:p-6 bg-surface-canvas dark:bg-gray-950 transition-all ${
               showLivePreviewInEditor ? 'xl:w-1/2 xl:border-r border-border-subtle dark:border-gray-800' : 'w-full'
             }`}>
@@ -852,7 +855,7 @@ function App() {
                     <p className="text-ink-muted dark:text-gray-400 text-xs mt-0.5">{t.subtitle}</p>
                   </div>
                   <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer">
+                    <label className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer">
                       <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
                       <span>{resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}</span>
                       <input type="file" accept=".json" className="hidden" onChange={handleFileUpload} />
@@ -860,15 +863,35 @@ function App() {
                     <button
                       type="button"
                       onClick={handleExport}
-                      className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                      className={`btn-press inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border cursor-pointer ${
+                        exportedRecently
+                          ? 'bg-status-success-subtle text-status-success border-emerald-300/80 dark:border-emerald-800/70'
+                          : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white'
+                      }`}
                     >
-                      <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-                      <span>{resumeData.language === 'fr' ? 'Exporter JSON' : 'Export JSON'}</span>
+                      <AppIcon
+                        icon={exportedRecently ? Check : Download}
+                        size={13}
+                        className={
+                          exportedRecently
+                            ? 'text-status-success anim-check-pop shrink-0'
+                            : 'text-ink-muted dark:text-gray-400 shrink-0'
+                        }
+                      />
+                      <span>
+                        {exportedRecently
+                          ? resumeData.language === 'fr'
+                            ? 'Exporté'
+                            : 'Exported'
+                          : resumeData.language === 'fr'
+                          ? 'Exporter JSON'
+                          : 'Export JSON'}
+                      </span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowImportOpen(true)}
-                      className="inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                      className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
                     >
                       <AppIcon icon={FileUp} size={13} className="text-accent shrink-0" />
                       <span>{t.quickImport}</span>
@@ -879,7 +902,7 @@ function App() {
                       type="button"
                       onClick={() => setShowLivePreviewInEditor(prev => !prev)}
                       aria-pressed={showLivePreviewInEditor}
-                      className={`hidden xl:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                      className={`btn-press hidden xl:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border cursor-pointer ${
                         showLivePreviewInEditor
                           ? 'bg-accent-subtle text-accent border-accent-border'
                           : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -907,7 +930,7 @@ function App() {
 
             {/* Optional Live Side Preview in Editor on Wide Screens */}
             {showLivePreviewInEditor && (
-              <div className="hidden xl:flex xl:w-1/2 h-full overflow-hidden flex-col">
+              <div className="anim-view-enter hidden xl:flex xl:w-1/2 h-full overflow-hidden flex-col">
                 {renderPdfStudio(true)}
               </div>
             )}
@@ -916,7 +939,7 @@ function App() {
 
         {/* MODE 2: MATCHING ATS & OFFRE D'EMPLOI */}
         {workflowTab === 'ats' && (
-          <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden w-full">
+          <div className="anim-view-enter flex-1 flex flex-col lg:flex-row h-full overflow-hidden w-full">
             <div className="w-full lg:w-1/2 flex flex-col border-r border-border-subtle dark:border-gray-800 h-full overflow-y-auto bg-surface-canvas dark:bg-gray-950 p-3 sm:p-6">
               <div className="mb-5 pb-3.5 border-b border-border-subtle dark:border-gray-800">
                 <div className="flex items-center justify-between gap-2">
@@ -953,15 +976,16 @@ function App() {
 
         {/* MODE 3: APERÇU & EXPORT PLEIN ÉCRAN */}
         {workflowTab === 'preview' && (
-          <div className="flex-1 flex flex-col h-full overflow-hidden w-full">
+          <div className="anim-view-enter flex-1 flex flex-col h-full overflow-hidden w-full">
             {renderPdfStudio(false)}
           </div>
         )}
 
         {/* MODE 4: SUIVI DES CANDIDATURES (TRACKER) */}
         {workflowTab === 'tracker' && (
-          <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-canvas dark:bg-gray-950 h-full w-full">
+          <div className="anim-view-enter flex-1 overflow-y-auto p-3 sm:p-6 bg-surface-canvas dark:bg-gray-950 h-full w-full">
             {selectedApplication ? (
+              <div key="tracker-detail" className="anim-view-enter">
               <ApplicationDetail 
                 application={selectedApplication} 
                 activeResumeData={resumeData}
@@ -1007,12 +1031,15 @@ function App() {
                 }}
                 language={resumeData.language}
               />
+              </div>
             ) : (
+              <div key="tracker-list" className="anim-view-enter">
               <ApplicationTracker 
                 activeResumeData={resumeData} 
                 onSelectApplication={setSelectedApplication} 
                 language={resumeData.language}
               />
+              </div>
             )}
           </div>
         )}
@@ -1031,7 +1058,7 @@ function App() {
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => handleSelectWorkflowTab(item.id)}
-              className={`relative flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+              className={`btn-press relative flex flex-col items-center justify-center py-2.5 gap-1 text-[10px] cursor-pointer ${
                 isActive
                   ? 'text-accent font-semibold'
                   : 'text-ink-muted dark:text-gray-400 font-medium hover:text-ink-primary dark:hover:text-gray-200'

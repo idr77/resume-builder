@@ -134,7 +134,7 @@ export const Toast: React.FC<ToastProps> = ({
       onMouseLeave={() => setIsPaused(false)}
       onFocus={() => setIsPaused(true)}
       onBlur={() => setIsPaused(false)}
-      className={`pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-card border border-border-subtle bg-surface-elevated p-3.5 text-ink-primary shadow-popover transition-all duration-base ease-premium dark:border-gray-700 dark:bg-gray-850 dark:text-gray-100 ${className}`.trim()}
+      className={`anim-toast-in pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-card border border-border-subtle bg-surface-elevated p-3.5 text-ink-primary shadow-popover transition-all duration-base ease-premium dark:border-gray-700 dark:bg-gray-850 dark:text-gray-100 ${className}`.trim()}
     >
       <span
         aria-hidden="true"
@@ -144,7 +144,11 @@ export const Toast: React.FC<ToastProps> = ({
       <div
         className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${visual.iconContainerClass}`}
       >
-        <AppIcon icon={visual.icon} size={16} />
+        <AppIcon
+          icon={visual.icon}
+          size={16}
+          className={variant === 'success' ? 'anim-check-pop' : undefined}
+        />
       </div>
 
       <div className="min-w-0 flex-1">
@@ -163,7 +167,7 @@ export const Toast: React.FC<ToastProps> = ({
               <button
                 type="button"
                 onClick={handleUndo}
-                className="inline-flex items-center gap-1.5 rounded-control border border-border-default bg-surface-subtle px-2.5 py-1 text-caption font-medium text-ink-primary transition-colors duration-fast hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-750"
+                className="btn-press inline-flex items-center gap-1.5 rounded-control border border-border-default bg-surface-subtle px-2.5 py-1 text-caption font-medium text-ink-primary hover:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-750 cursor-pointer"
               >
                 <AppIcon icon={RotateCcw} size={13} />
                 <span>{toast.undoLabel ?? t.undo}</span>
@@ -174,7 +178,7 @@ export const Toast: React.FC<ToastProps> = ({
               <button
                 type="button"
                 onClick={handleAction}
-                className="inline-flex items-center rounded-control px-2.5 py-1 text-caption font-medium text-accent transition-colors duration-fast hover:bg-accent-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="btn-press inline-flex items-center rounded-control px-2.5 py-1 text-caption font-medium text-accent hover:bg-accent-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
               >
                 {toast.action.label}
               </button>

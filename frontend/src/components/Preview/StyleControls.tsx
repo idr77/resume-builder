@@ -62,7 +62,7 @@ export default function StyleControls({
             type="button"
             onClick={onClose}
             aria-label={isFrench ? 'Fermer les options de style' : 'Close style options'}
-            className="h-6 w-6 inline-flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors cursor-pointer"
+            className="btn-press h-6 w-6 inline-flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
           >
             <AppIcon icon={X} size={14} />
           </button>
@@ -110,7 +110,7 @@ export default function StyleControls({
                   aria-label={colorMap[col].name}
                   aria-pressed={isActive}
                   title={colorMap[col].name}
-                  className={`w-5 h-5 rounded-full ${colorMap[col].bg} transition-transform duration-[var(--duration-fast)] cursor-pointer ${
+                  className={`w-5 h-5 rounded-full ${colorMap[col].bg} transition-all duration-[var(--duration-fast)] ease-[var(--ease-premium)] cursor-pointer ${
                     isActive
                       ? 'ring-2 ring-accent ring-offset-2 ring-offset-surface-card dark:ring-offset-gray-900 scale-110'
                       : 'hover:scale-105 opacity-85 hover:opacity-100'

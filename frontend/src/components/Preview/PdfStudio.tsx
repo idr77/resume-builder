@@ -19,6 +19,7 @@ import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import { useAnimatedPresence, useTemporaryFlag } from '../../utils/useAnimatedPresence';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -64,8 +65,14 @@ export default function PdfStudio({
   const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
   const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const [downloadedRecently, triggerDownloadedRecently] = useTemporaryFlag(2000);
+  const {
+    shouldRender: shouldRenderStylePopover,
+    isClosing: isStylePopoverClosing,
+  } = useAnimatedPresence(previewTab === 'cv' && showStyleControls, 120);
 
   const handlePdfDownloadClick = () => {
+    triggerDownloadedRecently();
     pushToast({
       variant: 'success',
       message:
@@ -138,7 +145,7 @@ export default function PdfStudio({
                 role="tab"
                 aria-selected={previewTab === 'cv'}
                 onClick={() => onPreviewTabChange('cv')}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
                   previewTab === 'cv'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
@@ -152,7 +159,7 @@ export default function PdfStudio({
                 role="tab"
                 aria-selected={previewTab === 'cl'}
                 onClick={() => onPreviewTabChange('cl')}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium transition-all duration-[var(--duration-fast)] cursor-pointer ${
+                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
                   previewTab === 'cl'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
@@ -169,7 +176,7 @@ export default function PdfStudio({
                 type="button"
                 aria-expanded={showStyleControls}
                 onClick={onToggleStyleControls}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer border ${
+                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
                   showStyleControls
                     ? 'bg-accent-subtle text-accent border-accent-border'
                     : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -193,7 +200,7 @@ export default function PdfStudio({
             )}
 
             {isGeneratingPreview && (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2.5 py-0.5 rounded-full font-medium border border-accent-border">
+              <span className="anim-section-enter inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2.5 py-0.5 rounded-full font-medium border border-accent-border">
                 <AppIcon icon={Loader2} size={11} className="animate-spin shrink-0" />
                 <span>{isFrench ? 'Mise à jour...' : 'Syncing...'}</span>
               </span>
@@ -201,7 +208,7 @@ export default function PdfStudio({
 
             {cvSaveStatus !== 'idle' && (
               <span
-                className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-medium border ${
+                className={`anim-section-enter inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
                   cvSaveStatus === 'saving'
                     ? 'text-status-warning bg-status-warning-subtle/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
                     : cvSaveStatus === 'saved'
@@ -210,7 +217,7 @@ export default function PdfStudio({
                 }`}
               >
                 {cvSaveStatus === 'saving' && <AppIcon icon={Loader2} size={11} className="animate-spin" />}
-                {cvSaveStatus === 'saved' && <AppIcon icon={Check} size={11} />}
+                {cvSaveStatus === 'saved' && <AppIcon icon={Check} size={11} className="anim-check-pop" />}
                 {cvSaveStatus === 'error' && <AppIcon icon={AlertCircle} size={11} />}
                 <span>
                   {cvSaveStatus === 'saving' && (isFrench ? 'Enregistrement...' : 'Saving...')}
@@ -229,24 +236,47 @@ export default function PdfStudio({
                 : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
             }
             onClick={handlePdfDownloadClick}
-            className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 sm:px-4 py-1.5 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold transition-colors duration-[var(--duration-fast)] shrink-0 cursor-pointer"
+            className={`btn-press inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold shrink-0 cursor-pointer ${
+              downloadedRecently
+                ? 'bg-status-success text-white'
+                : 'bg-accent hover:bg-accent-hover text-accent-foreground'
+            }`}
           >
             {({ loading }) => (
               <>
                 <AppIcon
-                  icon={loading ? Loader2 : Download}
+                  icon={loading ? Loader2 : downloadedRecently ? Check : Download}
                   size={13}
-                  className={loading ? 'animate-spin shrink-0' : 'shrink-0'}
+                  className={
+                    loading
+                      ? 'animate-spin shrink-0'
+                      : downloadedRecently
+                      ? 'anim-check-pop shrink-0'
+                      : 'shrink-0'
+                  }
                 />
-                <span>{loading ? generatingPdfLabel : downloadPdfLabel}</span>
+                <span>
+                  {loading
+                    ? generatingPdfLabel
+                    : downloadedRecently
+                    ? isFrench
+                      ? 'Téléchargé'
+                      : 'Downloaded'
+                    : downloadPdfLabel}
+                </span>
               </>
             )}
           </PDFDownloadLink>
         </header>
 
         {/* Structured Popover Style Controls */}
-        {previewTab === 'cv' && showStyleControls && (
-          <div className="absolute left-3 right-3 sm:left-5 sm:right-auto sm:w-[460px] top-full mt-2 z-30">
+        {shouldRenderStylePopover && (
+          <div
+            data-popover-state={isStylePopoverClosing ? 'closing' : 'open'}
+            className={`absolute left-3 right-3 sm:left-5 sm:right-auto sm:w-[460px] top-full mt-2 z-30 origin-top-left ${
+              isStylePopoverClosing ? 'anim-popover-out pointer-events-none' : 'anim-popover-in'
+            }`}
+          >
             <StyleControls
               settings={
                 resumeData.styleSettings || {
@@ -269,7 +299,7 @@ export default function PdfStudio({
       {/* PDF Viewport or Empty Cover Letter Guidance */}
       <main className="flex-1 min-h-[420px] overflow-hidden p-0 bg-surface-muted/40 dark:bg-gray-950 flex flex-col transition-colors">
         {previewTab === 'cl' && coverLetterIsEmpty ? (
-          <div className="flex-1 flex items-center justify-center p-6 bg-surface-canvas dark:bg-gray-950">
+          <div className="anim-section-enter flex-1 flex items-center justify-center p-6 bg-surface-canvas dark:bg-gray-950">
             <EmptyState
               icon={Mail}
               lang={resumeData.language}

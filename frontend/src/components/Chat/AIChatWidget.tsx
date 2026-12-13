@@ -31,6 +31,7 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { apiService } from '../../utils/apiService';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
+import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
 
 interface Props {
   resumeData: ResumeData;
@@ -69,6 +70,10 @@ export default function AIChatWidget({
   const [confirmClear, setConfirmClear] = useState(false);
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
+  const {
+    shouldRender: shouldRenderChatWindow,
+    isClosing: isChatClosing,
+  } = useAnimatedPresence(isOpen, 140);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -298,12 +303,12 @@ export default function AIChatWidget({
     <>
       {/* Floating Action Button */}
       <div className="fixed bottom-16 right-4 lg:bottom-6 lg:right-6 z-40 flex items-center">
-        {!isOpen && (
+        {!isOpen && !shouldRenderChatWindow && (
           <button
             type="button"
             onClick={() => setIsOpen(true)}
             data-testid="ai-chat-fab"
-            className="group relative flex items-center gap-2 bg-accent hover:bg-accent-hover text-accent-foreground pl-3.5 pr-4 py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 transition-all duration-[var(--duration-base)] ease-premium hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
+            className="btn-press anim-section-enter group relative flex items-center gap-2 bg-accent hover:bg-accent-hover text-accent-foreground pl-3.5 pr-4 py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
             title={isFr ? "Ouvrir l'assistant IA Carrière" : 'Open Career AI Assistant'}
             aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
           >
@@ -325,12 +330,15 @@ export default function AIChatWidget({
       </div>
 
       {/* Chat Window */}
-      {isOpen && (
+      {shouldRenderChatWindow && (
         <div
           role="dialog"
           aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
           data-testid="ai-chat-window"
-          className="fixed bottom-16 right-3 sm:right-6 lg:bottom-6 z-40 w-[calc(100vw-24px)] sm:w-[420px] md:w-[460px] h-[540px] max-h-[82vh] flex flex-col rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 overflow-hidden transition-all duration-[var(--duration-base)] ease-premium"
+          data-chat-state={isChatClosing ? 'closing' : 'open'}
+          className={`fixed bottom-16 right-3 sm:right-6 lg:bottom-6 z-40 w-[calc(100vw-24px)] sm:w-[420px] md:w-[460px] h-[540px] max-h-[82vh] flex flex-col rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 overflow-hidden origin-bottom-right ${
+            isChatClosing ? 'anim-modal-out pointer-events-none' : 'anim-modal-in'
+          }`}
         >
           {/* Header */}
           <div className="px-4 py-3 bg-surface-card dark:bg-gray-900 border-b border-border-subtle dark:border-gray-800 flex items-center justify-between gap-2 shrink-0">
@@ -357,7 +365,7 @@ export default function AIChatWidget({
             <div className="flex items-center gap-1 shrink-0">
               {messages.length > 0 &&
                 (confirmClear ? (
-                  <div className="flex items-center gap-1 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] px-1.5 py-0.5">
+                  <div className="anim-section-enter flex items-center gap-1 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] px-1.5 py-0.5">
                     <span className="text-[10px] font-medium text-ink-secondary dark:text-gray-300 px-1">
                       {isFr ? 'Effacer ?' : 'Clear?'}
                     </span>
@@ -422,7 +430,7 @@ export default function AIChatWidget({
 
           {/* Inline Key Configuration Alert */}
           {(showKeyInput || !hasApiKey) && (
-            <div className="p-3 bg-status-warning-subtle/80 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-800/70 text-ink-primary dark:text-amber-100 text-xs shrink-0">
+            <div className="anim-section-enter p-3 bg-status-warning-subtle/80 dark:bg-amber-950/35 border-b border-amber-200/80 dark:border-amber-800/70 text-ink-primary dark:text-amber-100 text-xs shrink-0">
               <div className="flex items-start gap-2 mb-2">
                 <AppIcon
                   icon={AlertCircle}
@@ -468,7 +476,7 @@ export default function AIChatWidget({
                 type="button"
                 onClick={() => handleSendMessage(sug.prompt)}
                 disabled={loading}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-surface-card dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 hover:text-accent dark:hover:text-indigo-300 hover:border-accent-border dark:hover:border-indigo-800 transition-colors duration-[var(--duration-fast)] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="btn-press flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-surface-card dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 hover:text-accent dark:hover:text-indigo-300 hover:border-accent-border dark:hover:border-indigo-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <AppIcon icon={sug.icon} size={12} className="text-accent dark:text-indigo-400 shrink-0" />
                 <span>{sug.label}</span>
@@ -512,7 +520,7 @@ export default function AIChatWidget({
               return (
                 <div
                   key={msg.id}
-                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                  className={`anim-section-enter flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs shadow-[var(--shadow-card)] ${
@@ -536,7 +544,7 @@ export default function AIChatWidget({
                             className="text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] cursor-pointer p-0.5 rounded"
                           >
                             {copiedId === msg.id ? (
-                              <AppIcon icon={Check} size={12} className="text-status-success" />
+                              <AppIcon icon={Check} size={12} className="text-status-success anim-check-pop" />
                             ) : (
                               <AppIcon icon={Copy} size={12} />
                             )}
@@ -553,19 +561,19 @@ export default function AIChatWidget({
             })}
 
             {loading && (
-              <div className="flex justify-start">
-                <div className="bg-surface-card dark:bg-gray-850 border border-border-subtle dark:border-gray-700/80 text-ink-secondary dark:text-gray-300 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs shadow-[var(--shadow-card)] flex items-center gap-2">
+              <div className="anim-section-enter flex justify-start">
+                <div className="anim-ai-shimmer bg-surface-card dark:bg-gray-850 border border-accent-border/70 dark:border-indigo-900/60 text-ink-secondary dark:text-gray-300 rounded-2xl rounded-tl-sm px-3.5 py-2.5 text-xs shadow-[var(--shadow-card)] flex items-center gap-2">
                   <div className="flex items-center gap-1" aria-hidden="true">
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot"
                       style={{ animationDelay: '0ms' }}
                     />
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot"
                       style={{ animationDelay: '150ms' }}
                     />
                     <span
-                      className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce"
+                      className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot"
                       style={{ animationDelay: '300ms' }}
                     />
                   </div>
@@ -581,7 +589,7 @@ export default function AIChatWidget({
             {error && (
               <div
                 role="alert"
-                className="p-2.5 rounded-[var(--radius-control)] bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-status-danger dark:text-rose-300 text-xs flex items-start gap-2"
+                className="anim-section-enter p-2.5 rounded-[var(--radius-control)] bg-status-danger-subtle dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-status-danger dark:text-rose-300 text-xs flex items-start gap-2"
               >
                 <AppIcon icon={AlertCircle} size={14} className="shrink-0 mt-0.5" />
                 <div className="flex-1">
@@ -614,7 +622,7 @@ export default function AIChatWidget({
                 type="button"
                 onClick={() => handleSendMessage()}
                 disabled={!inputMessage.trim() || loading}
-                className="absolute right-1.5 bottom-1.5 p-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 text-accent-foreground rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:cursor-not-allowed"
+                className="btn-press absolute right-1.5 bottom-1.5 p-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 text-accent-foreground rounded-[var(--radius-control)] cursor-pointer disabled:cursor-not-allowed"
                 title={isFr ? 'Envoyer (Entrée)' : 'Send (Enter)'}
                 aria-label={isFr ? 'Envoyer le message' : 'Send message'}
               >
