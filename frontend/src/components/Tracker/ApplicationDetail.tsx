@@ -6,6 +6,13 @@ import {
   generateCoverLetterWithGemini,
   generateInterviewPrepWithGemini,
 } from '../../utils/geminiApiService';
+import {
+  buildCoverLetterPrompt,
+  buildInterviewPrepPrompt,
+  buildSalaryEstimatePrompt,
+  cleanResumeForAiPrompt,
+  mergeLiveStepNotes,
+} from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
@@ -1044,6 +1051,13 @@ export default function ApplicationDetail({
     });
   };
 
+  const getEffectiveInterviewSteps = (): InterviewStep[] =>
+    mergeLiveStepNotes(
+      application.interviewSteps,
+      activeStepIdRef.current ?? activeStepId,
+      notesText
+    );
+
   // Query Gemini or proxy through Backend AI Gateway to generate a custom Cover Letter
   const handleGenerateCoverLetter = async () => {
     if (!canUseFeature('cover_letter')) {
@@ -1070,62 +1084,48 @@ export default function ApplicationDetail({
         application.resumeDataUsed && Object.keys(application.resumeDataUsed).length > 0
           ? application.resumeDataUsed
           : activeResumeData;
-
-      const { targetJobDescription: _tjd, coverLetter: _cl, ...cleanedResumeData } =
-        resumeDataRaw || {};
+      const effectiveSteps = getEffectiveInterviewSteps();
 
       let letter = '';
 
       if (isCloudConnected) {
-        const systemInstruction = isFrench
-          ? 'Vous êtes un coach en recrutement expert. Rédigez une lettre de motivation complète, percutante et professionnelle avec des en-têtes réels.'
-          : 'You are an expert recruitment coach. Generate a complete, compelling, and professional cover letter with real headers.';
-
-        const currentDate = new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
+        const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
+          resumeData: resumeDataRaw,
+          jobDescription: jdText || '',
+          language,
+          companyName: application.companyName,
+          roleTitle: application.roleTitle,
+          companyType: compCompanyType,
+          contractType: compContractType,
+          location: compLocation,
+          skillsDossierText: dossierText,
+          applicationNotes: appNotes,
+          interviewSteps: effectiveSteps,
         });
-
-        const userPrompt = `
-          Entreprise cible : "${application.companyName || 'Non spécifiée'}"
-          Poste cible : "${application.roleTitle || 'Non spécifié'}"
-          CV du Candidat (JSON) : ${JSON.stringify(cleanedResumeData)}
-          Offre d'emploi : ${jdText || 'Non spécifiée'}
-          Notes supplémentaires / Dossier de compétences : ${dossierText || 'Aucun document supplémentaire.'}
-
-          CONSIGNES DE RÉDACTION ET D'EN-TÊTE :
-          - Langue : Rédigez entièrement en ${isFrench ? 'Français' : 'Anglais'}.
-          - Retournez UNIQUEMENT le texte de la lettre, formaté proprement avec des paragraphes bien espacés (structure formelle).
-          - Ne mettez PAS de titre Markdown comme '# Lettre de Motivation' ou '# Cover Letter'.
-          
-          - **EN-TÊTE EXPÉDITEUR FORMEL (OBLIGATOIRE)** : Tout en haut de la lettre, écrivez les coordonnées réelles du candidat d'après la section 'personalInfo' de son CV. Affichez précisément :
-            Nom complet : ${cleanedResumeData.personalInfo?.fullName || ''}
-            Titre : ${cleanedResumeData.personalInfo?.jobTitle || ''}
-            Email : ${cleanedResumeData.personalInfo?.email || ''}
-            Téléphone : ${cleanedResumeData.personalInfo?.phone || ''}
-            Localisation : ${cleanedResumeData.personalInfo?.location || ''}
-            ${cleanedResumeData.personalInfo?.linkedin ? `LinkedIn : ${cleanedResumeData.personalInfo.linkedin}` : ''}
-            ${cleanedResumeData.personalInfo?.portfolio ? `Portfolio : ${cleanedResumeData.personalInfo.portfolio}` : ''}
-            
-          - **DATE FORMELLE (OBLIGATOIRE)** : Insérez la date exactement : "**${currentDate}**" tout en haut à droite avant le début de la lettre. N'utilisez JAMAIS de placeholder de date.
-          
-          - **EN-TÊTE DESTINATAIRE FORMEL (OBLIGATOIRE)** : Indiquez "À l'attention de l'équipe de recrutement de ${application.companyName || "l'entreprise"}" (ou "Dear Hiring Team at ${application.companyName || 'the company'}"). N'utilisez jamais de crochets.
-          
-          - **ZÉRO PLACEHOLDER DANS TOUTE LA LETTRE** : Il est STRICTEMENT INTERDIT d'inclure des crochets ou des placeholders comme \`[Date]\`, \`[Nom du recruteur]\`, \`[Nom de l'entreprise]\`, \`[Adresse]\`, \`[Téléphone]\`, \`[Email]\`, \`[Nom]\`. Toutes les informations d'en-tête et de salutation doivent être rédigées et complétées avec les coordonnées réelles indiquées ci-dessus.
-          
-          - Alignez le contenu de la lettre sur les exigences de l'offre d'emploi tout en valorisant les meilleures réalisations du candidat issues du CV et du dossier de compétences.
-        `;
-        letter = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI', undefined, undefined, 'COVER_LETTER');
+        letter = await apiService.proxyLlm(
+          systemPrompt,
+          userPrompt,
+          'GEMINI',
+          undefined,
+          undefined,
+          'COVER_LETTER'
+        );
       } else {
         letter = await generateCoverLetterWithGemini(
           apiKey!,
-          JSON.stringify(cleanedResumeData),
+          JSON.stringify(cleanResumeForAiPrompt(resumeDataRaw)),
           jdText || '',
           language,
           application.companyName,
           application.roleTitle,
-          dossierText
+          dossierText,
+          {
+            companyType: compCompanyType,
+            contractType: compContractType,
+            location: compLocation,
+            applicationNotes: appNotes,
+            interviewSteps: effectiveSteps,
+          }
         );
       }
 
@@ -1195,42 +1195,54 @@ export default function ApplicationDetail({
         application.resumeDataUsed && Object.keys(application.resumeDataUsed).length > 0
           ? application.resumeDataUsed
           : activeResumeData;
-
-      const { targetJobDescription: _tjd, coverLetter: _cl, ...cleanedResumeData } =
-        resumeDataRaw || {};
+      const effectiveSteps = getEffectiveInterviewSteps();
 
       let prepGuide = '';
 
       if (isCloudConnected) {
-        const systemInstruction = isFrench
-          ? "Vous êtes un coach en recrutement expert. Préparez un plan d'entraînement d'entretien structuré et des conseils basés sur le CV, l'entreprise et l'offre d'emploi."
-          : 'You are an expert recruitment coach. Generate a structured interview prep plan and advice based on the resume, target company, and job offer.';
-        const userPrompt = `
-          Entreprise cible : "${application.companyName || 'Non spécifiée'}"
-          Poste cible : "${application.roleTitle || 'Non spécifié'}"
-          Étape d'entretien : "${stepTitle}"
-          CV du Candidat (JSON) : ${JSON.stringify(cleanedResumeData)}
-          Offre d'emploi : ${jdText || 'Non spécifiée'}
-          Notes générales de la candidature : ${appNotes || 'Aucune note générale.'}
-          Notes supplémentaires / Master Dossier : ${dossierText || 'Aucun document supplémentaire.'}
-
-          DIRECTIVE DE PRÉPARATION ADAPTATIVE TECHNIQUE (CRITIQUE) :
-          Si le titre de l'étape "${stepTitle}" ou la description de l'offre d'emploi contient des mots-clés techniques comme "technique", "coding", "quiz", "codingame", "test", "live coding", "entretien technique" ou liste des technologies (ex: Java, React, Angular, Python, SQL, Docker) :
-          - Considérez cela comme une étape d'évaluation technique rigoureuse.
-          - Sous la section "### Sujets techniques & Méthodes à réviser", vous DEVEZ adapter le contenu pour préparer spécifiquement le candidat à ces technologies (notions d'architectures, structures de données, bonnes pratiques de code).
-          - Vous DEVEZ ajouter une sous-section explicite "#### 🧠 Exercices de Coding / Debugging Pratique" à cet endroit. Générez 1 ou 2 exercices concrets (comme des énigmes algorithmiques types Codingame, ou des snippets de code avec des bugs à corriger) avec leurs corrections optimales élégantes et explications pédagogiques claires.
-        `;
-        prepGuide = await apiService.proxyLlm(systemInstruction, userPrompt, 'GEMINI', undefined, undefined, 'INTERVIEW_PREP');
+        const { systemPrompt, userPrompt } = buildInterviewPrepPrompt({
+          resumeData: resumeDataRaw,
+          jobDescription: jdText || '',
+          stepTitle,
+          focusStepId: stepId,
+          language,
+          companyName: application.companyName,
+          roleTitle: application.roleTitle,
+          companyType: compCompanyType,
+          contractType: compContractType,
+          location: compLocation,
+          status: appStatus,
+          skillsDossierText: dossierText,
+          applicationNotes: appNotes,
+          interviewSteps: effectiveSteps,
+        });
+        prepGuide = await apiService.proxyLlm(
+          systemPrompt,
+          userPrompt,
+          'GEMINI',
+          undefined,
+          undefined,
+          'INTERVIEW_PREP'
+        );
       } else {
         prepGuide = await generateInterviewPrepWithGemini(
           apiKey!,
-          JSON.stringify(cleanedResumeData),
+          JSON.stringify(cleanResumeForAiPrompt(resumeDataRaw)),
           jdText || '',
           stepTitle,
           dossierText,
           appNotes,
           application.companyName,
-          application.roleTitle
+          application.roleTitle,
+          {
+            stepId,
+            language,
+            companyType: compCompanyType,
+            contractType: compContractType,
+            location: compLocation,
+            status: appStatus,
+            interviewSteps: effectiveSteps,
+          }
         );
       }
 
@@ -1278,70 +1290,38 @@ export default function ApplicationDetail({
         application.resumeDataUsed && Object.keys(application.resumeDataUsed).length > 0
           ? application.resumeDataUsed
           : activeResumeData;
+      const effectiveSteps = getEffectiveInterviewSteps();
 
-      const { targetJobDescription: _tjd, coverLetter: _cl, ...cleanedResumeData } =
-        resumeDataRaw || {};
+      const { systemPrompt, userPrompt } = buildSalaryEstimatePrompt({
+        resumeData: resumeDataRaw,
+        language,
+        companyName: application.companyName,
+        roleTitle: application.roleTitle,
+        companyType: compCompanyType,
+        location: compLocation,
+        contractType: compContractType,
+        salaryExpectation: compSalaryExpectation,
+        salaryOffer: compSalaryOffer,
+        tjmExpectation: compTjmExpectation,
+        tjmOffer: compTjmOffer,
+        jobDescription: jdText || '',
+        skillsDossierText: dossierText,
+        applicationNotes: appNotes,
+        interviewSteps: effectiveSteps,
+      });
 
       let resultText = '';
-
-      const systemInstruction = isFrench
-        ? "Vous êtes un consultant expert en rémunération, recrutement et marché du travail. Votre but est d'estimer avec précision la fourchette de salaire ou de TJM d'un candidat face à une offre d'emploi et de lui donner des conseils de négociation."
-        : "You are an expert compensation, recruitment, and labor market consultant. Your goal is to accurately estimate a candidate's salary or TJM range for a job offer and provide negotiation advice.";
-
-      const detailsPrompt = `
-        Entreprise : "${application.companyName}"
-        Type d'entreprise : "${compCompanyType || 'Non spécifié'}"
-        Localisation du poste : "${compLocation || 'Non spécifiée'}"
-        Intitulé du poste : "${application.roleTitle}"
-        Type de contrat envisagé : "${compContractType === 'cdi' ? 'CDI (Salarié)' : compContractType === 'freelance' ? 'Freelance (TJM)' : 'Non spécifié'}"
-        Description du poste : "${jdText}"
-        Attentes du candidat : ${compContractType === 'cdi' ? `${compSalaryExpectation || 0} € brut annuel` : `${compTjmExpectation || 0} €/jour TJM`}
-        Proposition de l'entreprise : ${compContractType === 'cdi' ? `${compSalaryOffer || 0} € brut annuel` : `${compTjmOffer || 0} €/jour TJM`}
-        CV du Candidat (JSON) : ${JSON.stringify(cleanedResumeData)}
-        Dossier de compétences : ${dossierText || 'Aucun document supplémentaire.'}
-        Notes générales de la candidature : ${appNotes || 'Aucune note générale.'}
-
-        TÂCHE :
-        Fournissez une analyse ultra-complète et chiffrée structurée précisément de la manière suivante :
-
-        ### 📊 Estimation et Référence du Marché
-        - Fourchette de marché estimée pour ce poste à cet endroit géographique, selon le profil du candidat (Junior, Mid, Senior, Lead).
-        - Impact du type d'entreprise (${compCompanyType}) sur la grille salariale.
-
-        ### 🔍 Positionnement du Candidat (Forces & Faiblesses)
-        - Analyse de l'adéquation de ses compétences techniques, années d'expérience et dossier de compétences avec la rémunération cible.
-
-        ### ⚖️ Comparatif & Analyse Financière
-        ${
-          compContractType === 'freelance'
-            ? `
-        - Comparaison du TJM attendu (${compTjmExpectation} €) et proposé (${compTjmOffer} €) par rapport au marché.
-        - **Simulation Financière Détaillée** :
-          - Chiffre d'affaires mensuel brut estimé (sur une base de 18 jours travaillés par mois).
-          - Estimation des cotisations sociales et impôts sous statut de Micro-entreprise (Auto-entrepreneur) ou SASU en France.
-          - Simulation alternative en Portage Salarial (salaire net estimé à environ 45-50% du chiffre d'affaires).
-          - Revenu net disponible réel après toutes charges.
-        `
-            : `
-        - Comparaison du salaire attendu (${compSalaryExpectation} €) et proposé (${compSalaryOffer} €) par rapport à la grille estimée.
-        - Estimation du salaire net mensuel avant impôt sur le revenu.
-        `
-        }
-
-        ### 💡 Stratégie de Négociation & Arguments
-        - Donnez 3 arguments clés concrets (STAR/faits chiffrés basés sur son CV) à avancer en entretien pour justifier les attentes salariales ou obtenir une augmentation.
-        - Tactiques spécifiques pour surmonter les objections de l'entreprise.
-
-        CONSIGNES STRICTES :
-        - Écrivez entièrement en ${isFrench ? 'Français' : 'English'}.
-        - Pas d'introduction polie ni de blabla inutile, démarrez directement avec les titres.
-        - Donnez des estimations de marché réalistes en vous basant sur les salaires/TJM réels de la tech/marché en 2026.
-      `;
-
       if (isCloudConnected) {
-        resultText = await apiService.proxyLlm(systemInstruction, detailsPrompt, 'GEMINI', undefined, undefined, 'SALARY_ESTIMATE');
+        resultText = await apiService.proxyLlm(
+          systemPrompt,
+          userPrompt,
+          'GEMINI',
+          undefined,
+          undefined,
+          'SALARY_ESTIMATE'
+        );
       } else {
-        resultText = await generateAtsAdviceWithGemini(apiKey!, systemInstruction, detailsPrompt);
+        resultText = await generateAtsAdviceWithGemini(apiKey!, systemPrompt, userPrompt);
       }
 
       setCompSalaryEstimateAiResult(resultText);

@@ -1210,6 +1210,7 @@ function App({
                 onChange={setResumeData} 
                 result={atsResult} 
                 setAiKeywords={setAiKeywords}
+                selectedApplication={selectedApplication}
                 onNavigateWorkflow={handleSelectWorkflowTab}
                 onOpenSettings={() => setShowSettings(true)}
                 uiMode={uiMode}
@@ -1339,6 +1340,7 @@ function App({
       <AIChatWidget
         resumeData={resumeData}
         selectedApplication={selectedApplication}
+        atsResult={atsResult}
         onOpenSettings={() => setShowSettings(true)}
         uiMode={uiMode}
       />

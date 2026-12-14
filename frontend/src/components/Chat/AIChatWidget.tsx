@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
+import type { OptimizationResult } from '../../utils/atsOptimizer';
 import {
   AI_ECO_MODE_CHANGED_EVENT,
   ECO_MODE_HISTORY_LIMIT,
@@ -59,6 +60,7 @@ import type { UiMode } from '../../utils/uiMode';
 interface Props {
   resumeData: ResumeData;
   selectedApplication?: JobApplication | null;
+  atsResult?: OptimizationResult | null;
   onOpenSettings?: () => void;
   defaultOpen?: boolean;
   initialError?: string | null;
@@ -70,6 +72,7 @@ const STORAGE_KEY = 'ats_ai_chat_session_history';
 export default function AIChatWidget({
   resumeData,
   selectedApplication,
+  atsResult,
   onOpenSettings,
   defaultOpen = false,
   initialError = null,
@@ -290,6 +293,7 @@ export default function AIChatWidget({
       const reply = await sendAiChatMessage({
         resumeData,
         application: selectedApplication,
+        atsResult,
         history: messages,
         userMessage: textToSend,
         attachments: attachmentsToSend,

@@ -14,6 +14,15 @@ import ApplicationTracker from '../../components/Tracker/ApplicationTracker';
 import ApplicationDetail from '../../components/Tracker/ApplicationDetail';
 import { ToastProvider } from '../../components/Common/ToastContext';
 import { restoreItemAtIndex } from '../toastQueue';
+import {
+  buildInterviewPrepPrompt,
+  buildSalaryEstimatePrompt,
+  mergeLiveStepNotes,
+} from '../aiContextBuilder';
+import {
+  generateCoverLetterWithGemini,
+  generateInterviewPrepWithGemini,
+} from '../geminiApiService';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -345,3 +354,293 @@ describe('Job Tracker & Application Detail UI (US-F18)', () => {
     expect(hostedTrackerHtml).toContain('data-testid="tracker-applications-grid"');
   });
 });
+
+describe('Tracker AI Context Enrichment (US-F28)', () => {
+  const enrichedResume: ResumeData = {
+    language: 'fr',
+    personalInfo: {
+      fullName: 'Camille Laurent',
+      jobTitle: 'Staff Full Stack Engineer',
+      email: 'camille@example.com',
+      phone: '0611223344',
+      location: 'Paris, France',
+      photoUrl: 'data:image/png;base64,FAKE_PHOTO_PAYLOAD',
+    },
+    summary: 'Architecte React, TypeScript et Java Spring Boot.',
+    experience: [
+      {
+        id: 'exp-1',
+        company: 'CloudTech',
+        role: 'Lead Engineer',
+        location: 'Paris',
+        startDate: '01/2020',
+        endDate: '12/2024',
+        current: false,
+        description: 'Migration microservices Java & React, latence réduite de 40%.',
+      },
+    ],
+    education: [
+      {
+        id: 'edu-1',
+        school: 'INSA',
+        degree: 'Ingénieur Informatique',
+        startDate: '2014',
+        endDate: '2019',
+        description: 'Systèmes distribués',
+      },
+    ],
+    skills: [
+      { id: 'sk-1', name: 'React' },
+      { id: 'sk-2', name: 'TypeScript' },
+      { id: 'sk-3', name: 'Java' },
+    ],
+    resumeLanguages: [
+      { id: 'lang-1', name: 'Français', level: 3 },
+      { id: 'lang-2', name: 'Anglais', level: 2 },
+    ],
+    interests: [{ id: 'int-1', name: 'Open Source' }],
+    targetJobDescription: 'Poste Staff Engineer React / Java sur Paris.',
+    coverLetter: 'Ancien brouillon à ne pas réinjecter.',
+  };
+
+  const baseSteps: InterviewStep[] = [
+    {
+      id: 'step-rh',
+      title: 'Échange RH',
+      date: '2026-12-02',
+      status: 'completed',
+      notes: 'Package évoqué 70k € fixe, télétravail 3j/semaine.',
+      aiPrep: 'INTERNAL_AIPREP_MARKER_DO_NOT_ECHO',
+    },
+    {
+      id: 'step-tech',
+      title: 'Entretien Technique React & Java',
+      date: '2026-12-12',
+      status: 'pending',
+      notes: 'Ancienne note sauvegardée.',
+      aiPrep: 'ANOTHER_AIPREP_MARKER',
+    },
+  ];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('mergeLiveStepNotes injects unsaved live notes into the active step without mutating existing steps', () => {
+    const liveNote = 'Budget validé 75k € + 8k variable + BSPCE (non sauvegardé)';
+    const merged = mergeLiveStepNotes(baseSteps, 'step-tech', liveNote);
+
+    expect(merged).toHaveLength(2);
+    expect(merged).not.toBe(baseSteps);
+    expect(merged[0]).not.toBe(baseSteps[0]);
+    expect(merged[1]).not.toBe(baseSteps[1]);
+
+    expect(merged[0].notes).toBe('Package évoqué 70k € fixe, télétravail 3j/semaine.');
+    expect(merged[1].notes).toBe(liveNote);
+    expect(baseSteps[1].notes).toBe('Ancienne note sauvegardée.');
+
+    // Handles null activeStepId and undefined steps safely
+    const unchanged = mergeLiveStepNotes(baseSteps, null, 'ignored');
+    expect(unchanged[1].notes).toBe('Ancienne note sauvegardée.');
+    expect(mergeLiveStepNotes(undefined, 'step-tech', liveNote)).toEqual([]);
+  });
+
+  it('buildSalaryEstimatePrompt includes live merged interview step notes, applicationNotes, skillsDossierText, company/contract/location metadata, and estimated years of experience', () => {
+    const liveStepNote = 'Fourchette confirmée 72k-78k € + 10% variable + 3j remote par semaine';
+    const mergedSteps = mergeLiveStepNotes(baseSteps, 'step-tech', liveStepNote);
+
+    const { systemPrompt, userPrompt } = buildSalaryEstimatePrompt({
+      resumeData: enrichedResume,
+      language: 'fr',
+      companyName: 'Mistral AI',
+      roleTitle: 'Staff Full Stack Engineer',
+      companyType: 'scaleup',
+      location: 'Paris (Hybride)',
+      contractType: 'cdi',
+      salaryExpectation: 75000,
+      salaryOffer: 72000,
+      jobDescription: 'React, TypeScript, Java 25, architecture haute disponibilité.',
+      skillsDossierText: 'Dossier : pilotage équipe 6 personnes et refonte paiement.',
+      applicationNotes: 'Note générale : équipe produit stratégique, forte croissance.',
+      interviewSteps: mergedSteps,
+    });
+
+    expect(systemPrompt).toBeTruthy();
+    expect(userPrompt).toContain(liveStepNote);
+    expect(userPrompt).toContain('Package évoqué 70k € fixe, télétravail 3j/semaine.');
+    expect(userPrompt).toContain('Note générale : équipe produit stratégique, forte croissance.');
+    expect(userPrompt).toContain('Dossier : pilotage équipe 6 personnes et refonte paiement.');
+    expect(userPrompt).toContain('Mistral AI');
+    expect(userPrompt).toContain('Scale-up');
+    expect(userPrompt).toContain('CDI (Salarié)');
+    expect(userPrompt).toContain('Paris (Hybride)');
+    expect(userPrompt).toContain('5 ans');
+    expect(userPrompt).toContain('### 📊 Estimation et Référence du Marché');
+    expect(userPrompt).toContain('### 🔍 Positionnement du Candidat (Forces & Faiblesses)');
+    expect(userPrompt).toContain('### ⚖️ Comparatif & Analyse Financière');
+    expect(userPrompt).toContain('### 💡 Stratégie de Négociation & Arguments');
+    expect(userPrompt).not.toContain('INTERNAL_AIPREP_MARKER_DO_NOT_ECHO');
+    expect(userPrompt).not.toContain('FAKE_PHOTO_PAYLOAD');
+  });
+
+  it('buildInterviewPrepPrompt includes all interview steps & notes (marking focusStepId) and the 4 structured sections', () => {
+    const liveTechNote = 'Focus live coding sur React hooks et concurrence Java';
+    const mergedSteps = mergeLiveStepNotes(baseSteps, 'step-tech', liveTechNote);
+
+    const { systemPrompt, userPrompt } = buildInterviewPrepPrompt({
+      resumeData: enrichedResume,
+      jobDescription: 'React, TypeScript, Java 25',
+      stepTitle: 'Entretien Technique React & Java',
+      focusStepId: 'step-tech',
+      language: 'fr',
+      companyName: 'Mistral AI',
+      roleTitle: 'Staff Full Stack Engineer',
+      companyType: 'scaleup',
+      contractType: 'cdi',
+      location: 'Paris (Hybride)',
+      status: 'interviewing',
+      skillsDossierText: 'Dossier technique microservices',
+      applicationNotes: 'Priorité qualité logicielle et tests.',
+      interviewSteps: mergedSteps,
+    });
+
+    expect(systemPrompt).toBeTruthy();
+    expect(userPrompt).toContain('1. [Complété] Échange RH (2026-12-02)');
+    expect(userPrompt).toContain('Package évoqué 70k € fixe, télétravail 3j/semaine.');
+    expect(userPrompt).toContain(
+      '2. [À venir] Entretien Technique React & Java (2026-12-12) [ÉTAPE CIBLÉE]'
+    );
+    expect(userPrompt).toContain(liveTechNote);
+    expect(userPrompt).toContain('Priorité qualité logicielle et tests.');
+    expect(userPrompt).toContain('Dossier technique microservices');
+    expect(userPrompt).toContain('### 🎯 Objectifs de l\'étape');
+    expect(userPrompt).toContain('### ❓ Top 5 Questions & Réponses sur-mesure');
+    expect(userPrompt).toContain('### 💻 Sujets techniques & Méthodes à réviser');
+    expect(userPrompt).toContain('#### 🧠 Exercices de Coding / Debugging Pratique');
+    expect(userPrompt).toContain('### 💬 Questions intelligentes à poser');
+    expect(userPrompt).not.toContain('INTERNAL_AIPREP_MARKER_DO_NOT_ECHO');
+    expect(userPrompt).not.toContain('ANOTHER_AIPREP_MARKER');
+  });
+
+  it('generateCoverLetterWithGemini and generateInterviewPrepWithGemini transmit full application context with body-only formatting and zero bracket placeholders', async () => {
+    const liveStepNote = 'Directrice technique sensible à la performance et au mentorat';
+    const mergedSteps = mergeLiveStepNotes(baseSteps, 'step-tech', liveStepNote);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: 'Madame, Monsieur,\n\nLettre ciblée.\n\nCordialement,\nCamille Laurent',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '### 🎯 Objectifs de l\'étape\nPréparation ciblée.' }],
+              },
+            },
+          ],
+        }),
+      });
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const letter = await generateCoverLetterWithGemini(
+      'test-gemini-key',
+      JSON.stringify(enrichedResume),
+      'Staff Full Stack Engineer React Java',
+      'fr',
+      'Mistral AI',
+      'Staff Full Stack Engineer',
+      'Dossier : migration Java 25 & React 19',
+      {
+        companyType: 'scaleup',
+        contractType: 'cdi',
+        location: 'Paris (Hybride)',
+        applicationNotes: 'Note générale : insister sur la latence réduite de 40%.',
+        interviewSteps: mergedSteps,
+      }
+    );
+
+    expect(letter).toContain('Camille Laurent');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const coverLetterPayload = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const coverLetterPromptText: string = coverLetterPayload.contents[0].parts[0].text;
+    expect(coverLetterPayload.generationConfig.temperature).toBe(0.7);
+    expect(coverLetterPromptText).toContain(liveStepNote);
+    expect(coverLetterPromptText).toContain('Package évoqué 70k € fixe');
+    expect(coverLetterPromptText).toContain('Note générale : insister sur la latence réduite de 40%.');
+    expect(coverLetterPromptText).toContain('Dossier : migration Java 25 & React 19');
+    expect(coverLetterPromptText).toContain('Mistral AI');
+    expect(coverLetterPromptText).toContain('Scale-up');
+    expect(coverLetterPromptText).toContain('CDI (Salarié)');
+    expect(coverLetterPromptText).toContain('Paris (Hybride)');
+    expect(coverLetterPromptText).toContain('CoverLetterPDFTemplate.tsx');
+    expect(coverLetterPromptText).toContain('STRICT BODY-ONLY FORMATTING');
+    expect(coverLetterPromptText).not.toContain('FAKE_PHOTO_PAYLOAD');
+    expect(coverLetterPromptText).not.toContain('Ancien brouillon à ne pas réinjecter');
+    expect(coverLetterPromptText).not.toMatch(
+      /\[(?:Date|Nom|Name|Company|Entreprise|Adresse|Téléphone|Email|Nom du recruteur)\]/i
+    );
+
+    const prep = await generateInterviewPrepWithGemini(
+      'test-gemini-key',
+      JSON.stringify(enrichedResume),
+      'Staff Full Stack Engineer React Java',
+      'Entretien Technique React & Java',
+      'Dossier : migration Java 25 & React 19',
+      'Note générale : insister sur la latence réduite de 40%.',
+      'Mistral AI',
+      'Staff Full Stack Engineer',
+      {
+        stepId: 'step-tech',
+        language: 'fr',
+        companyType: 'scaleup',
+        contractType: 'cdi',
+        location: 'Paris (Hybride)',
+        status: 'interviewing',
+        interviewSteps: mergedSteps,
+      }
+    );
+
+    expect(prep).toContain('Objectifs');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const prepPayload = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    const prepPromptText: string = prepPayload.contents[0].parts[0].text;
+    expect(prepPayload.generationConfig.temperature).toBe(0.7);
+    expect(prepPromptText).toContain(liveStepNote);
+    expect(prepPromptText).toContain('[ÉTAPE CIBLÉE]');
+    expect(prepPromptText).toContain('Note générale : insister sur la latence réduite de 40%.');
+    expect(prepPromptText).toContain('Dossier : migration Java 25 & React 19');
+    expect(prepPromptText).toContain('Mistral AI');
+    expect(prepPromptText).toContain('Scale-up');
+    expect(prepPromptText).toContain('CDI (Salarié)');
+    expect(prepPromptText).toContain('Paris (Hybride)');
+    expect(prepPromptText).toContain('interviewing');
+    expect(prepPromptText).toContain('### 🎯 Objectifs de l\'étape');
+    expect(prepPromptText).toContain('### ❓ Top 5 Questions & Réponses sur-mesure');
+    expect(prepPromptText).toContain('### 💻 Sujets techniques & Méthodes à réviser');
+    expect(prepPromptText).toContain('### 💬 Questions intelligentes à poser');
+    expect(prepPromptText).not.toContain('FAKE_PHOTO_PAYLOAD');
+    expect(prepPromptText).not.toMatch(
+      /\[(?:Date|Nom|Name|Company|Entreprise|Adresse|Téléphone|Email|Nom du recruteur)\]/i
+    );
+  });
+});
+

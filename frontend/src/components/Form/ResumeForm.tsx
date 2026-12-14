@@ -22,6 +22,13 @@ import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
 import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini } from '../../utils/geminiApiService';
+import { apiService } from '../../utils/apiService';
+import { BillingApiError } from '../../types/billing';
+import {
+  buildCoverLetterPrompt,
+  cleanResumeForAiPrompt,
+  resolveMatchingApplicationForJob,
+} from '../../utils/aiContextBuilder';
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
@@ -272,9 +279,16 @@ export default function ResumeForm({
   };
 
   const handleGenerateCoverLetter = async () => {
+    if (!canUseFeature('cover_letter')) {
+      openUpgradeModal('cover_letter');
+      return;
+    }
     try {
+      setIsGeneratingCoverLetter(true);
+      const online = await apiService.checkHealth();
+      const isCloudConnected = online && apiService.isLoggedIn();
       const apiKey = localStorage.getItem('gemini_api_key');
-      if (!apiKey) {
+      if (!apiKey && !isCloudConnected) {
         pushToast({
           variant: 'warning',
           message:
@@ -284,10 +298,49 @@ export default function ResumeForm({
         });
         return;
       }
-      setIsGeneratingCoverLetter(true);
-      
-      const { coverLetter, ...resumeJsonPayload } = data;
-      const letter = await generateCoverLetterWithGemini(apiKey, JSON.stringify(resumeJsonPayload), data.targetJobDescription || '', data.language);
+
+      const matchedApplication = await resolveMatchingApplicationForJob(
+        data.targetJobDescription || '',
+        { isCloudConnected }
+      );
+
+      let letter = '';
+      if (isCloudConnected) {
+        const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
+          resumeData: data,
+          jobDescription: data.targetJobDescription || '',
+          language: data.language,
+          application: matchedApplication,
+        });
+        letter = await apiService.proxyLlm(
+          systemPrompt,
+          userPrompt,
+          'GEMINI',
+          undefined,
+          undefined,
+          'COVER_LETTER'
+        );
+      } else {
+        letter = await generateCoverLetterWithGemini(
+          apiKey!,
+          JSON.stringify(cleanResumeForAiPrompt(data)),
+          data.targetJobDescription || '',
+          data.language,
+          matchedApplication?.companyName,
+          matchedApplication?.roleTitle,
+          matchedApplication?.skillsDossierText,
+          matchedApplication
+            ? {
+                companyType: matchedApplication.companyType,
+                contractType: matchedApplication.contractType,
+                location: matchedApplication.location,
+                applicationNotes: matchedApplication.notes,
+                interviewSteps: matchedApplication.interviewSteps,
+              }
+            : undefined
+        );
+      }
+
       handleFieldChange('coverLetter', letter);
       setOpenSection('coverLetter');
       triggerCoverLetterGeneratedRecently();
@@ -304,14 +357,18 @@ export default function ResumeForm({
             }
           : undefined,
       });
-    } catch {
-      pushToast({
-        variant: 'error',
-        message:
-          data.language === 'fr'
-            ? 'Erreur lors de la génération de la lettre.'
-            : 'Error generating cover letter.',
-      });
+    } catch (err: unknown) {
+      if (err instanceof BillingApiError) {
+        openUpgradeModal('cover_letter', err.message);
+      } else {
+        pushToast({
+          variant: 'error',
+          message:
+            data.language === 'fr'
+              ? 'Erreur lors de la génération de la lettre.'
+              : 'Error generating cover letter.',
+        });
+      }
     } finally {
       setIsGeneratingCoverLetter(false);
     }
@@ -319,6 +376,9 @@ export default function ResumeForm({
 
   const t = getTranslation(data.language).form;
   const isFr = data.language === 'fr';
+  const selectedExp = rewriteIndex
+    ? data.experience.find((e) => e.id === rewriteIndex)
+    : undefined;
 
   return (
     <div className="space-y-3.5">
@@ -1328,6 +1388,7 @@ export default function ResumeForm({
         isOpen={globalOptimizeOpen}
         onClose={() => setGlobalOptimizeOpen(false)}
         data={data}
+        missingKeywords={missingKeywords}
         onApply={(newData) => {
           onChange({ ...data, ...newData });
           pushToast({
@@ -1346,10 +1407,17 @@ export default function ResumeForm({
       <AIRewriteModal
         isOpen={!!rewriteIndex}
         onClose={() => setRewriteIndex(null)}
-        originalText={rewriteIndex ? data.experience.find(e => e.id === rewriteIndex)?.description || '' : ''}
+        originalText={selectedExp?.description || ''}
         missingKeywords={missingKeywords}
         language={data.language}
         mode="experience"
+        jobTitle={data.personalInfo.jobTitle}
+        targetJobDescription={data.targetJobDescription}
+        experienceContext={
+          selectedExp
+            ? { role: selectedExp.role, company: selectedExp.company }
+            : undefined
+        }
         onApply={(newText) => {
           if (rewriteIndex) {
             updateArrayItem('experience', rewriteIndex, { description: newText });
@@ -1364,6 +1432,8 @@ export default function ResumeForm({
         missingKeywords={missingKeywords}
         language={data.language}
         mode="skills"
+        jobTitle={data.personalInfo.jobTitle}
+        targetJobDescription={data.targetJobDescription}
         onApply={(newText) => {
           const items = newText.split(',');
           handleFieldChange('skills', items.map((name, i) => ({ id: `sk-${i}`, name: name.trim() })));

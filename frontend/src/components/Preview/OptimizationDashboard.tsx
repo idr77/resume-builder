@@ -1,8 +1,14 @@
 import { useRef, useState } from 'react';
 import type { ResumeData } from '../../types/resume';
+import type { JobApplication } from '../../types/tracker';
 import { deduplicateSynonyms } from '../../utils/atsOptimizer';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
 import { extractKeywordsWithGemini, generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
+import {
+  buildAtsAdvisorPrompt,
+  buildExtractKeywordsPrompt,
+  resolveMatchingApplicationForJob,
+} from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
@@ -39,6 +45,7 @@ interface Props {
   onChange: (data: ResumeData) => void;
   result: OptimizationResult;
   setAiKeywords: (keywords: string[]) => void;
+  selectedApplication?: JobApplication | null;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
   onOpenSettings?: () => void;
   defaultDiagnosticOpen?: boolean;
@@ -56,6 +63,7 @@ export default function OptimizationDashboard({
   onChange,
   result,
   setAiKeywords,
+  selectedApplication,
   onNavigateWorkflow,
   onOpenSettings,
   defaultDiagnosticOpen = false,
@@ -118,66 +126,17 @@ export default function OptimizationDashboard({
         );
       }
 
-      // Look for a skills dossier associated with this job description in the applications tracker
-      let skillsDossierText = '';
-      try {
-        const stored = localStorage.getItem('ats_applications_tracker');
-        if (stored) {
-          const apps = JSON.parse(stored) as any[];
-          const match = apps.find(
-            (app) =>
-              app.skillsDossierText &&
-              app.skillsDossierText.trim() &&
-              (app.jobDescription === data.targetJobDescription ||
-                (data.targetJobDescription &&
-                  app.jobDescription &&
-                  (data.targetJobDescription.includes(app.jobDescription.slice(0, 50)) ||
-                    app.jobDescription.includes(data.targetJobDescription.slice(0, 50)))))
-          );
-          if (match) {
-            skillsDossierText = match.skillsDossierText;
-            console.log('Found matching skills dossier from tracker application:', match.companyName);
-          }
-        }
-      } catch (err) {
-        console.warn('Failed to lookup matching skills dossier', err);
-      }
+      const matchedApplication = await resolveMatchingApplicationForJob(
+        data.targetJobDescription || '',
+        { selectedApplication, isCloudConnected }
+      );
 
-      const systemPrompt = isFrench
-        ? "Vous êtes un consultant en recrutement expert et un spécialiste de l'optimisation de CV pour les systèmes ATS. Votre but est de fournir des conseils ultra-précis pour adapter le CV d'un candidat à une offre d'emploi."
-        : "You are an expert recruitment consultant and ATS resume optimization specialist. Your goal is to provide ultra-precise feedback to align a candidate's CV with a target job description.";
-
-      const dossierSection = skillsDossierText.trim()
-        ? `\nDocument d'antécédents / Dossier de compétences supplémentaire :\n${skillsDossierText.trim()}\n`
-        : '';
-
-      // Clean builder state variables (targetJobDescription, coverLetter) from CV data to prevent prompt bleeding/bloat
-      const { targetJobDescription, coverLetter, ...cleanedData } = data || {};
-
-      const userPrompt = `
-        Offre d'emploi (Cible) : "${data.targetJobDescription || 'Non spécifiée'}"
-        CV Actuel (JSON) : ${JSON.stringify(cleanedData)}
-        ${dossierSection}
-
-        Tâche : Réalisez un audit ATS complet et donnez des recommandations ultra-actionnables structurées exactement ainsi :
-        
-        ### 📊 Analyse d'adéquation globale
-        (Donnez un score d'adéquation estimé sur 100 avec une analyse brève du profil face au poste)
-        
-        ### ➕ Éléments clés à AJOUTER au CV
-        (Listez précisément les mots-clés, technologies, soft skills, certifications ou formulations de réalisations manquantes sur le CV mais exigées par l'offre, et dites où et comment les insérer de manière naturelle sans suroptimisation artificielle)
-        
-        ### ➖ Éléments à SUPPRIMER ou reformuler
-        (Identifiez les technologies obsolètes, les expériences hors sujet par rapport à l'offre cible, les buzzwords inutiles ou les tournures passives à supprimer ou remplacer par des formulations dynamiques et chiffrées)
-        
-        ### 💡 Conseils de formulation et mise en valeur
-        (Donnez 3 exemples concrets de bullet points de vos expériences actuelles réécrits pour inclure les réalisations chiffrées/STAR adaptées à l'offre cible)
-
-        Contraintes strictes :
-        - Écrivez entièrement en ${isFrench ? 'Français' : 'English'}.
-        - Pas d'introduction polie ni de blabla inutile, démarrez directement avec les titres markdown.
-        - Soyez extrêmement concret, précis et réaliste.
-      `;
+      const { systemPrompt, userPrompt } = buildAtsAdvisorPrompt({
+        resumeData: data,
+        atsResult: result,
+        language: lang,
+        matchedApplication,
+      });
 
       let response = '';
       if (isCloudConnected) {
@@ -228,27 +187,10 @@ export default function OptimizationDashboard({
       let keywords: string[] = [];
 
       if (isCloudConnected) {
-        const systemPrompt =
-          'Vous êtes un expert en recrutement ATS spécialisé dans le ciblage de compétences de haut niveau.';
-        const userPrompt = `Analysez la description de poste ci-dessous et extrayez une liste de mots-clés (hard et soft skills) essentiels pour passer les filtres ATS.
-        
-        CONSIGNES STRICTES :
-        1. **Taille de la liste** : Extrayez entre 8 et 15 mots-clés maximum (20 max).
-        2. **Compétences principales de haut niveau** : Listez uniquement les technologies et concepts majeurs. Bannissez absolument les sous-méthodes, sous-fonctionnalités ou détails granulaires.
-           - OUI : "Java", "React", "Node.js", "CI/CD", "Docker", "SQL"
-           - NON : "Java Streams", "Java Lambdas", "Java Multithreading", "React state", "React Hooks", "React Router", "Node.js cluster"
-        3. **Consolidation et dédoublonnage strict (CRITIQUE)** :
-           - Identifiez quand plusieurs mots-clés ou concepts représentent la même compétence et FUSIONNEZ-les. Ne retournez pas de doublons.
-           - Exemples de synonymes & concepts qui DOIVENT être fusionnés en un SEUL terme :
-             - Fusionnez "CI", "CD", "CI/CD", "Intégration continue", "Déploiement continu" -> Utilisez "CI/CD".
-             - Fusionnez "Qualité logicielle", "SonarQube", "Software quality" -> Utilisez "Qualité logicielle".
-             - Fusionnez "Agile", "Scrum", "Méthodologie agile" -> Utilisez "Agile".
-             - Fusionnez "Docker", "Containers" -> Utilisez "Docker".
-             - Fusionnez "Kubernetes", "K8s" -> Utilisez "Kubernetes".
-        4. **Langue** : Rédigez les mots-clés dans la même langue que l'offre d'emploi.
-        5. **Format** : Retournez UNIQUEMENT un tableau de chaînes de caractères JSON valide brut, sans aucun formatage Markdown ni explications (ex : ["React", "TypeScript", "Node.js"]).
- 
-        Description de poste : ${data.targetJobDescription}`;
+        const { systemPrompt, userPrompt } = buildExtractKeywordsPrompt(
+          data.targetJobDescription || '',
+          lang
+        );
 
         let response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', undefined, undefined, 'ATS_EXTRACT');
 

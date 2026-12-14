@@ -31,11 +31,12 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 ---
 
 ## 3. Optimisation ATS & Moteur IA (Google Gemini)
-* **Points d'entrée :** [`frontend/src/utils/atsOptimizer.ts`](../frontend/src/utils/atsOptimizer.ts), [`frontend/src/utils/geminiApiService.ts`](../frontend/src/utils/geminiApiService.ts), [`frontend/src/components/Preview/OptimizationDashboard.tsx`](../frontend/src/components/Preview/OptimizationDashboard.tsx), [`frontend/src/components/Form/AIRewriteModal.tsx`](../frontend/src/components/Form/AIRewriteModal.tsx), [`frontend/src/components/Form/AIGlobalOptimizeModal.tsx`](../frontend/src/components/Form/AIGlobalOptimizeModal.tsx)
+* **Points d'entrée :** [`frontend/src/utils/atsOptimizer.ts`](../frontend/src/utils/atsOptimizer.ts), [`frontend/src/utils/aiContextBuilder.ts`](../frontend/src/utils/aiContextBuilder.ts), [`frontend/src/utils/geminiApiService.ts`](../frontend/src/utils/geminiApiService.ts), [`frontend/src/components/Preview/OptimizationDashboard.tsx`](../frontend/src/components/Preview/OptimizationDashboard.tsx), [`frontend/src/components/Form/AIRewriteModal.tsx`](../frontend/src/components/Form/AIRewriteModal.tsx), [`frontend/src/components/Form/AIGlobalOptimizeModal.tsx`](../frontend/src/components/Form/AIGlobalOptimizeModal.tsx)
 * **Fonctionnalités :**
-  * **Extraction IA des compétences clés** de l'offre d'emploi (filtrage des compétences cœur de haut niveau, déduplication par synonymes via `itSkillsDictionary.ts`).
+  * **Extraction IA des compétences clés** de l'offre d'emploi (filtrage des compétences cœur de haut niveau, déduplication par synonymes via `itSkillsDictionary.ts`, prompts unifiés Cloud/Direct).
   * **Score de matching ATS** piloté par les mots-clés IA avec mise en évidence des compétences présentes / manquantes.
-  * **Réécriture IA ciblée** d'une expérience ou optimisation globale du CV pour intégrer naturellement les mots-clés manquants.
+  * **Audit ATS IA enrichi (`US-F29`) :** exploite le diagnostic ATS déjà calculé (score, mots-clés trouvés/manquants, analyse du titre, verbes d'action, contacts), les années d'expérience estimées et la candidature associée résolue en mode Cloud (cache + hydratation détail) comme en mode Local (dossier de compétences, notes générales et notes d'étapes d'entretien), tout en retirant les données image `photoUrl` des payloads JSON envoyés au LLM.
+  * **Réécriture IA ciblée & Optimisation globale contextualisées (`US-F29`) :** transmettent l'intitulé cible, la description de poste, le rôle/entreprise de l'expérience sélectionnée, les compétences actuelles et les mots-clés ATS manquants pour intégrer naturellement les mots-clés ciblés.
   * **Sélection dynamique du modèle Gemini** ([`SettingsModal.tsx`](../frontend/src/components/Form/SettingsModal.tsx)) :
     * `gemini-4-hydrogen` *(Recommandé / Par défaut)*
     * `gemini-3.5-flash-lite` *(Ultra rapide)*
@@ -49,27 +50,28 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 * **Fonctionnalités :**
   * Export PDF vectoriel 100 % sélectionnable via `@react-pdf/renderer`.
   * Plusieurs templates, palettes de couleurs, typographies et réglages d'espacement via le panneau repliable `StyleControls`.
-  * **Générateur de Lettre de Motivation IA** : template classique épuré, en-têtes candidat et date générés dynamiquement (zéro placeholder `[...]`), prompt optimisé pour rester naturel et strictement pertinent par rapport à l'offre.
+  * **Générateur de Lettre de Motivation IA** : template classique épuré, en-têtes candidat et date générés dynamiquement (zéro placeholder `[...]`), prompt unifié Cloud/Direct body-only optimisé pour rester naturel et strictement pertinent par rapport à l'offre, avec prise en charge Cloud dans l'éditeur CV (`ResumeForm.tsx`) et résolution de la candidature associée.
 
 ---
 
 ## 5. Suivi des Candidatures (Job Tracker) & Simulateur Salarial
-* **Points d'entrée :** [`frontend/src/components/Tracker/ApplicationTracker.tsx`](../frontend/src/components/Tracker/ApplicationTracker.tsx), [`frontend/src/components/Tracker/ApplicationDetail.tsx`](../frontend/src/components/Tracker/ApplicationDetail.tsx)
+* **Points d'entrée :** [`frontend/src/components/Tracker/ApplicationTracker.tsx`](../frontend/src/components/Tracker/ApplicationTracker.tsx), [`frontend/src/components/Tracker/ApplicationDetail.tsx`](../frontend/src/components/Tracker/ApplicationDetail.tsx), [`frontend/src/utils/aiContextBuilder.ts`](../frontend/src/utils/aiContextBuilder.ts)
 * **Fonctionnalités :**
   * Création, suivi de statut, association/dissociation d'une version de CV dédiée et stockage de la lettre de motivation par candidature.
-  * **Suivi des étapes d'entretien (`InterviewStep`)** : gestion des dates, statuts et notes avec édition stable sans désélection intempestive.
-  * **Simulateur & Estimateur Salarial / TJM IA** : support CDI (brut/net annuel) et Freelance (TJM journalier) selon type d'entreprise et localisation.
+  * **Suivi des étapes d'entretien (`InterviewStep`)** : gestion des dates, statuts et notes avec édition stable sans désélection intempestive, et préparation IA structurée en 4 sections (avec exercices techniques adaptatifs) exploitant la chronologie complète des étapes et leurs notes.
+  * **Simulateur & Estimateur Salarial / TJM IA (`US-F28`)** : support CDI (brut/net annuel) et Freelance (TJM journalier) selon type d'entreprise et localisation, intégrant les années d'expérience estimées, les langues, les notes générales, le dossier de compétences et l'historique complet des notes d'étapes d'entretien (y compris les notes en cours de saisie avant autosauvegarde via `mergeLiveStepNotes`).
+  * **Lettre de motivation ciblée par candidature (`US-F28`)** : prompts unifiés Cloud/Direct strictement *body-only* (sans doublon d'en-tête PDF), nourris par les métadonnées entreprise/contrat/lieu, le dossier, les notes générales et les notes d'étapes d'entretien.
   * **Export formaté OneNote** : conversion Markdown → HTML propre pour copier-coller directement dans OneNote.
 
 ---
 
 ## 6. Assistant & Coach Carrière IA (Chat Flottant)
-* **Points d'entrée :** [`frontend/src/components/Chat/AIChatWidget.tsx`](../frontend/src/components/Chat/AIChatWidget.tsx), [`frontend/src/utils/aiChatService.ts`](../frontend/src/utils/aiChatService.ts), [`frontend/src/utils/chatAttachmentService.ts`](../frontend/src/utils/chatAttachmentService.ts), [`frontend/src/components/Common/MarkdownRenderer.tsx`](../frontend/src/components/Common/MarkdownRenderer.tsx)
+* **Points d'entrée :** [`frontend/src/components/Chat/AIChatWidget.tsx`](../frontend/src/components/Chat/AIChatWidget.tsx), [`frontend/src/utils/aiChatService.ts`](../frontend/src/utils/aiChatService.ts), [`frontend/src/utils/aiContextBuilder.ts`](../frontend/src/utils/aiContextBuilder.ts), [`frontend/src/utils/chatAttachmentService.ts`](../frontend/src/utils/chatAttachmentService.ts), [`frontend/src/components/Common/MarkdownRenderer.tsx`](../frontend/src/components/Common/MarkdownRenderer.tsx)
 * **Fonctionnalités :**
-  * Bulle flottante en bas à droite contextualisée automatiquement sur le **CV actif** + l'**offre ciblée** ou la **candidature ouverte**.
+  * Bulle flottante en bas à droite contextualisée automatiquement sur le **CV actif** (ou le snapshot `resumeDataUsed` en mode Candidature) avec profil enrichi (`US-F27` : années d'expérience estimées, langues et niveaux, centres d'intérêt, lieux d'expérience, spécialisations de formation), le **diagnostic ATS courant** en mode CV, et l'**offre ciblée** ou la **candidature ouverte** (incluant la chronologie complète des étapes d'entretien et leurs notes).
   * Suggestions rapides (compétences à ajouter, estimation salaire/TJM, forces & faiblesses, arguments d'entretien).
   * Sélecteur de modèle Gemini intégré en pied de fenêtre, historique de session (`sessionStorage`), copie en 1 clic et rendu Markdown contrasté clair/sombre.
-  * **Mode Éco IA (`US-F24`) :** activé par défaut et persisté dans `localStorage` (`ats_ai_eco_mode`) via un interrupteur dédié dans le widget de chat ; tronque l'historique envoyé à l'API aux 6 derniers messages tout en conservant le contexte système du CV et de l'offre ciblée, et remplace les anciens blocs JSON ou textes bruts verbeux par des résumés textuels courts.
+  * **Mode Éco IA (`US-F24`) :** activé par défaut et persisté dans `localStorage` (`ats_ai_eco_mode`) via un interrupteur dédié dans le widget de chat ; tronque l'historique envoyé à l'API aux 6 derniers messages tout en conservant le contexte système du CV et de l'offre ciblée (avec compactage borné des notes d'étapes), et remplace les anciens blocs JSON ou textes bruts verbeux par des résumés textuels courts.
   * **Pièces jointes optimisées (`US-F25`) :** ajout de documents (`PDF`, `DOCX`, `TXT`, `MD`) et d'images d'offres (`JPG`, `PNG`, `WebP`) depuis la barre de saisie (ou collage d'image), avec aperçu du nom, du poids et retrait possible ; extraction locale (`pdfjs-dist` lazy-loaded, `fflate` pour DOCX), nettoyage des espaces/répétitions et troncature à un plafond configurable, redimensionnement d'images (~1200 px) + compression JPEG/WebP, envoi multimodal direct et via proxy Cloud (`/api/llm/proxy`), et purge/résumé automatique des pièces jointes dans l'historique glissant du Mode Éco.
 
 ---

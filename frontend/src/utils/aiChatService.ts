@@ -1,5 +1,15 @@
 import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
+import type { OptimizationResult } from './atsOptimizer';
+import {
+  findCachedMatchingApplication,
+  formatAtsDiagnosticSummary,
+  formatCandidateProfileBlock,
+  formatCompanyTypeLabel,
+  formatContractTypeLabel,
+  formatInterviewStepsTimeline,
+  matchJobDescriptionToApplication,
+} from './aiContextBuilder';
 import { apiService } from './apiService';
 import { BillingApiError } from '../types/billing';
 import { formatFileSize, type ProcessedChatAttachment } from './chatAttachmentService';
@@ -16,6 +26,7 @@ export const ECO_SYSTEM_JD_MAX_CHARS = 2500;
 export const ECO_SYSTEM_DOSSIER_MAX_CHARS = 1500;
 export const ECO_SYSTEM_NOTES_MAX_CHARS = 800;
 export const ECO_SYSTEM_EXP_DESC_MAX_CHARS = 600;
+export const ECO_SYSTEM_STEPS_MAX_CHARS = 1500;
 
 export interface ChatMessageAttachment {
   id: string;
@@ -43,6 +54,7 @@ export interface ChatMessage {
 export interface ChatRequestOptions {
   resumeData: ResumeData;
   application?: JobApplication | null;
+  atsResult?: OptimizationResult | null;
   history: ChatMessage[];
   userMessage: string;
   attachments?: ProcessedChatAttachment[];
@@ -61,6 +73,7 @@ export interface BuildChatPromptOptions {
 
 export interface BuildSystemPromptOptions {
   ecoMode?: boolean;
+  atsResult?: OptimizationResult | null;
 }
 
 /**
@@ -305,8 +318,10 @@ export const compactTextForEcoMode = (
 };
 
 /**
- * Builds a structured system prompt injecting the current candidate CV context
- * and any targeted job offer or active application.
+ * Builds a structured system prompt injecting the candidate CV context (prioritizing
+ * `application.resumeDataUsed` in Application Mode when non-empty), candidate languages,
+ * interests, experience years/locations, education details, interview steps timeline,
+ * ATS diagnostic summary, and any targeted job offer or matched tracker application.
  */
 export const buildAiChatSystemPrompt = (
   resumeData: ResumeData,
@@ -324,80 +339,161 @@ export const buildAiChatSystemPrompt = (
       : value;
   };
 
-  // Candidate summary from CV
-  const name = resumeData.personalInfo.fullName || 'Candidat';
-  const title = resumeData.personalInfo.jobTitle || 'Non spécifié';
-  const location = resumeData.personalInfo.location || 'France';
-  const summary = compactField(resumeData.summary || '', 800) || 'Non renseigné';
-  const skillsList = resumeData.skills.map(s => s.name).join(', ') || 'Aucune';
+  const effectiveResume =
+    application?.resumeDataUsed && Object.keys(application.resumeDataUsed).length > 0
+      ? application.resumeDataUsed
+      : resumeData;
 
-  const experiencesList = resumeData.experience.map(exp => {
-    const desc = compactField(exp.description.replace(/\n+/g, ' '), ECO_SYSTEM_EXP_DESC_MAX_CHARS);
-    return `- ${exp.role} chez ${exp.company} (${exp.startDate} - ${exp.current ? 'Présent' : exp.endDate}) : ${desc}`;
-  }).join('\n');
-
-  const educationList = resumeData.education.map(edu => {
-    return `- ${edu.degree} - ${edu.school} (${edu.startDate} - ${edu.endDate})`;
-  }).join('\n');
+  const candidateProfileBlock = formatCandidateProfileBlock(effectiveResume, {
+    language: lang,
+    compact: isEcoMode ? compactField : undefined,
+    expDescMaxChars: ECO_SYSTEM_EXP_DESC_MAX_CHARS,
+    summaryMaxChars: 800,
+  });
 
   // Targeted offer details
   const targetJd = compactField(resumeData.targetJobDescription || '', ECO_SYSTEM_JD_MAX_CHARS);
   let offerContext = '';
+  let atsDiagnosticBlock = '';
+  let matchedContextBlock = '';
 
   if (application) {
     const appJd = compactField(application.jobDescription || '', ECO_SYSTEM_JD_MAX_CHARS);
     const appDossier = compactField(application.skillsDossierText || '', ECO_SYSTEM_DOSSIER_MAX_CHARS);
     const appNotes = compactField(application.notes || '', ECO_SYSTEM_NOTES_MAX_CHARS);
+    const appStepsTimeline = formatInterviewStepsTimeline(application.interviewSteps, {
+      language: lang,
+      compact: isEcoMode ? compactField : undefined,
+      totalMaxChars: isEcoMode ? ECO_SYSTEM_STEPS_MAX_CHARS : undefined,
+    });
 
-    offerContext = `
-=== CANDIDATURE EN COURS ===
-- Entreprise ciblée : ${application.companyName || 'Non spécifié'}
-- Poste ciblé : ${application.roleTitle || 'Non spécifié'}
-- Statut actuel : ${application.status || 'Non spécifié'}
-- Type d'entreprise : ${application.companyType || 'Non spécifié'}
-- Type de contrat : ${application.contractType || 'Non spécifié'}
-- Localisation du poste : ${application.location || 'Non spécifié'}
-- Prétentions salariales indiquées : ${application.salaryExpectation ? `${application.salaryExpectation} € brut/an` : 'Non renseigné'}
-- Salaire proposé par l'entreprise : ${application.salaryOffer ? `${application.salaryOffer} € brut/an` : 'Non renseigné'}
-- TJM souhaité (Freelance) : ${application.tjmExpectation ? `${application.tjmExpectation} €/jour` : 'Non renseigné'}
-- TJM proposé : ${application.tjmOffer ? `${application.tjmOffer} €/jour` : 'Non renseigné'}
-- Description de l'offre :
-"""
-${appJd || targetJd || 'Aucune description fournie.'}
-"""
-${appDossier ? `- Dossier de compétences spécifique :\n"""\n${appDossier}\n"""` : ''}
-${appNotes ? `- Notes personnelles sur l'échange :\n"""\n${appNotes}\n"""` : ''}
-`;
-  } else if (targetJd) {
-    offerContext = `
-=== OFFRE D'EMPLOI CIBLÉE (DEPUIS L'ÉDITEUR) ===
-"""
-${targetJd}
-"""
-`;
+    const appLines = [
+      '=== CANDIDATURE EN COURS ===',
+      `- Entreprise ciblée : ${application.companyName || 'Non spécifié'}`,
+      `- Poste ciblé : ${application.roleTitle || 'Non spécifié'}`,
+      `- Statut actuel : ${application.status || 'Non spécifié'}`,
+      `- Type d'entreprise : ${formatCompanyTypeLabel(application.companyType, lang)}`,
+      `- Type de contrat : ${formatContractTypeLabel(application.contractType, lang)}`,
+      `- Localisation du poste : ${application.location || 'Non spécifié'}`,
+      `- Prétentions salariales indiquées : ${application.salaryExpectation ? `${application.salaryExpectation} € brut/an` : 'Non renseigné'}`,
+      `- Salaire proposé par l'entreprise : ${application.salaryOffer ? `${application.salaryOffer} € brut/an` : 'Non renseigné'}`,
+      `- TJM souhaité (Freelance) : ${application.tjmExpectation ? `${application.tjmExpectation} €/jour` : 'Non renseigné'}`,
+      `- TJM proposé : ${application.tjmOffer ? `${application.tjmOffer} €/jour` : 'Non renseigné'}`,
+      `- Description de l'offre :\n"""\n${appJd || targetJd || 'Aucune description fournie.'}\n"""`,
+    ];
+
+    if (appDossier) {
+      appLines.push(`- Dossier de compétences spécifique :\n"""\n${appDossier}\n"""`);
+    }
+    if (appNotes) {
+      appLines.push(`- Notes personnelles sur l'échange :\n"""\n${appNotes}\n"""`);
+    }
+    if (appStepsTimeline) {
+      appLines.push(`- Étapes d'entretien & notes :\n${appStepsTimeline}`);
+    }
+
+    offerContext = appLines.join('\n');
+
+    if (
+      options?.atsResult &&
+      resumeData.targetJobDescription?.trim() &&
+      matchJobDescriptionToApplication(resumeData.targetJobDescription, [application])
+    ) {
+      const atsSummary = formatAtsDiagnosticSummary(options.atsResult, lang);
+      if (atsSummary) {
+        atsDiagnosticBlock = `=== DIAGNOSTIC ATS ACTUEL ===\n${atsSummary}`;
+      }
+    }
   } else {
-    offerContext = `
-=== AUCUNE OFFRE SPÉCIFIQUE SÉLECTIONNÉE ===
-Le candidat n'a pas encore renseigné d'offre ciblée. Basez vos conseils sur son profil général de CV, ou invitez-le à coller une annonce s'il le souhaite.
-`;
+    if (targetJd) {
+      offerContext = [
+        "=== OFFRE D'EMPLOI CIBLÉE (DEPUIS L'ÉDITEUR) ===",
+        '"""',
+        targetJd,
+        '"""',
+      ].join('\n');
+    } else {
+      offerContext = [
+        '=== AUCUNE OFFRE SPÉCIFIQUE SÉLECTIONNÉE ===',
+        "Le candidat n'a pas encore renseigné d'offre ciblée. Basez vos conseils sur son profil général de CV, ou invitez-le à coller une annonce s'il le souhaite.",
+      ].join('\n');
+    }
+
+    const atsSummary = formatAtsDiagnosticSummary(options?.atsResult, lang);
+    if (atsSummary) {
+      atsDiagnosticBlock = `=== DIAGNOSTIC ATS ACTUEL ===\n${atsSummary}`;
+    }
+
+    if (resumeData.targetJobDescription?.trim()) {
+      const matchedApp = findCachedMatchingApplication(resumeData.targetJobDescription);
+      if (matchedApp) {
+        const matchedDossier = compactField(
+          (matchedApp.skillsDossierText || '').trim(),
+          ECO_SYSTEM_DOSSIER_MAX_CHARS
+        );
+        const matchedNotes = compactField(
+          (matchedApp.notes || '').trim(),
+          ECO_SYSTEM_NOTES_MAX_CHARS
+        );
+        const matchedStepsTimeline = formatInterviewStepsTimeline(matchedApp.interviewSteps, {
+          language: lang,
+          compact: isEcoMode ? compactField : undefined,
+          totalMaxChars: isEcoMode ? ECO_SYSTEM_STEPS_MAX_CHARS : undefined,
+        });
+
+        if (matchedDossier || matchedNotes || matchedStepsTimeline) {
+          const metaParts: string[] = [];
+          if (matchedApp.companyName?.trim()) {
+            metaParts.push(`Entreprise : ${matchedApp.companyName.trim()}`);
+          }
+          if (matchedApp.roleTitle?.trim()) {
+            metaParts.push(`Poste : ${matchedApp.roleTitle.trim()}`);
+          }
+          if (matchedApp.status) {
+            metaParts.push(`Statut : ${matchedApp.status}`);
+          }
+          if (matchedApp.companyType) {
+            metaParts.push(`Type : ${formatCompanyTypeLabel(matchedApp.companyType, lang)}`);
+          }
+          if (matchedApp.contractType) {
+            metaParts.push(`Contrat : ${formatContractTypeLabel(matchedApp.contractType, lang)}`);
+          }
+          if (matchedApp.location?.trim()) {
+            metaParts.push(`Lieu : ${matchedApp.location.trim()}`);
+          }
+
+          const matchedLines: string[] = [];
+          if (metaParts.length > 0) {
+            matchedLines.push(`- ${metaParts.join(' | ')}`);
+          }
+          if (matchedDossier) {
+            matchedLines.push(`- Dossier de compétences spécifique :\n"""\n${matchedDossier}\n"""`);
+          }
+          if (matchedNotes) {
+            matchedLines.push(`- Notes personnelles sur l'échange :\n"""\n${matchedNotes}\n"""`);
+          }
+          if (matchedStepsTimeline) {
+            matchedLines.push(`- Étapes d'entretien & notes :\n${matchedStepsTimeline}`);
+          }
+
+          matchedContextBlock = `=== CONTEXTE CANDIDATURE ASSOCIÉE ===\n${matchedLines.join('\n')}`;
+        }
+      }
+    }
   }
+
+  const contextSections = [offerContext, atsDiagnosticBlock, matchedContextBlock]
+    .filter(Boolean)
+    .join('\n\n');
 
   return `
 Vous êtes l'Assistant IA Carrière & Recrutement expert du ResumeBuilder ATS.
 Votre mission : Conseiller le candidat de façon ultra-personnalisée, concrète et percutante sur son CV, ses compétences, son positionnement de marché et son estimation salariale/TJM.
 
 === CONTEXTE DU CANDIDAT ===
-- Nom : ${name}
-- Titre professionnel : ${title}
-- Localisation : ${location}
-- Résumé / Pitch : ${summary}
-- Compétences actuelles : ${skillsList}
-- Expériences professionnelles :
-${experiencesList || 'Aucune expérience renseignée.'}
-- Formation :
-${educationList || 'Aucune formation renseignée.'}
+${candidateProfileBlock}
 
-${offerContext}
+${contextSections}
 
 === VOS DOMAINES D'EXPERTISE PRIORITAIRES ===
 1. 🎯 ANALYSE DES COMPÉTENCES & GAPS :
@@ -552,6 +648,7 @@ export const buildChatPromptWithHistory = (
 export const sendAiChatMessage = async ({
   resumeData,
   application,
+  atsResult,
   history,
   userMessage,
   attachments = [],
@@ -563,7 +660,10 @@ export const sendAiChatMessage = async ({
   const activeModel = model || getSelectedGeminiModel();
   const isEcoMode = ecoMode ?? getAiEcoMode();
   const language: 'fr' | 'en' = resumeData.language === 'en' ? 'en' : 'fr';
-  const systemPrompt = buildAiChatSystemPrompt(resumeData, application, { ecoMode: isEcoMode });
+  const systemPrompt = buildAiChatSystemPrompt(resumeData, application, {
+    ecoMode: isEcoMode,
+    atsResult,
+  });
   const currentTurnPrompt = buildCurrentTurnPrompt(userMessage, attachments, language);
   const userPrompt = buildChatPromptWithHistory(history, currentTurnPrompt, {
     ecoMode: isEcoMode,

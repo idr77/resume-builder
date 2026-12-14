@@ -18,9 +18,16 @@ interface Props {
   onClose: () => void;
   data: ResumeData;
   onApply: (newData: Partial<ResumeData>) => void;
+  missingKeywords?: string[];
 }
 
-export default function AIGlobalOptimizeModal({ isOpen, onClose, data, onApply }: Props) {
+export default function AIGlobalOptimizeModal({
+  isOpen,
+  onClose,
+  data,
+  onApply,
+  missingKeywords,
+}: Props) {
   const [detailedDoc, setDetailedDoc] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -55,12 +62,16 @@ export default function AIGlobalOptimizeModal({ isOpen, onClose, data, onApply }
         experience: data.experience
       };
 
+      const currentSkills = (data.skills || []).map((s) => s.name).filter(Boolean);
+
       const optimizedJsonStr = await globalOptimizeResumeWithGemini(
         apiKey,
         JSON.stringify(payloadObj),
         detailedDoc,
         data.targetJobDescription || '',
-        data.language
+        data.language,
+        missingKeywords,
+        currentSkills
       );
 
       const parsed = JSON.parse(optimizedJsonStr);

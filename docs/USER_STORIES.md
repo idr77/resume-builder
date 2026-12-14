@@ -69,6 +69,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | :--- | :--- | :---: | :---: | :--- |
 | **US-F04** | **En tant que** candidat, **je veux** coller une offre d'emploi pour extraire les compétences clés via IA et calculer un score de matching avec synonymes, **afin d'** identifier immédiatement les mots-clés manquants. | `P0` | `M` | ✅ Livré |
 | **US-F05** | **En tant que** candidat, **je veux** réécrire une expérience ou optimiser globalement mon CV avec l'IA, **afin d'** intégrer naturellement les mots-clés ciblés. | `P1` | `M` | ✅ Livré |
+| **US-F29** | **En tant que** candidat en mode CV / Matching ATS, **je veux** que l'Audit ATS IA exploite le diagnostic ATS déjà calculé (score, mots-clés trouvés/manquants, analyse titre/verbes/contacts) ainsi que le dossier de compétences et les notes d'une candidature correspondante en mode Cloud comme en mode Local, et que les outils IA de l'éditeur (Réécriture ciblée, Optimisation globale, Lettre CV avec support Cloud) bénéficient du contexte cible complet, **afin d'** obtenir des recommandations cohérentes et précises. | `P1` | `M` | ✅ Livré |
 
 ---
 
@@ -79,6 +80,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-F06** | **En tant que** candidat, **je veux** suivre mes candidatures, associer un CV dédié, gérer les étapes d'entretien avec notes et exporter vers OneNote, **afin de** centraliser ma recherche d'emploi. | `P1` | `L` | ✅ Livré |
 | **US-F07** | **En tant que** candidat, **je veux** générer et stocker une lettre de motivation PDF épurée par candidature (sans placeholders génériques), **afin de** candidater rapidement avec un ton naturel. | `P1` | `M` | ✅ Livré |
 | **US-F08** | **En tant que** candidat, **je veux** simuler et estimer mon salaire CDI ou TJM Freelance via l'IA selon le poste et l'entreprise, **afin de** préparer ma négociation. | `P1` | `M` | ✅ Livré |
+| **US-F28** | **En tant que** candidat dans la fiche Détail d'une candidature, **je veux** que tous les boutons IA (Estimation salariale/TJM, Préparation d'entretien, Lettre de motivation) reçoivent automatiquement les notes générales, l'historique complet des notes d'étapes d'entretien (y compris les notes en cours de saisie avant autosauvegarde) et le contexte entreprise/contrat/localisation, avec des prompts unifiés Cloud/Direct (body-only sans doublon d'en-tête pour la lettre, 4 sections structurées pour la prépa), **afin d'** exploiter tout l'historique de mes échanges dans chaque analyse. | `P1` | `M` | ✅ Livré |
 
 ---
 
@@ -90,6 +92,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-F10** | **En tant qu'** utilisateur, **je veux** choisir dynamiquement un modèle Gemini récent (`Gemini 4 Hydrogen` par défaut, `3.5 Flash Lite`, `4 Argon` ou libre), **afin d'** adapter qualité et rapidité. | `P1` | `S` | ✅ Livré |
 | **US-F24** | **En tant qu'** utilisateur de l'assistant IA, **je veux** activer par défaut un Mode Éco persistant dans `localStorage`, limiter l'historique API aux 6 derniers messages tout en conservant le contexte système du CV et de l'offre ciblée, et remplacer les anciens blocs JSON ou textes bruts par des résumés textuels courts, **afin de** réduire la consommation de tokens sans dégrader le contexte utile. Critères d'acceptation : troncature vérifiée à 6 messages, persistance du toggle vérifiée, non-régression sur l'analyse et la génération de CV. | `P1` | `M` | ✅ Livré |
 | **US-F25** | **En tant qu'** utilisateur de l'assistant IA, **je veux** joindre un document PDF, DOCX, TXT, MD ou une image de l'offre depuis la barre de saisie, avec aperçu du nom et du poids puis retrait possible, et bénéficier d'une extraction/compression adaptée avant envoi, **afin de** enrichir le contexte utile sans exploser le volume du payload. Critères d'acceptation : les textes sont nettoyés, les répétitions supprimées et tronqués à un plafond configurable ; les images sont redimensionnées à environ 1024-1280 px puis compressées en JPEG/WebP ; le contenu joint est disponible sur le tour courant puis résumé ou purgé dans l'historique glissant du Mode Éco ; les tests unitaires couvrent la réduction de taille, le plafond, les formats invalides et les fichiers trop lourds, avec le build validé. | `P1` | `M` | ✅ Livré |
+| **US-F27** | **En tant que** candidat utilisant le Chat IA flottant en mode CV ou Candidature, **je veux** que l'assistant reçoive mon profil complet (langues, centres d'intérêt, lieux, formations détaillées, années d'expérience), le diagnostic ATS courant en mode CV, le CV réellement associé à la candidature (`resumeDataUsed`) ainsi que toutes les étapes d'entretien et leurs notes en mode Candidature, tout en respectant le Mode Éco, **afin de** recevoir des conseils parfaitement contextualisés sans surcoût excessif de tokens. | `P1` | `M` | ✅ Livré |
 
 ---
 
@@ -147,6 +150,12 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **EPIC-T4** | Maintenabilité | Migration Back-end **Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7** (`open-in-view: false`) + mise à jour dépendances npm | `P1` | `M` | ✅ Livré |
 | **EPIC-T5** | Qualité & Traçabilité | Gouvernance dépôt (`AGENTS.md`, `docs/*`, `.env.example`, hygiène Git), **Flyway** (`ddl-auto: validate`), tests back-end JUnit/MockMvc, CI GitHub Actions et code-splitting Vite | `P1` | `M` | ✅ Livré |
 | **EPIC-T6** | `EPIC-F7` | Fondations Design System Tailwind v4, système d'icônes unifié, primitives `Toast`/`Undo`, `EmptyState`/`ErrorState` & non-régression UI | `P1` | `M` | ✅ Livré |
+
+### Détail de `EPIC-T2` (Enrichissement & Unification du Contexte IA)
+
+| ID | User Story technique | Priorité | Charge | Statut |
+| :--- | :--- | :---: | :---: | :--- |
+| **US-T09** | Centraliser la construction du contexte candidat enrichi (années d'expérience estimées, langues, centres d'intérêt, lieux d'expérience, spécialisations de formation), du résumé ATS, de la chronologie des étapes d'entretien (notes incluses), de la résolution Cloud + Local d'une candidature associée et des builders de prompts unifiés Cloud/Direct dans `frontend/src/utils/aiContextBuilder.ts` | `P1` | `M` | ✅ Livré |
 
 ### Détail de `EPIC-T5` (Qualité, Traçabilité & Industrialisation)
 

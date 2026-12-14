@@ -33,6 +33,9 @@ interface Props {
   language: Language;
   onApply: (newText: string) => void;
   mode?: 'experience' | 'skills';
+  jobTitle?: string;
+  targetJobDescription?: string;
+  experienceContext?: { role?: string; company?: string };
 }
 
 export default function AIRewriteModal({
@@ -43,6 +46,9 @@ export default function AIRewriteModal({
   language,
   onApply,
   mode = 'experience',
+  jobTitle,
+  targetJobDescription,
+  experienceContext,
 }: Props) {
   const [tone, setTone] = useState<string>('Professional');
   const [loading, setLoading] = useState(false);
@@ -59,9 +65,29 @@ export default function AIRewriteModal({
 
       let newText = '';
       if (mode === 'skills') {
-        newText = await rewriteSkillsWithGemini(apiKey, originalText, missingKeywords, language, customDirectives);
+        newText = await rewriteSkillsWithGemini(
+          apiKey,
+          originalText,
+          missingKeywords,
+          language,
+          customDirectives,
+          { jobTitle, targetJobDescription }
+        );
       } else {
-        newText = await rewriteExperienceWithGemini(apiKey, originalText, missingKeywords, tone, language, customDirectives);
+        newText = await rewriteExperienceWithGemini(
+          apiKey,
+          originalText,
+          missingKeywords,
+          tone,
+          language,
+          customDirectives,
+          {
+            jobTitle,
+            targetJobDescription,
+            role: experienceContext?.role,
+            company: experienceContext?.company,
+          }
+        );
       }
       setProposedText(newText);
     } catch (err: any) {

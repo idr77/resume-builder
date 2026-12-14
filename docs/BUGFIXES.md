@@ -19,6 +19,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-09** | 2026-12-13 | Perf / Tracker | Tracker | Temps de chargement élevé des candidatures (N+1 JPA, over-fetching JSON/TEXT, absence de cache et double appel `checkHealth()`) |
 | **BUG-10** | 2026-12-13 | Sécurité / Déploiement | Backend / Docker Compose | Secrets de sécurité publics par défaut et port PostgreSQL exposé |
 | **BUG-11** | 2026-12-13 | Sécurité / Frontend | Dépendances npm | Vulnérabilités connues dans des dépendances transitive du build, dont une critique |
+| **BUG-12** | 2026-12-14 | IA / Contexte CV & Tracker | Frontend (`aiContextBuilder`, `ApplicationDetail`, `AIChatWidget`, `OptimizationDashboard`) | Notes d'étapes d'entretien (et brouillons en cours de saisie) absentes des analyses IA, diagnostic ATS ignoré, divergences Cloud/Direct |
 
 ---
 
@@ -91,3 +92,15 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** Le lockfile retenait des versions vulnérables de dépendances de développement.
 * **Correctif :** `npm audit fix` a actualisé uniquement `frontend/package-lock.json` dans les plages déjà définies par `package.json`.
 * **Garde-fou :** `npm audit` et `npm audit --omit=dev` ne signalent plus de vulnérabilité ; les tests frontend et le build de production passent.
+
+### BUG-12 — Contexte IA incomplet sur les boutons d'analyse et divergences Cloud/Direct (`US-T09`, `US-F27`–`US-F29`)
+* **Symptôme :** L'estimateur salarial/TJM, la préparation d'entretien, le générateur de lettre de motivation, le chat IA flottant et l'audit ATS IA manquaient d'informations pourtant présentes dans l'application (notes des étapes d'entretien, notes en cours de saisie avant le debounce de 1,5 s, diagnostic ATS calculé, snapshot `resumeDataUsed`, langues, centres d'intérêt, années d'expérience estimées) ; de plus, les prompts Cloud et Direct divergeaient sur la lettre de motivation (en-têtes dupliqués) et la préparation d'entretien.
+* **Cause racine :**
+  1. Les prompts étaient assemblés de manière isolée et dupliquée dans `ApplicationDetail.tsx`, `OptimizationDashboard.tsx`, `aiChatService.ts`, `ResumeForm.tsx` et `geminiApiService.ts`.
+  2. `ApplicationDetail.tsx` lisait les étapes déjà enregistrées sans fusionner le brouillon `notesText` de l'étape active (`mergeLiveStepNotes`).
+  3. `OptimizationDashboard.tsx` ne consultait que `localStorage` et n'injectait pas `OptimizationResult` (`matchScore`, mots-clés trouvés/manquants), tandis que `cleanResumeForAiPrompt` ne retirait pas `personalInfo.photoUrl` (base64).
+* **Correctif :**
+  * Centralisation dans `frontend/src/utils/aiContextBuilder.ts` (`estimateYearsOfExperience`, `cleanResumeForAiPrompt`, `formatCandidateProfileBlock`, `formatAtsDiagnosticSummary`, `formatInterviewStepsTimeline`, `mergeLiveStepNotes`, `resolveMatchingApplicationForJob` Cloud + Local, et builders unifiés `buildCoverLetterPrompt`, `buildInterviewPrepPrompt`, `buildSalaryEstimatePrompt`, `buildAtsAdvisorPrompt`, `buildExtractKeywordsPrompt`).
+  * Branchement dans `aiChatService.ts`, `AIChatWidget.tsx`, `ApplicationDetail.tsx`, `OptimizationDashboard.tsx`, `ResumeForm.tsx`, `AIRewriteModal.tsx`, `AIGlobalOptimizeModal.tsx`, `geminiApiService.ts` et `App.tsx`.
+* **Garde-fou :** 35 nouveaux tests Vitest ajoutés dans `aiContextBuilder.test.ts` (23), `aiChatService.test.ts` (+4), `tracker.test.ts` (+4) et `atsAndPdfStudio.test.ts` (+4) ; `BUG-02` (stabilité `activeStepId`) et `CoverLetterPDFTemplate.tsx` strictement préservés.
+

@@ -1,4 +1,11 @@
-import { deduplicateSynonyms } from './atsOptimizer';
+import { initialResumeState, type ResumeData } from '../types/resume';
+import type { InterviewStep } from '../types/tracker';
+import { deduplicateSynonyms, type OptimizationResult } from './atsOptimizer';
+import {
+  buildCoverLetterPrompt,
+  buildExtractKeywordsPrompt,
+  buildInterviewPrepPrompt,
+} from './aiContextBuilder';
 
 export interface GeminiModelOption {
   id: string;
@@ -44,13 +51,68 @@ export const getGeminiApiEndpoint = (apiKey: string, modelOverride?: string): st
   return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 };
 
+const MAX_REWRITE_JD_CHARS = 1200;
+
+/**
+ * Compacts a target job description to a concise maximum length for rewrite prompts.
+ */
+const compactTargetJobDescription = (jobDescription?: string): string => {
+  const trimmed = (jobDescription || '').trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= MAX_REWRITE_JD_CHARS) return trimmed;
+  return `${trimmed.slice(0, MAX_REWRITE_JD_CHARS - 1).trimEnd()}…`;
+};
+
+/**
+ * Formats an optional `Target Context` section for experience/skills rewrite prompts
+ * when at least one non-empty context field is provided.
+ */
+const buildRewriteTargetContextSection = (context?: {
+  jobTitle?: string;
+  targetJobDescription?: string;
+  role?: string;
+  company?: string;
+}): string => {
+  if (!context) return '';
+  const lines: string[] = [];
+  const jobTitle = context.jobTitle?.trim();
+  const role = context.role?.trim();
+  const company = context.company?.trim();
+  const jd = compactTargetJobDescription(context.targetJobDescription);
+
+  if (jobTitle) {
+    lines.push(`- Candidate Target Role: ${jobTitle}`);
+  }
+  if (role) {
+    lines.push(`- Experience Role: ${role}`);
+  }
+  if (company) {
+    lines.push(`- Experience Company: ${company}`);
+  }
+  if (jd) {
+    lines.push(`- Target Job Description: ${jd}`);
+  }
+
+  return lines.length > 0 ? `\nTarget Context:\n${lines.join('\n')}\n` : '';
+};
+
+/**
+ * Rewrites a resume experience description using Gemini, optionally enriched with
+ * candidate target job title, experience role/company, and trimmed target job description.
+ */
 export const rewriteExperienceWithGemini = async (
   apiKey: string,
   originalText: string,
   missingKeywords: string[],
   tone: string,
   language: 'en' | 'fr',
-  customDirectives?: string
+  customDirectives?: string,
+  context?: {
+    jobTitle?: string;
+    targetJobDescription?: string;
+    role?: string;
+    company?: string;
+  }
 ): Promise<string> => {
   if (!apiKey) {
     throw new Error('Gemini API Key is missing. Please add it in settings.');
@@ -71,6 +133,8 @@ export const rewriteExperienceWithGemini = async (
     ? `8. CRITICAL Directives: Adapt the content STRICTLY following these user instructions: "${customDirectives.trim()}". Maintain the exact tone, bullet points constraints, and facts while applying these custom requests.`
     : '';
 
+  const targetContextSection = buildRewriteTargetContextSection(context);
+
   const prompt = `
 Role: You are an expert recruitment consultant.
 Task: Rewrite the following professional experience bullet points.
@@ -85,7 +149,7 @@ Constraints:
 6. IMPORTANT: If the original text contains titles in bold before bullet lists (e.g. **Title:**), keep these titles exactly unmodified and positioned before the bullet lists they introduce.
 7. ${langInstruction}
 ${directivesInstruction}
-
+${targetContextSection}
 Original Text:
 ${originalText}
   `;
@@ -123,12 +187,20 @@ ${originalText}
   }
 };
 
+/**
+ * Rewrites and consolidates resume skills using Gemini as a strict comma-separated list,
+ * optionally enriched with candidate target role and trimmed target job description.
+ */
 export const rewriteSkillsWithGemini = async (
   apiKey: string,
   originalSkills: string,
   missingKeywords: string[],
   language: 'en' | 'fr',
-  customDirectives?: string
+  customDirectives?: string,
+  context?: {
+    jobTitle?: string;
+    targetJobDescription?: string;
+  }
 ): Promise<string> => {
   if (!apiKey) {
     throw new Error('Gemini API Key is missing. Please add it in settings.');
@@ -148,6 +220,8 @@ export const rewriteSkillsWithGemini = async (
     ? `5. CRITICAL Directives: Consolidate and select skills STRICTLY following these user instructions: "${customDirectives.trim()}". Maintain standard professional terms and comma-separated format.`
     : '';
 
+  const targetContextSection = buildRewriteTargetContextSection(context);
+
   const prompt = `
 Role: You are an expert recruitment consultant.
 Task: Improve and consolidate the following list of professional skills.
@@ -158,7 +232,7 @@ Constraints:
 3. Remove redundancies and use professional terminology.
 4. ${langInstruction}
 ${directivesInstruction}
-
+${targetContextSection}
 Original Skills:
 ${originalSkills}
   `;
@@ -328,41 +402,24 @@ export const extractKeywordsWithGemini = async (
 ): Promise<string[]> => {
   if (!apiKey) throw new Error('Gemini API Key is missing.');
   if (!jobDescription) return [];
-  
+
   const endpoint = getGeminiApiEndpoint(apiKey);
-  
-  const prompt = `
-Task: Analyze the following job description and extract a highly refined list of key technical stacks, methodologies, and core soft skills.
-
-CONSTRAINTS & RULES (CRITICAL):
-1. **Target Size**: Extract between 8 and 15 keywords max. Never exceed 20 keywords.
-2. **High-Level Core Skills Only**: List only the main technologies, frameworks, or core concepts. Do NOT list granular sub-features, libraries, or sub-methods.
-   - YES: "Java", "React", "Node.js", "CI/CD", "Docker", "SQL"
-   - NO: "Java Streams", "Java Lambdas", "Java Multithreading", "React state", "React Hooks", "React Router", "Node.js cluster"
-3. **Strict Consolidation & Deduplication**: Identify when multiple keywords represent the same underlying competency or tools of the same category, and MERGE them. Do NOT output duplicates or near-duplicates.
-   - Examples of synonyms & concepts that MUST be merged into a SINGLE high-level term (do NOT output multiple of these):
-     - Merge "CI", "CD", "CI/CD", "Intégration continue", "Déploiement continu" -> Use "CI/CD".
-     - Merge "Qualité logicielle", "SonarQube", "Software quality" -> Use "Qualité logicielle".
-     - Merge "Agile", "Scrum", "Méthodologie agile" -> Use "Agile".
-     - Merge "Docker", "Containers" -> Use "Docker".
-     - Merge "Kubernetes", "K8s" -> Use "Kubernetes".
-4. **Formatting**: Return ONLY a raw valid JSON array of strings, e.g. ["React", "TypeScript", "Node.js", "Java", "Docker", "Agile"]. No markdown wrapping, no comments, no backticks.
-5. **Language**: Return the keywords in the exact language of the job description (${language === 'fr' ? 'French' : 'English'}).
-
-Job Description:
-${jobDescription}
-  `;
+  const { systemPrompt, userPrompt } = buildExtractKeywordsPrompt(jobDescription, language);
+  const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1 } })
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1 },
+      }),
     });
     if (!response.ok) throw new Error('Failed to extract keywords');
     const responseData = await response.json();
     const text = responseData.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-    
+
     // Robust parsing: Find the first '[' and last ']' to extract the JSON array safely
     const startIdx = text.indexOf('[');
     const endIdx = text.lastIndexOf(']');
@@ -375,24 +432,43 @@ ${jobDescription}
       keywords = JSON.parse(cleaned);
     }
     return deduplicateSynonyms(keywords);
-  } catch (error: any) {
-    console.error("Gemini API Error in extractKeywords:", error);
+  } catch (error: unknown) {
+    console.error('Gemini API Error in extractKeywords:', error);
     return [];
   }
 };
 
+/**
+ * Optimizes the resume's summary and experience sections against a detailed master document
+ * and optional target job description, missing ATS keywords, and read-only current skills.
+ */
 export const globalOptimizeResumeWithGemini = async (
   apiKey: string,
   resumeJson: string,
   detailedDocument: string,
   jobDescription: string,
-  language: 'en' | 'fr'
+  language: 'en' | 'fr',
+  missingKeywords?: string[],
+  currentSkills?: string[]
 ): Promise<string> => {
   if (!apiKey) throw new Error('Gemini API Key is missing.');
-  
+
   const endpoint = getGeminiApiEndpoint(apiKey);
   const langInstruction = language === 'fr' ? 'French' : 'English';
-  
+
+  const cleanCurrentSkills = (currentSkills || []).map((s) => s.trim()).filter(Boolean);
+  const cleanMissingKeywords = (missingKeywords || []).map((k) => k.trim()).filter(Boolean);
+
+  const currentSkillsSection =
+    cleanCurrentSkills.length > 0
+      ? `\nCurrent Skills (read-only reference — keep the exact Original Resume JSON schema intact without adding new top-level keys):\n${cleanCurrentSkills.join(', ')}\n`
+      : '';
+
+  const missingKeywordsSection =
+    cleanMissingKeywords.length > 0
+      ? `\nMissing ATS Keywords to integrate naturally when relevant (ONLY when genuinely supported by the detailed experiences document; zero fabricated claims or hidden text):\n${cleanMissingKeywords.join(', ')}\n`
+      : '';
+
   const prompt = `
 Role: You are an expert recruiter and resume writer.
 Task: Improve the provided JSON resume's 'experience' and 'summary' sections using the detailed experiences document.
@@ -410,7 +486,7 @@ Constraints:
 
 Target Job Description (if any):
 ${jobDescription || 'None provided'}
-
+${currentSkillsSection}${missingKeywordsSection}
 Detailed Experiences Document:
 ${detailedDocument}
 
@@ -428,10 +504,100 @@ ${resumeJson}
     let text = (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text || '';
     text = text.replace(/^```json\n?/i, '').replace(/\n?```$/i, '').trim();
     return text;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Gemini API Error:", error);
     throw error;
   }
+};
+
+const parseResumeJsonSafely = (
+  resumeJson: string,
+  fallbackLanguage?: 'en' | 'fr'
+): ResumeData => {
+  const defaultLanguage: 'en' | 'fr' =
+    fallbackLanguage ?? initialResumeState.language;
+
+  try {
+    const parsed = JSON.parse(resumeJson);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const resolvedLanguage: 'en' | 'fr' =
+        parsed.language === 'fr' || parsed.language === 'en'
+          ? parsed.language
+          : defaultLanguage;
+
+      const parsedPersonalInfo =
+        parsed.personalInfo &&
+        typeof parsed.personalInfo === 'object' &&
+        !Array.isArray(parsed.personalInfo)
+          ? parsed.personalInfo
+          : null;
+
+      return {
+        ...initialResumeState,
+        ...parsed,
+        language: resolvedLanguage,
+        personalInfo: parsedPersonalInfo
+          ? {
+              fullName:
+                typeof parsedPersonalInfo.fullName === 'string'
+                  ? parsedPersonalInfo.fullName
+                  : '',
+              jobTitle:
+                typeof parsedPersonalInfo.jobTitle === 'string'
+                  ? parsedPersonalInfo.jobTitle
+                  : '',
+              email:
+                typeof parsedPersonalInfo.email === 'string'
+                  ? parsedPersonalInfo.email
+                  : '',
+              phone:
+                typeof parsedPersonalInfo.phone === 'string'
+                  ? parsedPersonalInfo.phone
+                  : '',
+              location:
+                typeof parsedPersonalInfo.location === 'string'
+                  ? parsedPersonalInfo.location
+                  : '',
+              ...(typeof parsedPersonalInfo.linkedin === 'string'
+                ? { linkedin: parsedPersonalInfo.linkedin }
+                : {}),
+              ...(typeof parsedPersonalInfo.portfolio === 'string'
+                ? { portfolio: parsedPersonalInfo.portfolio }
+                : {}),
+              ...(typeof parsedPersonalInfo.photoUrl === 'string'
+                ? { photoUrl: parsedPersonalInfo.photoUrl }
+                : {}),
+            }
+          : { ...initialResumeState.personalInfo },
+        summary:
+          typeof parsed.summary === 'string'
+            ? parsed.summary
+            : initialResumeState.summary,
+        experience: Array.isArray(parsed.experience)
+          ? parsed.experience
+          : initialResumeState.experience,
+        education: Array.isArray(parsed.education)
+          ? parsed.education
+          : initialResumeState.education,
+        skills: Array.isArray(parsed.skills)
+          ? parsed.skills
+          : initialResumeState.skills,
+        resumeLanguages: Array.isArray(parsed.resumeLanguages)
+          ? parsed.resumeLanguages
+          : initialResumeState.resumeLanguages,
+        interests: Array.isArray(parsed.interests)
+          ? parsed.interests
+          : initialResumeState.interests,
+      };
+    }
+  } catch (error: unknown) {
+    console.warn('Failed to parse resume JSON in geminiApiService', error);
+  }
+
+  return {
+    ...initialResumeState,
+    language: defaultLanguage,
+  };
 };
 
 export const generateCoverLetterWithGemini = async (
@@ -441,84 +607,54 @@ export const generateCoverLetterWithGemini = async (
   language: 'en' | 'fr',
   companyName?: string,
   roleTitle?: string,
-  skillsDossierText?: string
+  skillsDossierText?: string,
+  extraContext?: {
+    companyType?: string;
+    contractType?: string;
+    location?: string;
+    applicationNotes?: string;
+    interviewSteps?: InterviewStep[];
+    atsResult?: OptimizationResult | null;
+  }
 ): Promise<string> => {
-    if (!apiKey) throw new Error('Gemini API Key is missing.');
-    
-    const endpoint = getGeminiApiEndpoint(apiKey);
-    const langInstruction = language === 'fr' ? 'French' : 'English';
-    
+  if (!apiKey) throw new Error('Gemini API Key is missing.');
 
+  const endpoint = getGeminiApiEndpoint(apiKey);
+  const resumeData = parseResumeJsonSafely(resumeJson, language);
 
-    let personalInfo: any = {};
-    try {
-      const parsed = JSON.parse(resumeJson);
-      personalInfo = parsed.personalInfo || {};
-    } catch (e) {
-      console.warn("Failed to parse resume JSON in generateCoverLetterWithGemini", e);
-    }
-    
-    const companySection = companyName ? `\n- Target Company: "${companyName}"` : '';
-    const roleSection = roleTitle ? `\n- Target Role Title: "${roleTitle}"` : '';
-    const dossierSection = skillsDossierText && skillsDossierText.trim()
-      ? `\n- Candidate Master Background Document (Dossier de compétences):\n${skillsDossierText.trim()}\n`
-      : '';
+  const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
+    resumeData,
+    jobDescription,
+    language,
+    companyName,
+    roleTitle,
+    companyType: extraContext?.companyType,
+    contractType: extraContext?.contractType,
+    location: extraContext?.location,
+    skillsDossierText,
+    applicationNotes: extraContext?.applicationNotes,
+    interviewSteps: extraContext?.interviewSteps,
+    atsResult: extraContext?.atsResult,
+  });
 
-    const prompt = `
-  Role: You are an exceptionally skilled, senior professional copywriter and career advisor.
-  Task: Write a highly personalized, custom cover letter for the candidate that feels 100% human-written, authentic, and naturally persuasive.
-  Language: ${langInstruction}.
-  Context:${companySection}${roleSection}
-  ${dossierSection}
+  const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
-  CONSTRAINTS & RULES (CRITICAL):
-
-  1. **RELEVANCY FILTERING (MANDATORY)**:
-     - First, read the Job Description and identify the core technologies, competencies, and primary theme.
-     - Scan the Candidate's Resume and Dossier of experiences.
-     - **Only mention and detail experiences, projects, and skills that are DIRECTLY relevant to the Job Description theme.**
-     - **Strictly ignore and exclude unrelated experiences.** (For example: if the job targets Java Application Development, do NOT mention low-level hardware C development, electronics, or unrelated frontend tasks from the CV. Focus entirely on Java, backend APIs, design patterns, and enterprise databases.)
-     - Do not list skills just for the sake of listing them. Select 1 or 2 main professional achievements that demonstrate fit and elaborate on them simply.
-
-  2. **HUMAN-WRITTEN FEEL & AI DETECTOR EVASION (CRITICAL)**:
-     - **Avoid AI Clichés & Buzzwords**: Do NOT use typical over-used AI writing patterns, transition words, or marketing hyperbole.
-       - *Forbidden terms in French*: "C'est avec un grand enthousiasme", "C'est avec un réel enthousiasme", "Je suis ravi de", "Je suis particulièrement ravi", "En tant que passionné", "De plus", "En conclusion", "Mon profil correspond parfaitement", "En effet", "Je suis convaincu que", "Fort de mon expérience", "Relever ce défi", "Synergie", "Impact significatif", "Permettez-moi de", "A travers cette lettre", "Au sein de votre".
-       - *Forbidden terms in English*: "It is with great enthusiasm", "I am thrilled to apply", "Furthermore", "In conclusion", "As a passionate", "My background aligns perfectly", "Indeed", "I am confident that", "Leverage", "Significantly impact", "Excited to join", "Testament to".
-     - **Vary Sentence Structure (Burstiness & Perplexity)**: Mix short, punchy sentences with longer ones. Use active verbs. Avoid repetitive starting phrases (like "J'ai...", "J'ai...", "Je...").
-     - **Humble & Authentic Tone**: Write in a direct, professional, mature, and humble voice. Write as a real person talking to another professional. No corporate speak or over-marketing. Be concise and write with clear, simple vocabulary.
-
-  3. **STRICT BODY-ONLY FORMATTING (CRITICAL)**:
-     - **Do NOT generate any sender contact headers at the top of the text.**
-     - **Do NOT generate a date line or location date.**
-     - **Do NOT generate any recipient headers (e.g., "À l'attention de...").**
-     - **Do NOT generate a Subject line (e.g., "Objet : ...").**
-     - The PDF renderer already places these sender, recipient, date, and subject blocks automatically! You must strictly avoid duplicating them.
-     - **Start directly with the professional greeting** (e.g., "Madame, Monsieur," or "Dear Hiring Team,").
-     - Then write the body paragraphs of the letter.
-     - **End naturally with a formal closing salutation** (e.g., "Cordialement," or "Sincerely,") followed by the candidate's name on a new line (e.g. "${personalInfo.fullName || 'Candidate'}").
-     - Return ONLY this body text, formatted cleanly. Use standard paragraphs separated by simple newlines. Do NOT add any markdown headers, bold titles, or introduction/explanation blocks.
-     - **ZERO PLACEHOLDERS**: Never output bracket placeholders like \`[Date]\` or \`[Nom]\`.
-
-  Job Description:
-  ${jobDescription || 'General application'}
-
-  Resume JSON:
-  ${resumeJson}
-    `;
-  
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } })
-      });
-      if (!response.ok) throw new Error('Failed to generate cover letter');
-      return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-    } catch (error: any) {
-      console.error("Gemini API Error:", error);
-      throw error;
-    }
-  };
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7 },
+      }),
+    });
+    if (!response.ok) throw new Error('Failed to generate cover letter');
+    return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+  } catch (error: unknown) {
+    console.error('Gemini API Error:', error);
+    throw error;
+  }
+};
 
 export const generateInterviewPrepWithGemini = async (
   apiKey: string,
@@ -528,61 +664,54 @@ export const generateInterviewPrepWithGemini = async (
   skillsDossierText?: string,
   applicationNotes?: string,
   companyName?: string,
-  roleTitle?: string
+  roleTitle?: string,
+  extraContext?: {
+    stepId?: string | null;
+    language?: 'en' | 'fr';
+    companyType?: string;
+    contractType?: string;
+    location?: string;
+    status?: string;
+    interviewSteps?: InterviewStep[];
+  }
 ): Promise<string> => {
   if (!apiKey) throw new Error('Gemini API Key is missing.');
 
   const endpoint = getGeminiApiEndpoint(apiKey);
+  const resumeData = parseResumeJsonSafely(resumeJson, extraContext?.language);
 
-  const dossierSection = skillsDossierText && skillsDossierText.trim()
-    ? `\nCandidate Master Background Document (Dossier de compétences) :\n${skillsDossierText.trim()}\n`
-    : '';
+  const { systemPrompt, userPrompt } = buildInterviewPrepPrompt({
+    resumeData,
+    jobDescription,
+    stepTitle,
+    focusStepId: extraContext?.stepId,
+    language: extraContext?.language,
+    companyName,
+    roleTitle,
+    companyType: extraContext?.companyType,
+    contractType: extraContext?.contractType,
+    location: extraContext?.location,
+    status: extraContext?.status,
+    skillsDossierText,
+    applicationNotes,
+    interviewSteps: extraContext?.interviewSteps,
+  });
 
-  const notesSection = applicationNotes && applicationNotes.trim()
-    ? `\nGeneral Application Notes (Notes générales de la candidature) :\n${applicationNotes.trim()}\n`
-    : '';
-
-  const prompt = `
-Role: You are an expert interview coach and career consultant.
-Task: Create a highly customized, rigorous, and practical Interview Preparation Guide for the candidate based on the provided data.
-Context:
-- Target Company: "${companyName || 'Not specified'}"
-- Target Role Title: "${roleTitle || 'Not specified'}"
-- The candidate is preparing for the specific interview step: "${stepTitle}".
-- Target Job Description: "${jobDescription || 'Not specified'}"
-- Candidate Resume (JSON): "${resumeJson}"
-${dossierSection}
-${notesSection}
-
-Constraints:
-1. Output format: Standard Markdown. Do not include markdown JSON blocks or introductory phrases like "Here is your guide". Start directly with the markdown content.
-2. The language of the guide must match the step title's language. If the title is in French ("Entretien Technique", "Fit"), write entirely in French. If in English, write entirely in English.
-3. Keep the content deeply aligned with the candidate's actual projects, technologies, and achievements mentioned in the resume and background documents. DO NOT invent details or projects.
-
-4. CRITICAL - Technical Interview Round Detection & Adaptability:
-   - If the step title "${stepTitle}" or the description mentions keywords like "technique", "coding", "quiz", "codingame", "test", "live coding" or lists specific technologies (e.g. "Java", "Angular", "React", "Python", "SQL"):
-     - Treat this as a highly technical round.
-     - Under the section "### 💻 Sujets techniques & Méthodes à réviser", you MUST dynamically tailor the content to prepare the candidate for these exact technologies (e.g. concurrent programming or garbage collection in Java, state management or component lifecycle in React/Angular).
-     - You MUST include a dedicated subsection named "#### 🧠 Exercices de Coding / Debugging Pratique" within the tech review section. Generate 1 or 2 concrete exercises (e.g., typical Codingame puzzles, algorithms, or code snippets with bugs to debug) along with their elegant, optimal solutions and key explanations.
-     - Analyze the target Job Description to extract other key tech stacks, skills, or methodologies (e.g. SQL indexes, Docker, CI/CD pipelines) and integrate them in this technical preparation guide.
-
-5. Structure the guide strictly into the following sections:
-   - ### 🎯 Objectifs de l'étape [Step Objectives]: Define the main focus of this step (HR, Technical, or Culture/Fit) and what the interviewer is evaluating.
-   - ### ❓ Top 5 Questions & Réponses sur-mesure [Top 5 Custom Questions & Answers]: Write 5 highly probable questions for this step. For each question, provide a detailed, tailored answer using the candidate's actual experience bullet points (under the STAR framework if behavioral, or precise architectures/technologies if technical).
-   - ### 💻 Sujets techniques & Méthodes à réviser [Topics to Review]: Focus on specific tech stacks (e.g. React, Node, System Design) corresponding to this step. Include the technical coding exercises block here if a technical round is detected.
-   - ### 💬 Questions intelligentes à poser [Smart Questions to Ask]: Provide 3 deep, non-obvious questions for the candidate to ask the interviewer.
-  `;
+  const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } })
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.7 },
+      }),
     });
     if (!response.ok) throw new Error('Failed to generate interview prep from Gemini API');
     return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-  } catch (error: any) {
-    console.error("Gemini Interview Prep Error:", error);
+  } catch (error: unknown) {
+    console.error('Gemini Interview Prep Error:', error);
     throw error;
   }
 };
