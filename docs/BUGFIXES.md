@@ -20,6 +20,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-10** | 2026-12-13 | Sécurité / Déploiement | Backend / Docker Compose | Secrets de sécurité publics par défaut et port PostgreSQL exposé |
 | **BUG-11** | 2026-12-13 | Sécurité / Frontend | Dépendances npm | Vulnérabilités connues dans des dépendances transitive du build, dont une critique |
 | **BUG-12** | 2026-12-14 | IA / Contexte CV & Tracker | Frontend (`aiContextBuilder`, `ApplicationDetail`, `AIChatWidget`, `OptimizationDashboard`) | Notes d'étapes d'entretien (et brouillons en cours de saisie) absentes des analyses IA, diagnostic ATS ignoré, divergences Cloud/Direct |
+| **BUG-13** | 2026-12-14 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Tableaux Markdown affichés en texte brut dans les réponses IA |
 
 ---
 
@@ -103,4 +104,10 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * Centralisation dans `frontend/src/utils/aiContextBuilder.ts` (`estimateYearsOfExperience`, `cleanResumeForAiPrompt`, `formatCandidateProfileBlock`, `formatAtsDiagnosticSummary`, `formatInterviewStepsTimeline`, `mergeLiveStepNotes`, `resolveMatchingApplicationForJob` Cloud + Local, et builders unifiés `buildCoverLetterPrompt`, `buildInterviewPrepPrompt`, `buildSalaryEstimatePrompt`, `buildAtsAdvisorPrompt`, `buildExtractKeywordsPrompt`).
   * Branchement dans `aiChatService.ts`, `AIChatWidget.tsx`, `ApplicationDetail.tsx`, `OptimizationDashboard.tsx`, `ResumeForm.tsx`, `AIRewriteModal.tsx`, `AIGlobalOptimizeModal.tsx`, `geminiApiService.ts` et `App.tsx`.
 * **Garde-fou :** 35 nouveaux tests Vitest ajoutés dans `aiContextBuilder.test.ts` (23), `aiChatService.test.ts` (+4), `tracker.test.ts` (+4) et `atsAndPdfStudio.test.ts` (+4) ; `BUG-02` (stabilité `activeStepId`) et `CoverLetterPDFTemplate.tsx` strictement préservés.
+
+### BUG-13 — Tableaux Markdown affichés en texte brut dans `MarkdownRenderer.tsx`
+* **Symptôme :** Les tableaux Markdown générés par l'assistant IA (`| Col 1 | Col 2 |` + ligne séparatrice `| :--- | :--- |`) étaient rendus ligne par ligne comme de simples paragraphes `<p>` en texte brut.
+* **Cause racine :** `MarkdownRenderer.tsx` traitait le texte exclusivement ligne par ligne (`lines.map(...)`) sans regrouper les blocs multi-lignes de type tableau GFM.
+* **Correctif :** Détection des en-têtes et lignes séparatrices Markdown dans `MarkdownRenderer.tsx` (`isTableRow`, `isTableSeparator`, `parseTableRow`, `parseTableAlignments`), rendu en `<table>` HTML responsive (`overflow-x-auto`) avec alignement des colonnes, styles clair/sombre contrastés et support du formatage inline (`**gras**`, `` `code` ``) dans les cellules.
+* **Garde-fou :** Tests Vitest et build TypeScript/Vite vérifiés après modification.
 
