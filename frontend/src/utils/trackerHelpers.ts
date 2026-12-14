@@ -60,6 +60,13 @@ export const APPLICATION_STATUS_META: Record<ApplicationStatus, ApplicationStatu
     dotClass: 'bg-status-success',
     stripeClass: 'border-l-status-success',
   },
+  accepted: {
+    label: { fr: 'Acceptée', en: 'Accepted' },
+    badgeClass:
+      'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+    dotClass: 'bg-emerald-600 dark:bg-emerald-400',
+    stripeClass: 'border-l-emerald-600 dark:border-l-emerald-400',
+  },
   rejected: {
     label: { fr: 'Refusé', en: 'Rejected' },
     badgeClass:
@@ -96,7 +103,7 @@ export function computeTrackerStatusCounts(applications: JobApplication[]): Trac
   let rejected = 0;
 
   for (const app of applications) {
-    if (app.status === 'offer') {
+    if (app.status === 'offer' || app.status === 'accepted') {
       offers += 1;
     } else if (app.status === 'rejected') {
       rejected += 1;

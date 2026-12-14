@@ -1437,6 +1437,7 @@ export default function ApplicationDetail({
               <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
               <option value="interviewing">{isFrench ? 'Entretien' : 'Interviewing'}</option>
               <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
+              <option value="accepted">{isFrench ? 'Acceptée' : 'Accepted'}</option>
               <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
             </select>
           </div>

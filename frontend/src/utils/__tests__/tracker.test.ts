@@ -250,6 +250,12 @@ describe('Job Tracker & Application Detail UI (US-F18)', () => {
     expect(offerMetaFr.localizedLabel).toBe('Offre reçue');
     expect(offerMetaFr.stripeClass).toContain('border-l-status-success');
 
+    const acceptedMetaFr = getApplicationStatusMeta('accepted', 'fr');
+    expect(acceptedMetaFr.localizedLabel).toBe('Acceptée');
+    expect(acceptedMetaFr.dotClass).toContain('bg-emerald-600');
+    const acceptedMetaEn = getApplicationStatusMeta('accepted', 'en');
+    expect(acceptedMetaEn.localizedLabel).toBe('Accepted');
+
     expect(resolveTrackerErrorPreset('Clé API Gemini manquante')).toBe('missingApiKey');
     expect(resolveTrackerErrorPreset('Quota 429 exceeded')).toBe('quota');
     expect(resolveTrackerErrorPreset('Cloud network error')).toBe('network');

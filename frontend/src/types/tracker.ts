@@ -9,7 +9,7 @@ export interface InterviewStep {
   aiPrep?: string; // AI generated preparation plan
 }
 
-export type ApplicationStatus = 'draft' | 'applied' | 'interviewing' | 'offer' | 'rejected';
+export type ApplicationStatus = 'draft' | 'applied' | 'interviewing' | 'offer' | 'accepted' | 'rejected';
 
 export interface JobApplication {
   id: string;
