@@ -124,4 +124,33 @@ describe('analyzeResumeMatch', () => {
     expect(result.foundKeywords).toContain('Tailwind CSS');
     expect(result.missingKeywords).not.toContain('C++');
   });
+
+  it('should compute weighted matchScore for must-have (weight 2) vs nice-to-have (weight 1) keywords', () => {
+    const customResume: ResumeData = {
+      ...mockResume,
+      summary: 'Expert en gestion budgétaire et audit financier.'
+    };
+    const result = analyzeResumeMatch(customResume, [
+      { keyword: 'gestion budgétaire', category: 'must-have' }, // weight 2, matched
+      { keyword: 'SAP', category: 'nice-to-have' } // weight 1, missing
+    ]);
+    // 2 / (2 + 1) = 67%
+    expect(result.matchScore).toBe(67);
+    expect(result.foundKeywords).toEqual(['gestion budgétaire']);
+    expect(result.missingKeywords).toEqual(['SAP']);
+  });
+
+  it('should match keywords regardless of accents and simple plurals, and detect infinitive/plural action verbs', () => {
+    const customResume: ResumeData = {
+      ...mockResume,
+      language: 'fr',
+      summary: 'Capable de gerer des projets complexes, piloter la strategie et developper des solutions.',
+      experience: []
+    };
+    const result = analyzeResumeMatch(customResume, ['Stratégie', 'projet']);
+    expect(result.foundKeywords).toContain('Stratégie');
+    expect(result.foundKeywords).toContain('projet');
+    expect(result.matchScore).toBe(100);
+    expect(result.actionVerbsAnalysis.count).toBeGreaterThanOrEqual(3);
+  });
 });

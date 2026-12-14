@@ -24,6 +24,14 @@ export interface ActionVerbsAnalysis {
   recommendations: string[];
 }
 
+export interface WeightedKeyword {
+  keyword: string;
+  weight?: 1 | 2;
+  category?: 'must-have' | 'nice-to-have';
+}
+
+export type AtsKeywordInput = string | WeightedKeyword;
+
 export interface OptimizationResult {
   matchScore: number;
   foundKeywords: string[];
@@ -33,6 +41,15 @@ export interface OptimizationResult {
   contactAnalysis: ContactAnalysis;
   actionVerbsAnalysis: ActionVerbsAnalysis;
 }
+
+/**
+ * Normalizes text by removing diacritics/accents and converting to lowercase.
+ */
+export const normalizeText = (text: string): string =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 // Action Verbs Dictionaries for ATS scanning
 const ACTION_VERBS_FR = [
@@ -142,10 +159,20 @@ export const deduplicateSynonyms = (keywords: string[]): string[] => {
   return result;
 };
 
-export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string[] = []): OptimizationResult => {
+export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: AtsKeywordInput[] = []): OptimizationResult => {
   const jdText = resumeData.targetJobDescription || '';
-  // Only use AI-provided (extra) keywords. Do not use imprecise dictionary keywords.
-  const targetKeywords = extraKeywords;
+  // Normalize AI-provided keywords (supports both plain strings and WeightedKeyword objects)
+  const normalizedInputs = extraKeywords
+    .map((item): { keyword: string; weight: 1 | 2 } => {
+      if (typeof item === 'string') {
+        return { keyword: item.trim(), weight: 1 };
+      }
+      const weight: 1 | 2 = item.weight === 2 || item.category === 'must-have' ? 2 : 1;
+      return { keyword: item.keyword.trim(), weight };
+    })
+    .filter(item => item.keyword.length > 0);
+
+  const targetKeywords = normalizedInputs.map(item => item.keyword);
   const language = resumeData.language;
 
   // 1. Title Match Analysis
@@ -155,8 +182,8 @@ export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string
   let titleRec = '';
 
   if (targetTitle && resumeTitle) {
-    const cleanResume = resumeTitle.toLowerCase().trim();
-    const cleanTarget = targetTitle.toLowerCase().trim();
+    const cleanResume = normalizeText(resumeTitle).trim();
+    const cleanTarget = normalizeText(targetTitle).trim();
     
     if (cleanResume === cleanTarget) {
       titleMatch = 'exact';
@@ -212,7 +239,7 @@ export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string
     score: contactScore
   };
 
-  // 3. Action Verbs Analysis
+  // 3. Action Verbs Analysis (accent-normalized & tolerant to infinitive/plural forms)
   const resumeTextParts = [
     resumeData.personalInfo.jobTitle,
     resumeData.summary,
@@ -221,20 +248,27 @@ export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string
     ...resumeData.skills.map(s => s.name),
     ...resumeData.resumeLanguages.map(l => l.name)
   ];
-  const combinedResumeText = resumeTextParts.join('\n').toLowerCase();
+  const combinedResumeText = normalizeText(resumeTextParts.join('\n'));
   
   const verbsList = language === 'fr' ? ACTION_VERBS_FR : ACTION_VERBS_EN;
-  const foundVerbs: string[] = [];
+  const foundVerbsSet = new Set<string>();
   
   verbsList.forEach(verb => {
-    const regex = new RegExp(`\\b${verb}\\b`, 'i');
+    const normalizedVerb = normalizeText(verb);
+    // Strip trailing 'e' / 'ed' to match infinitive, feminine, or plural forms
+    const stem = language === 'fr'
+      ? normalizedVerb.replace(/e$/, '')
+      : normalizedVerb.replace(/ed$/, '');
+    const suffixPattern = language === 'fr' ? '(?:e|er|ee|es|ees)?' : '(?:ed|e|es|ing)?';
+    const regex = new RegExp(`\\b${stem}${suffixPattern}\\b`, 'i');
     if (regex.test(combinedResumeText)) {
-      foundVerbs.push(verb);
+      foundVerbsSet.add(verb);
     }
   });
 
+  const foundVerbs = Array.from(foundVerbsSet);
   const verbCount = foundVerbs.length;
-  let verbScore = Math.min(100, Math.round((verbCount / 5) * 100)); // Target at least 5 action verbs
+  const verbScore = Math.min(100, Math.round((verbCount / 5) * 100)); // Target at least 5 action verbs
   
   const verbRecs: string[] = [];
   if (verbCount < 3) {
@@ -254,35 +288,39 @@ export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string
     recommendations: verbRecs
   };
 
-  // 4. Keywords score with Synonym Support
+  // 4. Weighted Keywords Score with Accent Normalization, Plural Tolerance & Synonym Support
   const foundKeywords: string[] = [];
   const missingKeywords: string[] = [];
+  let totalWeight = 0;
+  let matchedWeight = 0;
 
-  // Helper to check if a single keyword matches in resume
+  // Helper to check if a single keyword matches in resume (accent-insensitive, plural-tolerant)
   const isKeywordMatched = (kw: string): boolean => {
-    const trimmed = kw.trim();
-    if (!trimmed) return false;
-    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const startBoundary = /^\w/.test(trimmed) ? '\\b' : '';
-    const endBoundary = /\w$/.test(trimmed) ? '\\b' : '';
+    const normalizedKw = normalizeText(kw).trim();
+    if (!normalizedKw) return false;
+    const escaped = normalizedKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const startBoundary = /^\w/.test(normalizedKw) ? '\\b' : '';
+    const endBoundary = /\w$/.test(normalizedKw) ? 's?\\b' : '';
     const regex = new RegExp(`${startBoundary}${escaped}${endBoundary}`, 'i');
     return regex.test(combinedResumeText);
   };
 
-  targetKeywords.forEach(keyword => {
+  normalizedInputs.forEach(({ keyword, weight }) => {
+    totalWeight += weight;
+
     // 1. Direct match check
     if (isKeywordMatched(keyword)) {
       foundKeywords.push(keyword);
+      matchedWeight += weight;
       return;
     }
 
     // 2. Synonym check
-    const lowerKw = keyword.trim().toLowerCase();
+    const lowerKw = normalizeText(keyword).trim();
     let synonymMatched = false;
 
     for (const group of SYNONYM_GROUPS) {
-      if (group.some(term => term.toLowerCase() === lowerKw)) {
-        // Find if any other term in the synonym group is matched
+      if (group.some(term => normalizeText(term) === lowerKw)) {
         if (group.some(term => isKeywordMatched(term))) {
           synonymMatched = true;
           break;
@@ -292,14 +330,15 @@ export const analyzeResumeMatch = (resumeData: ResumeData, extraKeywords: string
 
     if (synonymMatched) {
       foundKeywords.push(keyword);
+      matchedWeight += weight;
     } else {
       missingKeywords.push(keyword);
     }
   });
 
-  const matchScore = targetKeywords.length === 0 
+  const matchScore = totalWeight === 0 
     ? 0 
-    : Math.round((foundKeywords.length / targetKeywords.length) * 100);
+    : Math.round((matchedWeight / totalWeight) * 100);
 
   return {
     matchScore,
