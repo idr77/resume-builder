@@ -865,11 +865,11 @@ export default function ResumeForm({
                               </div>
                             </div>
 
-                            {/* Sub-missions inside this experience */}
+                            {/* Sub-missions / activities inside this experience */}
                             <div className="pt-2 border-t border-border-subtle/70 dark:border-gray-800/70 space-y-2">
                               <div className="flex items-center justify-between">
                                 <span className="text-[11px] font-semibold text-ink-muted dark:text-gray-400">
-                                  {isFr ? 'Missions détaillées (multi-missions / ESN)' : 'Detailed missions'}
+                                  {isFr ? 'Missions & Activités' : 'Missions & Activities'}
                                 </span>
                                 <button
                                   type="button"
@@ -881,6 +881,7 @@ export default function ResumeForm({
                                         title: '',
                                         period: '',
                                         description: '',
+                                        tasks: [],
                                         technicalEnvironment: '',
                                         functionalEnvironment: '',
                                       },
@@ -897,7 +898,7 @@ export default function ResumeForm({
                               {(exp.missions || []).map((mission, mIdx) => (
                                 <div
                                   key={mission.id}
-                                  className="p-2.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 space-y-2"
+                                  className="p-2.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 space-y-2.5"
                                 >
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[11px] font-semibold text-ink-secondary dark:text-gray-300">
@@ -927,7 +928,7 @@ export default function ResumeForm({
                                         );
                                         updateArrayItem('experience', exp.id, { missions: nextMissions });
                                       }}
-                                      placeholder={isFr ? 'Client / Intitulé de la mission' : 'Client / Mission title'}
+                                      placeholder={isFr ? 'Intitulé de la mission / activité' : 'Mission / Activity title'}
                                       className={`${INPUT_CLASS} sm:col-span-2`}
                                     />
                                     <input
@@ -943,47 +944,208 @@ export default function ResumeForm({
                                       className={INPUT_CLASS}
                                     />
                                   </div>
-                                  <textarea
-                                    value={mission.description}
-                                    onChange={(e) => {
-                                      const nextMissions = (exp.missions || []).map((m) =>
-                                        m.id === mission.id ? { ...m, description: e.target.value } : m
-                                      );
-                                      updateArrayItem('experience', exp.id, { missions: nextMissions });
-                                    }}
-                                    rows={2}
-                                    placeholder={isFr ? 'Réalisations sur cette mission...' : 'Achievements...'}
-                                    className={`${TEXTAREA_CLASS} resize-y`}
-                                  />
+
+                                  {/* Structured Tasks & Sub-tasks */}
+                                  <div className="space-y-1.5 pl-2 border-l-2 border-border-subtle dark:border-gray-700">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
+                                        {isFr ? 'Tâches & sous-tâches' : 'Tasks & sub-tasks'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextTasks = [
+                                            ...(mission.tasks || []),
+                                            {
+                                              id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                              title: '',
+                                              subtasks: [],
+                                            },
+                                          ];
+                                          const nextMissions = (exp.missions || []).map((m) =>
+                                            m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                          );
+                                          updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                        }}
+                                        className="btn-press inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-subtle/60 dark:hover:bg-indigo-950/40 rounded cursor-pointer"
+                                      >
+                                        <AppIcon icon={Plus} size={11} />
+                                        <span>{isFr ? 'Ajouter une tâche' : 'Add task'}</span>
+                                      </button>
+                                    </div>
+
+                                    {(mission.tasks || []).map((task, tIdx) => (
+                                      <div key={task.id} className="space-y-1">
+                                        <div className="flex items-center gap-1.5">
+                                          <input
+                                            type="text"
+                                            value={task.title}
+                                            onChange={(e) => {
+                                              const nextTasks = (mission.tasks || []).map((t) =>
+                                                t.id === task.id ? { ...t, title: e.target.value } : t
+                                              );
+                                              const nextMissions = (exp.missions || []).map((m) =>
+                                                m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                              );
+                                              updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                            }}
+                                            placeholder={isFr ? `Tâche ${tIdx + 1}...` : `Task ${tIdx + 1}...`}
+                                            className={`${INPUT_CLASS} flex-1 py-1 text-xs`}
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const nextTasks = (mission.tasks || []).map((t) =>
+                                                t.id === task.id
+                                                  ? { ...t, subtasks: [...(t.subtasks || []), ''] }
+                                                  : t
+                                              );
+                                              const nextMissions = (exp.missions || []).map((m) =>
+                                                m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                              );
+                                              updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                            }}
+                                            className="btn-press px-1.5 py-1 text-[10px] font-medium text-ink-secondary dark:text-gray-300 bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted dark:hover:bg-gray-750 rounded border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
+                                            title={isFr ? 'Ajouter une sous-tâche' : 'Add sub-task'}
+                                          >
+                                            + {isFr ? 'Sous-tâche' : 'Sub-task'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const nextTasks = (mission.tasks || []).filter(
+                                                (t) => t.id !== task.id
+                                              );
+                                              const nextMissions = (exp.missions || []).map((m) =>
+                                                m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                              );
+                                              updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                            }}
+                                            className={DELETE_ICON_BTN_CLASS}
+                                            aria-label={isFr ? 'Supprimer la tâche' : 'Delete task'}
+                                          >
+                                            <AppIcon icon={X} size={12} />
+                                          </button>
+                                        </div>
+
+                                        {(task.subtasks || []).length > 0 && (
+                                          <div className="pl-4 space-y-1">
+                                            {(task.subtasks || []).map((sub, sIdx) => (
+                                              <div key={sIdx} className="flex items-center gap-1.5">
+                                                <span className="text-[10px] text-ink-muted dark:text-gray-500">↳</span>
+                                                <input
+                                                  type="text"
+                                                  value={sub}
+                                                  onChange={(e) => {
+                                                    const nextSubtasks = (task.subtasks || []).map((s, idx) =>
+                                                      idx === sIdx ? e.target.value : s
+                                                    );
+                                                    const nextTasks = (mission.tasks || []).map((t) =>
+                                                      t.id === task.id ? { ...t, subtasks: nextSubtasks } : t
+                                                    );
+                                                    const nextMissions = (exp.missions || []).map((m) =>
+                                                      m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                                    );
+                                                    updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                                  }}
+                                                  placeholder={
+                                                    isFr ? `Sous-tâche ${sIdx + 1}...` : `Sub-task ${sIdx + 1}...`
+                                                  }
+                                                  className={`${INPUT_CLASS} flex-1 py-1 text-xs`}
+                                                />
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    const nextSubtasks = (task.subtasks || []).filter(
+                                                      (_, idx) => idx !== sIdx
+                                                    );
+                                                    const nextTasks = (mission.tasks || []).map((t) =>
+                                                      t.id === task.id ? { ...t, subtasks: nextSubtasks } : t
+                                                    );
+                                                    const nextMissions = (exp.missions || []).map((m) =>
+                                                      m.id === mission.id ? { ...m, tasks: nextTasks } : m
+                                                    );
+                                                    updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                                  }}
+                                                  className={DELETE_ICON_BTN_CLASS}
+                                                  aria-label={isFr ? 'Supprimer la sous-tâche' : 'Delete sub-task'}
+                                                >
+                                                  <AppIcon icon={X} size={11} />
+                                                </button>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+
+                                  {(mission.description || !(mission.tasks && mission.tasks.length > 0)) && (
+                                    <textarea
+                                      value={mission.description}
+                                      onChange={(e) => {
+                                        const nextMissions = (exp.missions || []).map((m) =>
+                                          m.id === mission.id ? { ...m, description: e.target.value } : m
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      rows={2}
+                                      placeholder={
+                                        isFr
+                                          ? 'Contexte ou réalisations complémentaires...'
+                                          : 'Additional context or achievements...'
+                                      }
+                                      className={`${TEXTAREA_CLASS} resize-y`}
+                                    />
+                                  )}
+
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    <input
-                                      type="text"
-                                      value={mission.technicalEnvironment || ''}
-                                      onChange={(e) => {
-                                        const nextMissions = (exp.missions || []).map((m) =>
-                                          m.id === mission.id
-                                            ? { ...m, technicalEnvironment: e.target.value }
-                                            : m
-                                        );
-                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
-                                      }}
-                                      placeholder={isFr ? 'Outils & Environnement' : 'Tools & Environment'}
-                                      className={INPUT_CLASS}
-                                    />
-                                    <input
-                                      type="text"
-                                      value={mission.functionalEnvironment || ''}
-                                      onChange={(e) => {
-                                        const nextMissions = (exp.missions || []).map((m) =>
-                                          m.id === mission.id
-                                            ? { ...m, functionalEnvironment: e.target.value }
-                                            : m
-                                        );
-                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
-                                      }}
-                                      placeholder={isFr ? 'Contexte fonctionnel' : 'Functional context'}
-                                      className={INPUT_CLASS}
-                                    />
+                                    <div>
+                                      <input
+                                        type="text"
+                                        value={mission.technicalEnvironment || ''}
+                                        onChange={(e) => {
+                                          const nextMissions = (exp.missions || []).map((m) =>
+                                            m.id === mission.id
+                                              ? { ...m, technicalEnvironment: e.target.value }
+                                              : m
+                                          );
+                                          updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                        }}
+                                        placeholder={isFr ? 'Outils & Environnement' : 'Tools & Environment'}
+                                        className={INPUT_CLASS}
+                                      />
+                                      {mission.technicalEnvironment && (
+                                        <div className="flex flex-wrap gap-1 mt-1.5">
+                                          {parseTechnicalEnvironmentTags(mission.technicalEnvironment).map(
+                                            (tag, idx) => (
+                                              <span
+                                                key={idx}
+                                                className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-accent-subtle dark:bg-indigo-950/60 text-accent border border-accent-border/60 dark:border-indigo-800/60"
+                                              >
+                                                {tag}
+                                              </span>
+                                            )
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div>
+                                      <input
+                                        type="text"
+                                        value={mission.functionalEnvironment || ''}
+                                        onChange={(e) => {
+                                          const nextMissions = (exp.missions || []).map((m) =>
+                                            m.id === mission.id
+                                              ? { ...m, functionalEnvironment: e.target.value }
+                                              : m
+                                          );
+                                          updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                        }}
+                                        placeholder={isFr ? 'Contexte fonctionnel' : 'Functional context'}
+                                        className={INPUT_CLASS}
+                                      />
+                                    </div>
                                   </div>
                                 </div>
                               ))}

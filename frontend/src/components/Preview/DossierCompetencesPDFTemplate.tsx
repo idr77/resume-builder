@@ -263,6 +263,24 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                           {mission.period ? <Text style={styles.itemDate}>{mission.period}</Text> : null}
                         </View>
                         {mission.description ? <Text style={styles.paragraph}>{mission.description}</Text> : null}
+                        {mission.tasks && mission.tasks.length > 0 ? (
+                          <View style={{ marginTop: 2, marginBottom: 4 }}>
+                            {mission.tasks.map((task) => (
+                              <View key={task.id} style={{ marginBottom: 2 }}>
+                                <Text style={styles.paragraph}>• {task.title}</Text>
+                                {task.subtasks && task.subtasks.length > 0 ? (
+                                  <View style={{ paddingLeft: 10 }}>
+                                    {task.subtasks.map((sub, sIdx) => (
+                                      <Text key={sIdx} style={[styles.paragraph, { fontSize: 8.5, color: '#475569' }]}>
+                                        – {sub}
+                                      </Text>
+                                    ))}
+                                  </View>
+                                ) : null}
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
                         {mission.technicalEnvironment ? (
                           <View style={[styles.envBox, { borderLeftColor: accent }]}>
                             <Text style={styles.envLabel}>

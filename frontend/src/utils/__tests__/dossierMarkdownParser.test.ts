@@ -265,4 +265,37 @@ Environnement technique : Outils : Confluence, SQL
     expect(next.education).toHaveLength(2);
     expect(next.education[1].showInCv).toBe(false);
   });
+
+  it('parses generic non-ESN activity/mission headings with tasks and indented subtasks', () => {
+    const md = `## Expériences Professionnelles
+### Responsable Produit — Entreprise Demo (2021 - 2024)
+**Pilotage de la feuille de route**
+- Définition des objectifs trimestriels
+  - Ateliers avec les parties prenantes
+  - Priorisation du backlog
+- Suivi des indicateurs de performance
+- **Outils & Environnement :** Notion, Jira, Figma
+**Coordination des lancements :**
+- Planification des mises en production
+  - Rédaction des notes de version
+`;
+    const parsed = parseDossierMarkdown(md);
+    expect(parsed.experiences).toHaveLength(1);
+    const missions = parsed.experiences[0].missions || [];
+    expect(missions).toHaveLength(2);
+
+    expect(missions[0].title).toBe('Pilotage de la feuille de route');
+    expect(missions[0].tasks).toHaveLength(2);
+    expect(missions[0].tasks?.[0].title).toBe('Définition des objectifs trimestriels');
+    expect(missions[0].tasks?.[0].subtasks).toEqual([
+      'Ateliers avec les parties prenantes',
+      'Priorisation du backlog',
+    ]);
+    expect(missions[0].tasks?.[1].title).toBe('Suivi des indicateurs de performance');
+    expect(missions[0].technicalEnvironment).toBe('Notion, Jira, Figma');
+
+    expect(missions[1].title).toBe('Coordination des lancements');
+    expect(missions[1].tasks?.[0].title).toBe('Planification des mises en production');
+    expect(missions[1].tasks?.[0].subtasks).toEqual(['Rédaction des notes de version']);
+  });
 });

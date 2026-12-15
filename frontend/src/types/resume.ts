@@ -10,11 +10,18 @@ export interface PersonalInfo {
   yearsOfExperience?: string; // For Dossier de compétences (e.g. "9 ans")
 }
 
+export interface MissionTask {
+  id: string;
+  title: string;
+  subtasks?: string[];
+}
+
 export interface Mission {
   id: string;
   title: string;
   period?: string;
   description: string;
+  tasks?: MissionTask[];
   technicalEnvironment?: string;
   functionalEnvironment?: string;
 }

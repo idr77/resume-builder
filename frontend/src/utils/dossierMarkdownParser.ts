@@ -31,6 +31,10 @@ export interface ParsedDossierResult {
       title: string;
       period?: string;
       description: string;
+      tasks?: Array<{
+        title: string;
+        subtasks?: string[];
+      }>;
       technicalEnvironment?: string;
       functionalEnvironment?: string;
     }>;
@@ -341,7 +345,11 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
   const flushMission = () => {
     if (currentExp && currentMission) {
       currentMission.description = currentMissionBody.join('\n').trim();
-      if (currentMission.title || currentMission.description) {
+      if (
+        currentMission.title ||
+        currentMission.description ||
+        (currentMission.tasks && currentMission.tasks.length > 0)
+      ) {
         currentExp.missions = currentExp.missions || [];
         currentExp.missions.push(currentMission);
       }
@@ -500,22 +508,39 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
 
     if (currentSection === 'experience' && currentExp) {
       const strippedLine = stripMarkdownBold(line.replace(/^#{1,4}\s+/, ''));
+      const isMetadataLine =
+        /^(?:[-*•]\s*)?(?:\*\*)?(?:environnement\s+(?:technique|fonctionnel)|outils\s*&\s*environnement|contexte\s+fonctionnel|p[eé]riode|dates?|points?\s+cl[eé]s?)(?:\*\*)?\s*[:]/i.test(
+          line
+        );
+      const isStandaloneBoldHeading =
+        /^\*\*[^*]+\*\*\s*(?:\([^)]+\))?\s*[:.]?\s*$/.test(line) && !isMetadataLine;
+      const isShortColonHeading =
+        !/^[-*•#]/.test(line) &&
+        !isMetadataLine &&
+        line.length <= 90 &&
+        /[:]\s*$/.test(line) &&
+        !/[.!?]$/.test(line.slice(0, -1));
       const isMissionHeading =
-        /^(?:[-*•]\s*)?\*\*mission\b/i.test(line) ||
-        /^####\s+/.test(line) ||
-        /^mission\s+(?:chez|à|au|en|pour|:|\(|[-–—])/i.test(strippedLine);
+        !isMetadataLine &&
+        (/^####\s+/.test(line) ||
+          /^(?:[-*•]\s*)?\*\*mission\b/i.test(line) ||
+          /^mission\s+(?:chez|à|au|en|pour|:|\(|[-–—])/i.test(strippedLine) ||
+          isStandaloneBoldHeading ||
+          isShortColonHeading);
 
       if (isMissionHeading) {
         flushMission();
-        const parenMatch = strippedLine.match(/\(([^)]+)\)\s*$/);
+        const cleanedHeading = strippedLine.replace(/:\s*$/, '').trim();
+        const parenMatch = cleanedHeading.match(/\(([^)]+)\)\s*$/);
         const period = parenMatch ? parenMatch[1].trim() : undefined;
         const title = (
-          parenMatch ? strippedLine.slice(0, parenMatch.index).trim() : strippedLine
+          parenMatch ? cleanedHeading.slice(0, parenMatch.index).trim() : cleanedHeading
         ).replace(/^[-*•]\s*/, '');
         currentMission = {
           title,
           period,
           description: '',
+          tasks: [],
         };
         continue;
       }
@@ -552,7 +577,22 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
       }
 
       if (currentMission) {
-        currentMissionBody.push(rawLine.trimEnd());
+        const indentMatch = rawLine.match(/^(\s*)/);
+        const indent = indentMatch ? indentMatch[1].length : 0;
+        const bulletMatch = line.match(/^(?:[-*•]|\d+[.)])\s+(.+)$/);
+        if (bulletMatch) {
+          const itemText = stripMarkdownBold(bulletMatch[1]);
+          currentMission.tasks = currentMission.tasks || [];
+          if (indent >= 2 && currentMission.tasks.length > 0) {
+            const lastTask = currentMission.tasks[currentMission.tasks.length - 1];
+            lastTask.subtasks = lastTask.subtasks || [];
+            lastTask.subtasks.push(itemText);
+          } else {
+            currentMission.tasks.push({ title: itemText, subtasks: [] });
+          }
+        } else {
+          currentMissionBody.push(rawLine.trimEnd());
+        }
       } else {
         currentExpBody.push(rawLine.trimEnd());
       }
@@ -752,6 +792,11 @@ export function mergeDossierIntoResume(
               title: m.title,
               period: m.period,
               description: m.description,
+              tasks: m.tasks?.map((t) => ({
+                id: `task-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                title: t.title,
+                subtasks: t.subtasks,
+              })),
               technicalEnvironment: m.technicalEnvironment,
               functionalEnvironment: m.functionalEnvironment,
             });
@@ -781,6 +826,11 @@ export function mergeDossierIntoResume(
           title: m.title,
           period: m.period,
           description: m.description,
+          tasks: m.tasks?.map((t) => ({
+            id: `task-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            title: t.title,
+            subtasks: t.subtasks,
+          })),
           technicalEnvironment: m.technicalEnvironment,
           functionalEnvironment: m.functionalEnvironment,
         })),
@@ -905,9 +955,14 @@ export function resumeToDossierMarkdown(resume: ResumeData): string {
     lines.push('');
   }
 
-  if (resume.skills.length > 0) {
+  const techSkillsList =
+    resume.dossierSkills && resume.dossierSkills.length > 0
+      ? resume.dossierSkills
+      : resume.skills.map((s) => s.name);
+
+  if (techSkillsList.length > 0) {
     lines.push(`## ${isFr ? 'Compétences Techniques' : 'Technical Skills'}`);
-    lines.push(resume.skills.map((s) => s.name).join(', '));
+    lines.push(techSkillsList.join(', '));
     lines.push('');
   }
 
@@ -936,6 +991,16 @@ export function resumeToDossierMarkdown(resume: ResumeData): string {
         for (const m of exp.missions) {
           lines.push(`#### ${m.title}${m.period ? ` (${m.period})` : ''}`);
           if (m.description?.trim()) lines.push(m.description.trim());
+          if (m.tasks && m.tasks.length > 0) {
+            for (const task of m.tasks) {
+              lines.push(`- ${task.title}`);
+              if (task.subtasks && task.subtasks.length > 0) {
+                for (const sub of task.subtasks) {
+                  lines.push(`  - ${sub}`);
+                }
+              }
+            }
+          }
           if (m.technicalEnvironment?.trim()) {
             lines.push(`- **${isFr ? 'Outils & Environnement' : 'Tools & Environment'} :** ${m.technicalEnvironment.trim()}`);
           }
