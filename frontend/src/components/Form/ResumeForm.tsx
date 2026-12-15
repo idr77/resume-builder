@@ -118,6 +118,8 @@ export default function ResumeForm({
 
   // States for interactive skills tags editor
   const [skillInput, setSkillInput] = useState('');
+  const [functionalSkillInput, setFunctionalSkillInput] = useState('');
+  const [interestInput, setInterestInput] = useState('');
   const [isSkillFocused, setIsSkillFocused] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
 
@@ -1156,28 +1158,68 @@ export default function ResumeForm({
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
               <label className={LABEL_CLASS}>
                 {isFr
-                  ? 'Compétences fonctionnelles (Dossier de compétences, séparées par des virgules)'
-                  : 'Functional skills (Skills Dossier, comma-separated)'}
+                  ? 'Compétences fonctionnelles (Dossier de compétences)'
+                  : 'Functional skills (Skills Dossier)'}
               </label>
-              <input
-                type="text"
-                value={(data.functionalSkills || []).join(', ')}
-                onChange={(e) =>
-                  handleFieldChange(
-                    'functionalSkills',
-                    e.target.value
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                  )
-                }
-                placeholder={
-                  isFr
-                    ? "Résolution de problèmes, Sens de l'écoute, Esprit d'équipe, Chiffrages..."
-                    : 'Problem solving, Teamwork, Estimation...'
-                }
-                className={INPUT_CLASS}
-              />
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {(data.functionalSkills || []).map((fs, idx) => (
+                  <span
+                    key={`${fs}-${idx}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-200 border border-accent-border/70 dark:border-indigo-800/70"
+                  >
+                    <span>{fs}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleFieldChange(
+                          'functionalSkills',
+                          (data.functionalSkills || []).filter((_, i) => i !== idx)
+                        )
+                      }
+                      className="hover:text-status-danger transition-colors"
+                      aria-label={isFr ? `Supprimer ${fs}` : `Remove ${fs}`}
+                    >
+                      <AppIcon icon={X} size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={functionalSkillInput}
+                  onChange={(e) => setFunctionalSkillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      const val = functionalSkillInput.trim().replace(/,$/, '');
+                      if (val && !(data.functionalSkills || []).includes(val)) {
+                        handleFieldChange('functionalSkills', [...(data.functionalSkills || []), val]);
+                      }
+                      setFunctionalSkillInput('');
+                    }
+                  }}
+                  placeholder={
+                    isFr
+                      ? "Ajouter une compétence fonctionnelle (Entrée)..."
+                      : 'Add functional skill (Enter)...'
+                  }
+                  className={INPUT_CLASS}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = functionalSkillInput.trim();
+                    if (val && !(data.functionalSkills || []).includes(val)) {
+                      handleFieldChange('functionalSkills', [...(data.functionalSkills || []), val]);
+                    }
+                    setFunctionalSkillInput('');
+                  }}
+                  className={ADD_ITEM_BTN_CLASS}
+                >
+                  <AppIcon icon={Plus} size={14} />
+                </button>
+              </div>
             </div>
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
@@ -1232,16 +1274,69 @@ export default function ResumeForm({
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
               <label className={LABEL_CLASS}>{t.interests}</label>
-              <textarea
-                value={data.interests.map(i => i.name).join(',')}
-                onChange={(e) => {
-                  const items = e.target.value.split(',');
-                  handleFieldChange('interests', items.map((name, i) => ({ id: `int-${i}`, name })));
-                }}
-                className={`${TEXTAREA_CLASS} resize-y`}
-                rows={2}
-                placeholder={t.interestsPlaceholder}
-              />
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {data.interests
+                  .filter((item) => item.name.trim().length > 0)
+                  .map((item) => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-subtle dark:bg-gray-800 text-ink dark:text-gray-200 border border-border-default dark:border-gray-700"
+                    >
+                      <span>{item.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleFieldChange(
+                            'interests',
+                            data.interests.filter((i) => i.id !== item.id)
+                          )
+                        }
+                        className="text-ink-muted hover:text-status-danger transition-colors"
+                        aria-label={isFr ? `Supprimer ${item.name}` : `Remove ${item.name}`}
+                      >
+                        <AppIcon icon={X} size={12} />
+                      </button>
+                    </span>
+                  ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={interestInput}
+                  onChange={(e) => setInterestInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      const val = interestInput.trim().replace(/,$/, '');
+                      if (val && !data.interests.some((i) => i.name.toLowerCase() === val.toLowerCase())) {
+                        handleFieldChange('interests', [
+                          ...data.interests.filter((i) => i.name.trim().length > 0),
+                          { id: `int-${Date.now()}`, name: val },
+                        ]);
+                      }
+                      setInterestInput('');
+                    }
+                  }}
+                  placeholder={t.interestsPlaceholder}
+                  className={INPUT_CLASS}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = interestInput.trim();
+                    if (val && !data.interests.some((i) => i.name.toLowerCase() === val.toLowerCase())) {
+                      handleFieldChange('interests', [
+                        ...data.interests.filter((i) => i.name.trim().length > 0),
+                        { id: `int-${Date.now()}`, name: val },
+                      ]);
+                    }
+                    setInterestInput('');
+                  }}
+                  className={ADD_ITEM_BTN_CLASS}
+                >
+                  <AppIcon icon={Plus} size={14} />
+                </button>
+              </div>
             </div>
           </div>
         )}
