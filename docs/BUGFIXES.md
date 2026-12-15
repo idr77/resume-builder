@@ -23,6 +23,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-13** | 2026-12-14 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Tableaux Markdown affichés en texte brut dans les réponses IA |
 | **BUG-12** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
 | **BUG-15** | 2026-12-15 | Frontend / UI | `App.tsx` (Header responsive) | Chevauchement du logo/sélecteur de version et débordement de la barre utilitaire au redimensionnement (`sm`/`md`) |
+| **BUG-16** | 2026-12-15 | CI / Docker Compose | `.github/workflows/ci.yml` | Échec de `docker compose --env-file .env.example config --quiet` sur GitHub Actions (variables secrètes requises vides dans `.env.example`) |
 
 ---
 
@@ -118,3 +119,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** Absence de fichier `manifest.webmanifest`, d'icônes PNG aux formats requis (`192x192` et `512x512`), de balises `<link rel="manifest">` / `<meta name="theme-color">` dans `frontend/index.html`, et de service worker enregistré.
 * **Correctif :** Ajout de `frontend/public/manifest.webmanifest`, génération des icônes `pwa-192x192.png` et `pwa-512x512.png`, ajout d'un service worker network-first (`frontend/public/sw.js`) ignorant les routes `/api/`, référencement dans `frontend/index.html` et enregistrement au chargement dans `frontend/src/main.tsx`.
 * **Garde-fou :** Vérifier la présence de `manifest.webmanifest`, `sw.js` et des icônes PNG dans `frontend/dist/` après `npm run build` ; tester l'installabilité PWA sous `/resume-builder/` et `/`.
+
+### BUG-16 — Échec de la validation Docker Compose sur GitHub Actions
+* **Symptôme :** Le job `Docker Compose Validation` de `.github/workflows/ci.yml` échouait systématiquement avec `error while interpolating services.postgres.environment.POSTGRES_PASSWORD: required variable SPRING_DATASOURCE_PASSWORD is missing a value: Set SPRING_DATASOURCE_PASSWORD in .env`.
+* **Cause racine :** `docker-compose.yml` impose la présence non vide (`:?`) de `SPRING_DATASOURCE_PASSWORD`, `APP_JWT_SECRET` et `AES_MASTER_KEY`, alors que `.env.example` les laisse volontairement vides pour ne pas contenir de secrets.
+* **Correctif :** Ajout d'un bloc `env:` dans l'étape `Validate docker-compose.yml with .env.example` de `.github/workflows/ci.yml` fournissant des valeurs factices de CI (`ci-dummy-password`, `ci-dummy-jwt-secret`, `ci-dummy-aes-key`) afin de valider la syntaxe sans exposer de secrets dans `.env.example` ni relâcher la contrainte `:?` de `docker-compose.yml`.
+* **Garde-fou :** Tester localement `SPRING_DATASOURCE_PASSWORD=ci-dummy-password APP_JWT_SECRET=ci-dummy-jwt-secret AES_MASTER_KEY=ci-dummy-aes-key docker compose --env-file .env.example config --quiet` avant de pousser toute modification sur `docker-compose.yml` ou `.env.example`.
