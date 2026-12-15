@@ -165,4 +165,104 @@ describe('dossierMarkdownParser', () => {
     expect(next.experience[0].description).toBe(initialResumeState.experience[0].description);
     expect(next.experience[0].missions).toHaveLength(2);
   });
+
+  it('parses real-world DC without duplicating existing experiences or breaking on Formation inside a mission', () => {
+    const plainDc = `# Dossier de compétences
+
+Profil
+Nom / Prénom : MARTIN Alex
+Titre : Chef de projet digital
+Expérience : 6 ans
+Compétences techniques
+Outils : Notion, Figma, Jira
+Formations
+2023 : Certification Agile
+2019 : Master Management de Projets – Université de Lyon
+Expériences Professionnelles
+ENTREPRISE-A — Consultant (03/2022 à 05/2024)
+Mission chez Client Un (Janv 2023 – Mai 2024)
+Pilotage de la refonte du portail client.
+Environnement technique : Outils : Figma, Jira | Méthodes : Kanban
+Environnement fonctionnel : Travail hybride.
+Mission chez Client Deux (Mar 2022 – Déc 2022)
+Formation interne outils.
+Coordination des ateliers utilisateurs.
+Environnement technique : Outils : Notion, Miro
+ENTREPRISE-B — Chargé de projet (01/2020 à 02/2022)
+Suivi des livrables et animation des comités.
+Environnement technique : Outils : Excel, PowerBI
+ENTREPRISE-C — Analyste junior (09/2018 à 12/2019)
+Rédaction des spécifications fonctionnelles.
+Environnement technique : Outils : Confluence, SQL
+`;
+    const parsed = parseDossierMarkdown(plainDc);
+    expect(parsed.yearsOfExperience).toBe('6 ans');
+    expect(parsed.education).toHaveLength(2);
+    expect(parsed.education[1].degree).toBe('Master Management de Projets');
+    expect(parsed.education[1].endDate).toBe('2019');
+
+    // Must have exactly 3 experiences, NOT broken by "Formation interne outils."
+    expect(parsed.experiences).toHaveLength(3);
+    expect(parsed.experiences[0].company).toBe('ENTREPRISE-A');
+    expect(parsed.experiences[0].role).toBe('Consultant');
+    expect(parsed.experiences[0].missions).toHaveLength(2);
+    expect(parsed.experiences[0].missions?.[1].description).toContain('Formation interne outils.');
+    expect(parsed.experiences[1].company).toBe('ENTREPRISE-B');
+    expect(parsed.experiences[2].company).toBe('ENTREPRISE-C');
+
+    // Merge against an existing CV that already has those 3 companies and Master
+    const existingCv: ResumeData = {
+      ...initialResumeState,
+      experience: [
+        {
+          id: 'e1',
+          company: 'ENTREPRISE-A',
+          role: 'Consultant',
+          startDate: '2022',
+          endDate: '2024',
+          current: false,
+          description: 'Short CV summary A',
+        },
+        {
+          id: 'e2',
+          company: 'ENTREPRISE-B',
+          role: 'Chargé de projet',
+          startDate: '2020',
+          endDate: '2022',
+          current: false,
+          description: 'Short CV summary B',
+        },
+        {
+          id: 'e3',
+          company: 'ENTREPRISE-C',
+          role: 'Analyste',
+          startDate: '2018',
+          endDate: '2019',
+          current: false,
+          description: 'Short CV summary C',
+        },
+      ],
+      education: [
+        {
+          id: 'ed1',
+          school: 'Université de Lyon',
+          degree: 'Master Management de Projets',
+          startDate: '2017',
+          endDate: '2019',
+          description: '',
+        },
+      ],
+    };
+
+    const { next, stats } = mergeDossierIntoResume(existingCv, parsed);
+    expect(stats.experiencesAdded).toBe(0);
+    expect(stats.experiencesUpdated).toBe(3);
+    expect(next.experience).toHaveLength(3);
+    expect(next.experience[0].description).toBe('Short CV summary A');
+    expect(next.experience[0].missions).toHaveLength(2);
+    // Master is deduplicated, only Certification Agile is added with showInCv: false
+    expect(stats.educationAdded).toBe(1);
+    expect(next.education).toHaveLength(2);
+    expect(next.education[1].showInCv).toBe(false);
+  });
 });

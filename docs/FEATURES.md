@@ -131,3 +131,4 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * **Section Projets (Pro) & Génération DC depuis CV (`US-F36`, `US-F37`) :**
     * **Éditeur Projets (`ResumeForm.tsx`) :** ajout de la section Projets (verrouillée Pro `skills_dossier`) avec nom, période, lien, description, **Outils & Environnement** en badges et **Contexte fonctionnel**.
     * **Génération DC depuis le CV (`ApplicationDetail.tsx` & `resumeToDossierMarkdown`) :** bouton « Générer depuis le CV » permettant de générer le Markdown du DC d'une candidature directement depuis `resumeDataUsed` ou `activeResumeData`.
+  * **Isolation CV vs DC (`US-F38`) :** champ `showInCv?: boolean` sur `Experience` et `Education` permettant d'importer de nouvelles expériences/formations depuis un DC dans l'éditeur et le PDF DC tout en les masquant par défaut du CV PDF personnalisé (`PDFTemplate.tsx`), avec toggle « Dans le CV / DC uniquement » dans `ResumeForm.tsx`.

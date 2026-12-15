@@ -132,3 +132,15 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** `MarkdownRenderer.tsx` ne gérait pas les règles horizontales dans le parseur de blocs et `parseInlineStyles` ne découpait que `**gras**` et `` `code` ``.
 * **Correctif :** Ajout de la détection `/^(-{3,}|\*{3,}|_{3,})$/` rendue en `<hr />` avec bordure contrastée clair/sombre, et extension de `parseInlineStyles` pour prendre en charge `*text*` en `<em className="italic">` sans interférer avec `**gras**` ni les astérisques entourés d'espaces.
 * **Garde-fou :** Exécution de `npm test -- --run` (152 tests) et `npm run build` après modification.
+
+### BUG-20 — Duplication des expériences/formations et mélange des missions lors de l'import d'un DC Markdown
+* **Symptôme :** À l'import d'un Dossier de Compétences, les expériences existantes étaient dupliquées, les formations préfixées par l'année (`YYYY : ...`) étaient dupliquées, et certaines lignes de mission contenant des mots-clés de section cassaient le découpage.
+* **Cause racine :**
+  1. `parseExperienceHeading` supposait toujours l'ordre `Rôle — Entreprise`, inversant `company` et `role` pour les titres `ENTREPRISE — Rôle`.
+  2. `isPlainSectionHeading` utilisait `classifySection` (correspondance par sous-chaîne), faisant basculer le parseur de section dès qu'une ligne courte contenait un mot-clé.
+  3. Le préfixe `YYYY : ` des formations restait collé dans `degree`, empêchant la déduplication floue.
+* **Correctif :**
+  1. Détection intelligente `Entreprise — Rôle` vs `Rôle — Entreprise` dans `parseExperienceHeading` (`dossierMarkdownParser.ts`).
+  2. Remplacement par `classifyExactPlainHeading` (correspondance exacte sur les titres connus) pour les titres sans `##`.
+  3. Extraction du préfixe `YYYY : ` dans `endDate` pour les formations.
+* **Garde-fou :** Test de non-régression anonymisé dans `frontend/src/utils/__tests__/dossierMarkdownParser.test.ts`.

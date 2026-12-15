@@ -13,6 +13,7 @@ import {
   Lock,
   Pencil,
   Eye,
+  EyeOff,
   FileText,
 } from 'lucide-react';
 import { getTranslation } from '../../i18n/translations';
@@ -615,15 +616,50 @@ export default function ResumeForm({
           <div className={`${SECTION_BODY_CLASS} space-y-4`}>
             {data.experience.map((exp: Experience) => (
               <div key={exp.id} className={ITEM_CARD_CLASS}>
-                <button
-                  type="button"
-                  onClick={() => removeArrayItem('experience', exp.id)}
-                  className={`absolute top-3 right-3 ${DELETE_ICON_BTN_CLASS}`}
-                  title={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
-                  aria-label={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
-                >
-                  <AppIcon icon={Trash2} size={15} />
-                </button>
+                <div className="flex items-center justify-end gap-1.5 mb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateArrayItem('experience', exp.id, {
+                        showInCv: exp.showInCv === false ? true : false,
+                      })
+                    }
+                    className={`btn-press inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-control)] text-[11px] font-medium border cursor-pointer ${
+                      exp.showInCv === false
+                        ? 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
+                        : 'bg-accent-subtle/70 dark:bg-indigo-950/50 text-accent border-accent-border/70 dark:border-indigo-800/70'
+                    }`}
+                    title={
+                      exp.showInCv === false
+                        ? isFr
+                          ? 'Masqué du CV (visible dans le DC uniquement)'
+                          : 'Hidden from CV (DC only)'
+                        : isFr
+                          ? 'Affiché dans le CV et le DC'
+                          : 'Shown in CV and DC'
+                    }
+                  >
+                    <AppIcon icon={exp.showInCv === false ? EyeOff : Eye} size={12} />
+                    <span>
+                      {exp.showInCv === false
+                        ? isFr
+                          ? 'DC uniquement'
+                          : 'DC only'
+                        : isFr
+                          ? 'Dans le CV'
+                          : 'In CV'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeArrayItem('experience', exp.id)}
+                    className={DELETE_ICON_BTN_CLASS}
+                    title={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
+                    aria-label={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
+                  >
+                    <AppIcon icon={Trash2} size={15} />
+                  </button>
+                </div>
                 <div className="grid grid-cols-2 gap-3.5 pr-7 sm:pr-0">
                   <div className="col-span-2 sm:col-span-1">
                     <label className={LABEL_CLASS}>{t.company}</label>

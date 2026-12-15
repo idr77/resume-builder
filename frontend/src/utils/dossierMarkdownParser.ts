@@ -140,6 +140,40 @@ function classifySection(heading: string): SectionKey {
   return 'other';
 }
 
+const EXACT_PLAIN_HEADINGS: Record<string, SectionKey> = {
+  profil: 'summary',
+  synthese: 'summary',
+  resume: 'summary',
+  presentation: 'summary',
+  'a propos': 'summary',
+  summary: 'summary',
+  'competences techniques': 'skills',
+  competences: 'skills',
+  'technical skills': 'skills',
+  skills: 'skills',
+  'competences fonctionnelles': 'functionalSkills',
+  'functional skills': 'functionalSkills',
+  'experiences professionnelles': 'experience',
+  'experience professionnelle': 'experience',
+  experiences: 'experience',
+  'professional experience': 'experience',
+  experience: 'experience',
+  projets: 'projects',
+  'projets personnels': 'projects',
+  projects: 'projects',
+  formations: 'education',
+  formation: 'education',
+  diplomes: 'education',
+  education: 'education',
+  langues: 'languages',
+  languages: 'languages',
+};
+
+function classifyExactPlainHeading(heading: string): SectionKey {
+  const norm = normalizeHeading(heading);
+  return EXACT_PLAIN_HEADINGS[norm] || 'other';
+}
+
 function stripMarkdownBold(text: string): string {
   return text
     .replace(/\*\*(.*?)\*\*/g, '$1')
@@ -237,9 +271,18 @@ function parseExperienceHeading(heading: string): {
 
   const dashParts = text.split(/\s+[—–-]\s+/);
   if (dashParts.length >= 2) {
+    const left = dashParts[0].trim();
+    const right = dashParts.slice(1).join(' - ').trim();
+    const roleKeywords =
+      /\b(ing[eé]nieur|consultant|d[eé]veloppeur|architecte|chef|lead|manager|directeur|analyste|technicien|responsable|engineer|developer|senior|junior|stagiaire|alternant|scrum|product)\b/i;
+    const leftIsAllCaps = left.length >= 2 && left === left.toUpperCase() && /[A-Z]/.test(left);
+    const leftLooksLikeCompany =
+      (leftIsAllCaps && !roleKeywords.test(left)) ||
+      (!roleKeywords.test(left) && roleKeywords.test(right));
+
     return {
-      role: dashParts[0].trim(),
-      company: dashParts[1].trim(),
+      company: leftLooksLikeCompany ? left : right,
+      role: leftLooksLikeCompany ? right : left,
       startDate,
       endDate,
       current,
@@ -352,17 +395,34 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
       continue;
     }
 
-    // H2: Main section
-    if (/^##\s+/.test(line) && !/^###/.test(line)) {
+    // H2 or exact plain-text main section heading
+    const exactPlainSection =
+      line.length > 0 &&
+      line.length <= 45 &&
+      !/^[-*•#]/.test(line) &&
+      !line.includes(':')
+        ? classifyExactPlainHeading(stripMarkdownBold(line))
+        : 'other';
+
+    if ((/^##\s+/.test(line) && !/^###/.test(line)) || exactPlainSection !== 'other') {
       flushExperience();
       flushProject();
-      const heading = line.replace(/^##\s+/, '');
-      currentSection = classifySection(heading);
+      currentSection =
+        exactPlainSection !== 'other'
+          ? exactPlainSection
+          : classifySection(stripMarkdownBold(line.replace(/^##\s+/, '')));
       continue;
     }
 
-    // H3: Sub-item (experience or project)
-    if (/^###\s+/.test(line)) {
+    // H3 or plain-text experience heading (e.g. "ALTEN — Consultant expérimenté (02/2025 à 03/2026)")
+    const isPlainExpHeading =
+      currentSection === 'experience' &&
+      !/^[-*•#]/.test(line) &&
+      !/^(?:\*\*)?mission\b/i.test(line) &&
+      /\(\s*\d{2,4}[^)]*\)\s*$/.test(line) &&
+      /\s+[—–-]\s+/.test(line);
+
+    if (/^###\s+/.test(line) || isPlainExpHeading) {
       const subHeading = line.replace(/^###\s+/, '');
       if (currentSection === 'experience') {
         flushExperience();
@@ -396,21 +456,29 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
       continue;
     }
 
-    // Header metadata
-    if (currentSection === 'header') {
+    // Header metadata (also applies under "Profil" section)
+    if (currentSection === 'header' || currentSection === 'summary') {
       const yearsMatch = line.match(/(?:exp[eé]rience|s[eé]niorit[eé])\s*[:]\s*([^\n|]+)/i);
       if (yearsMatch && !result.yearsOfExperience) {
         result.yearsOfExperience = stripMarkdownBold(yearsMatch[1]);
+        continue;
       }
       const roleMatch = line.match(/(?:titre|poste|r[oô]le)\s*[:]\s*([^\n|]+)/i);
       if (roleMatch && !result.jobTitle) {
         result.jobTitle = stripMarkdownBold(roleMatch[1]);
+        continue;
       }
       const locMatch = line.match(/(?:localisation|ville|lieu)\s*[:]\s*([^\n|]+)/i);
       if (locMatch && !result.location) {
         result.location = stripMarkdownBold(locMatch[1]);
+        continue;
       }
-      continue;
+      const nameMatch = line.match(/(?:nom\s*\/\s*pr[eé]nom|nom)\s*[:]\s*([^\n|]+)/i);
+      if (nameMatch && !result.fullName) {
+        result.fullName = stripMarkdownBold(nameMatch[1]);
+        continue;
+      }
+      if (currentSection === 'header') continue;
     }
 
     if (currentSection === 'summary') {
@@ -507,14 +575,20 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
     }
 
     if (currentSection === 'education') {
-      const cleaned = stripMarkdownBold(line.replace(/^[-*•]\s*/, ''));
+      let cleaned = stripMarkdownBold(line.replace(/^[-*•]\s*/, ''));
+      let extractedYear = '';
+      const yearPrefixMatch = cleaned.match(/^(\d{4}(?:\s*[-–—]\s*\d{4})?)\s*[:]\s*(.+)$/);
+      if (yearPrefixMatch) {
+        extractedYear = yearPrefixMatch[1].trim();
+        cleaned = yearPrefixMatch[2].trim();
+      }
       const parts = cleaned.split(/\s+[—–-]\s+|\s*\|\s*/);
       if (parts.length >= 2) {
         result.education.push({
           degree: parts[0].trim(),
           school: parts[1].trim(),
           startDate: '',
-          endDate: parts[2] ? parts[2].trim() : '',
+          endDate: parts[2] ? parts[2].trim() : extractedYear,
           description: '',
         });
       } else if (cleaned) {
@@ -522,7 +596,7 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
           degree: cleaned,
           school: '',
           startDate: '',
-          endDate: '',
+          endDate: extractedYear,
           description: '',
         });
       }
@@ -607,7 +681,7 @@ export function mergeDossierIntoResume(
   }
 
   let nextSummary = current.summary;
-  if (parsed.summary && (!current.summary || parsed.summary.length > current.summary.length)) {
+  if (parsed.summary && !current.summary?.trim()) {
     nextSummary = parsed.summary;
     stats.summaryUpdated = true;
   }
@@ -710,6 +784,7 @@ export function mergeDossierIntoResume(
           technicalEnvironment: m.technicalEnvironment,
           functionalEnvironment: m.functionalEnvironment,
         })),
+        showInCv: current.experience.length === 0,
       });
       stats.experiencesAdded += 1;
     }
@@ -748,6 +823,7 @@ export function mergeDossierIntoResume(
         startDate: e.startDate,
         endDate: e.endDate,
         description: e.description,
+        showInCv: current.education.length === 0,
       });
     }
   }

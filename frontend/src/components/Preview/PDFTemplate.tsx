@@ -75,7 +75,12 @@ interface Props {
   template?: 'classic' | 'modern' | 'executive';
 }
 
-export default function PDFTemplate({ data }: Props) {
+export default function PDFTemplate({ data: rawData }: Props) {
+  const data = {
+    ...rawData,
+    experience: rawData.experience.filter((e) => e.showInCv !== false),
+    education: rawData.education.filter((e) => e.showInCv !== false),
+  };
   const isFrench = data.language === 'fr';
 
   const strings = {
