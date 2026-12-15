@@ -85,6 +85,7 @@ export interface ResumeData {
   experience: Experience[];
   education: Education[];
   skills: Skill[];
+  dossierSkills?: string[]; // Compétences techniques exhaustives (Dossier de compétences, n'encombre pas le CV)
   functionalSkills?: string[]; // Compétences fonctionnelles (Dossier de compétences)
   projects?: Project[]; // Projets personnels / universitaires (Dossier de compétences)
   resumeLanguages: ResumeLanguage[];

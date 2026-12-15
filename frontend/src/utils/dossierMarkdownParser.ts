@@ -5,7 +5,6 @@ import type {
   Project,
   ResumeData,
   ResumeLanguage,
-  Skill,
 } from '../types/resume';
 
 export interface ParsedDossierResult {
@@ -560,7 +559,22 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
 }
 
 function normKey(value: string): string {
-  return value.toLowerCase().trim();
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isFuzzyMatch(a: string, b: string): boolean {
+  const na = normKey(a);
+  const nb = normKey(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 4 && nb.length >= 4 && (na.includes(nb) || nb.includes(na))) return true;
+  return false;
 }
 
 /**
@@ -598,20 +612,18 @@ export function mergeDossierIntoResume(
     stats.summaryUpdated = true;
   }
 
-  // Merge technical skills
-  const existingSkillKeys = new Set(current.skills.map((s) => normKey(s.name)));
-  const addedSkills: Skill[] = [];
+  // Merge technical skills into dossierSkills (keeping CV skills concise and untouched)
+  const currentDossierSkills = current.dossierSkills || [];
+  const existingDossierSkillKeys = new Set(currentDossierSkills.map(normKey));
+  const addedDossierSkills: string[] = [];
   for (const skillName of parsed.skills) {
     const key = normKey(skillName);
-    if (!existingSkillKeys.has(key)) {
-      existingSkillKeys.add(key);
-      addedSkills.push({
-        id: `skill-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: skillName,
-      });
+    if (key && !existingDossierSkillKeys.has(key)) {
+      existingDossierSkillKeys.add(key);
+      addedDossierSkills.push(skillName);
     }
   }
-  stats.skillsAdded = addedSkills.length;
+  stats.skillsAdded = addedDossierSkills.length;
 
   // Merge functional skills
   const currentFunc = current.functionalSkills || [];
@@ -630,13 +642,13 @@ export function mergeDossierIntoResume(
   const nextExperiences: Experience[] = current.experience.map((exp) => ({ ...exp }));
   for (const parsedExp of parsed.experiences) {
     const matchIdx = nextExperiences.findIndex((existing) => {
-      const sameCompany =
-        parsedExp.company &&
-        existing.company &&
-        normKey(existing.company) === normKey(parsedExp.company);
-      const sameRole =
-        parsedExp.role && existing.role && normKey(existing.role) === normKey(parsedExp.role);
-      return (sameCompany && sameRole) || (sameCompany && !parsedExp.role);
+      if (parsedExp.company && existing.company && isFuzzyMatch(existing.company, parsedExp.company)) {
+        return true;
+      }
+      if (parsedExp.role && existing.role && isFuzzyMatch(existing.role, parsedExp.role)) {
+        return true;
+      }
+      return false;
     });
 
     if (matchIdx >= 0) {
@@ -722,12 +734,13 @@ export function mergeDossierIntoResume(
   }
   stats.projectsAdded = addedProjects.length;
 
-  // Merge education
-  const existingEduKeys = new Set(current.education.map((e) => normKey(e.degree)));
+  // Merge education (fuzzy match on degree to avoid duplicates)
   const addedEdu: Education[] = [];
   for (const e of parsed.education) {
-    if (!existingEduKeys.has(normKey(e.degree))) {
-      existingEduKeys.add(normKey(e.degree));
+    const alreadyExists = current.education.some((existing) =>
+      isFuzzyMatch(existing.degree, e.degree)
+    );
+    if (!alreadyExists) {
       addedEdu.push({
         id: `edu-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         school: e.school,
@@ -760,7 +773,8 @@ export function mergeDossierIntoResume(
       ...current,
       personalInfo: nextPersonalInfo,
       summary: nextSummary,
-      skills: [...current.skills, ...addedSkills],
+      skills: current.skills,
+      dossierSkills: [...currentDossierSkills, ...addedDossierSkills],
       functionalSkills: [...currentFunc, ...addedFunc],
       experience: nextExperiences,
       projects: [...currentProjects, ...addedProjects],

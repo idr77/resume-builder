@@ -105,9 +105,9 @@ describe('dossierMarkdownParser', () => {
     );
     expect(next.experience[1].company).toBe('FinTech Corp');
 
-    // React 19 was already present, so it shouldn't be duplicated
-    const reactCount = next.skills.filter((s) => s.name.toLowerCase() === 'react 19').length;
-    expect(reactCount).toBe(1);
+    // CV skills remain untouched; DC skills go into dossierSkills
+    expect(next.skills).toHaveLength(1);
+    expect(next.dossierSkills?.length).toBeGreaterThan(0);
     expect(stats.skillsAdded).toBeGreaterThan(0);
 
     // Architecture microservices was already present

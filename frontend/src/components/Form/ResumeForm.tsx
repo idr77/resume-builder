@@ -103,6 +103,7 @@ export default function ResumeForm({
   uiMode = 'advanced',
 }: Props) {
   const [importDossierOpen, setImportDossierOpen] = useState(false);
+  const [lastDossierBackup, setLastDossierBackup] = useState<ResumeData | null>(null);
   const [openSection, setOpenSection] = useState<string | null>('personal');
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
@@ -352,6 +353,40 @@ export default function ResumeForm({
           <span>{isFr ? 'Importer un DC' : 'Import Dossier'}</span>
         </button>
       </div>
+
+      {lastDossierBackup && (
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-control)] bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200">
+          <span>
+            {isFr
+              ? 'Un Dossier de compétences a été importé.'
+              : 'A Skills Dossier was imported.'}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onChange(lastDossierBackup);
+                setLastDossierBackup(null);
+                pushToast({
+                  variant: 'info',
+                  message: isFr ? 'Import du DC annulé.' : 'Dossier import reverted.',
+                });
+              }}
+              className="btn-press px-2.5 py-1 rounded-md font-semibold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+            >
+              {isFr ? 'Annuler l’import' : 'Undo import'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastDossierBackup(null)}
+              className="text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer"
+              aria-label={isFr ? 'Fermer' : 'Dismiss'}
+            >
+              <AppIcon icon={X} size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* PERSONAL INFO SECTION */}
       <div className={SECTION_CARD_CLASS}>
@@ -1784,6 +1819,7 @@ export default function ResumeForm({
         currentResume={data}
         onImport={(nextResume, stats) => {
           const previousResume = data;
+          setLastDossierBackup(previousResume);
           onChange(nextResume);
           const totalChanges =
             stats.experiencesUpdated +

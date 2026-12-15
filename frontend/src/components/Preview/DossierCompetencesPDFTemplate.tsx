@@ -170,18 +170,21 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         ) : null}
 
         {/* Technical Skills */}
-        {data.skills.length > 0 ? (
+        {(data.dossierSkills && data.dossierSkills.length > 0) || data.skills.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Compétences techniques' : 'Technical Skills'}
+              {isFrench ? 'Compétences & Outils' : 'Skills & Tools'}
             </Text>
             <View style={styles.tagsContainer}>
-              {data.skills.map((s) => (
+              {(data.dossierSkills && data.dossierSkills.length > 0
+                ? data.dossierSkills
+                : data.skills.map((s) => s.name)
+              ).map((skillName, idx) => (
                 <Text
-                  key={s.id}
+                  key={`${skillName}-${idx}`}
                   style={[styles.tagBadge, { backgroundColor: tagPalette.bg, color: tagPalette.text }]}
                 >
-                  {s.name}
+                  {skillName}
                 </Text>
               ))}
             </View>
