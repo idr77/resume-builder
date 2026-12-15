@@ -308,19 +308,23 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                 {proj.description ? <Text style={styles.paragraph}>{proj.description}</Text> : null}
                 {proj.technicalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
-                    <Text>
-                      <Text style={styles.envLabel}>
-                        {isFrench ? 'Environnement technique : ' : 'Technical environment: '}
-                      </Text>
-                      {proj.technicalEnvironment}
+                    <Text style={styles.envLabel}>
+                      {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
                     </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
+                      {parseTechnicalEnvironmentTags(proj.technicalEnvironment).map((tag, tIdx) => (
+                        <Text key={tIdx} style={styles.tagBadge}>
+                          {tag}
+                        </Text>
+                      ))}
+                    </View>
                   </View>
                 ) : null}
                 {proj.functionalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text>
                       <Text style={styles.envLabel}>
-                        {isFrench ? 'Environnement fonctionnel : ' : 'Functional environment: '}
+                        {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
                       </Text>
                       {proj.functionalEnvironment}
                     </Text>

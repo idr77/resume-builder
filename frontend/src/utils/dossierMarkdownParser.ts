@@ -674,3 +674,105 @@ export function mergeDossierIntoResume(
     stats,
   };
 }
+
+/**
+ * Converts a structured ResumeData profile into a clean Markdown Dossier de Compétences (DC).
+ */
+export function resumeToDossierMarkdown(resume: ResumeData): string {
+  const isFr = resume.language === 'fr';
+  const lines: string[] = [];
+
+  lines.push(`# ${isFr ? 'Dossier de Compétences' : 'Skills Dossier'} — ${resume.personalInfo.fullName || 'Candidat'}`);
+  if (resume.personalInfo.jobTitle) {
+    lines.push(`**${isFr ? 'Titre' : 'Title'} :** ${resume.personalInfo.jobTitle}`);
+  }
+  if (resume.personalInfo.yearsOfExperience) {
+    lines.push(`**${isFr ? 'Expérience' : 'Experience'} :** ${resume.personalInfo.yearsOfExperience}`);
+  }
+  if (resume.personalInfo.location) {
+    lines.push(`**${isFr ? 'Localisation' : 'Location'} :** ${resume.personalInfo.location}`);
+  }
+  lines.push('');
+
+  if (resume.summary?.trim()) {
+    lines.push(`## ${isFr ? 'Synthèse' : 'Summary'}`);
+    lines.push(resume.summary.trim());
+    lines.push('');
+  }
+
+  if (resume.skills.length > 0) {
+    lines.push(`## ${isFr ? 'Compétences Techniques' : 'Technical Skills'}`);
+    lines.push(resume.skills.map((s) => s.name).join(', '));
+    lines.push('');
+  }
+
+  if (resume.functionalSkills && resume.functionalSkills.length > 0) {
+    lines.push(`## ${isFr ? 'Compétences Fonctionnelles' : 'Functional Skills'}`);
+    for (const fs of resume.functionalSkills) {
+      lines.push(`- ${fs}`);
+    }
+    lines.push('');
+  }
+
+  if (resume.experience.length > 0) {
+    lines.push(`## ${isFr ? 'Expériences Professionnelles' : 'Professional Experience'}`);
+    for (const exp of resume.experience) {
+      const dates = `${exp.startDate} - ${exp.current ? (isFr ? 'Présent' : 'Present') : exp.endDate}`;
+      lines.push(`### ${exp.role} — ${exp.company} (${dates})`);
+      const desc = exp.detailedDescription || exp.description;
+      if (desc?.trim()) lines.push(desc.trim());
+      if (exp.technicalEnvironment?.trim()) {
+        lines.push(`- **${isFr ? 'Outils & Environnement' : 'Tools & Environment'} :** ${exp.technicalEnvironment.trim()}`);
+      }
+      if (exp.functionalEnvironment?.trim()) {
+        lines.push(`- **${isFr ? 'Contexte fonctionnel' : 'Functional context'} :** ${exp.functionalEnvironment.trim()}`);
+      }
+      if (exp.missions && exp.missions.length > 0) {
+        for (const m of exp.missions) {
+          lines.push(`#### ${m.title}${m.period ? ` (${m.period})` : ''}`);
+          if (m.description?.trim()) lines.push(m.description.trim());
+          if (m.technicalEnvironment?.trim()) {
+            lines.push(`- **${isFr ? 'Outils & Environnement' : 'Tools & Environment'} :** ${m.technicalEnvironment.trim()}`);
+          }
+          if (m.functionalEnvironment?.trim()) {
+            lines.push(`- **${isFr ? 'Contexte fonctionnel' : 'Functional context'} :** ${m.functionalEnvironment.trim()}`);
+          }
+        }
+      }
+      lines.push('');
+    }
+  }
+
+  if (resume.projects && resume.projects.length > 0) {
+    lines.push(`## ${isFr ? 'Projets' : 'Projects'}`);
+    for (const proj of resume.projects) {
+      lines.push(`### ${proj.name}${proj.period ? ` (${proj.period})` : ''}`);
+      if (proj.description?.trim()) lines.push(proj.description.trim());
+      if (proj.technicalEnvironment?.trim()) {
+        lines.push(`- **${isFr ? 'Outils & Environnement' : 'Tools & Environment'} :** ${proj.technicalEnvironment.trim()}`);
+      }
+      if (proj.functionalEnvironment?.trim()) {
+        lines.push(`- **${isFr ? 'Contexte fonctionnel' : 'Functional context'} :** ${proj.functionalEnvironment.trim()}`);
+      }
+      lines.push('');
+    }
+  }
+
+  if (resume.education.length > 0) {
+    lines.push(`## ${isFr ? 'Formations' : 'Education'}`);
+    for (const edu of resume.education) {
+      lines.push(`- ${edu.degree}${edu.school ? ` — ${edu.school}` : ''}${edu.endDate ? ` (${edu.endDate})` : ''}`);
+    }
+    lines.push('');
+  }
+
+  if (resume.resumeLanguages.length > 0) {
+    lines.push(`## ${isFr ? 'Langues' : 'Languages'}`);
+    for (const lang of resume.resumeLanguages) {
+      lines.push(`- ${lang.name}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n').trim();
+}

@@ -59,6 +59,7 @@ import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS, MODAL_TEXTAREA_CLASS } from '../C
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import type { UiMode } from '../../utils/uiMode';
+import { resumeToDossierMarkdown } from '../../utils/dossierMarkdownParser';
 
 interface Props {
   application: JobApplication;
@@ -1861,6 +1862,33 @@ export default function ApplicationDetail({
               </span>
               <input type="file" accept=".txt,.md,.json" onChange={handleDossierUpload} className="hidden" />
             </label>
+
+            {(application.resumeDataUsed || activeResumeData) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const sourceResume = application.resumeDataUsed || activeResumeData;
+                  if (!sourceResume) return;
+                  const generated = resumeToDossierMarkdown(sourceResume);
+                  setDossierText(generated);
+                  setFileName('dossier-depuis-cv.md');
+                  updateApplication({
+                    skillsDossierText: generated,
+                    skillsDossierFileName: 'dossier-depuis-cv.md',
+                  });
+                  pushToast({
+                    variant: 'success',
+                    message: isFrench
+                      ? 'Dossier de compétences généré depuis le CV.'
+                      : 'Skills dossier generated from CV.',
+                  });
+                }}
+                className="btn-press w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 text-xs font-semibold cursor-pointer"
+              >
+                <AppIcon icon={Sparkles} size={13} className="text-accent" />
+                <span>{isFrench ? 'Générer depuis le CV' : 'Generate from CV'}</span>
+              </button>
+            )}
 
             {dossierText && (
               <div className="space-y-2 pt-1">
