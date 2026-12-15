@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Briefcase, Loader2, Plus, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { CareerTrackingData, JobApplication } from '../../types/tracker';
@@ -35,10 +35,19 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isProAllowed = canUseFeature('salary_estimate');
 
-  const current: CareerTrackingData = {
+  const [localData, setLocalData] = useState<CareerTrackingData>(() => ({
     ...EMPTY_CAREER_TRACKING,
     ...(application.careerTracking || {}),
-  };
+  }));
+
+  useEffect(() => {
+    setLocalData({
+      ...EMPTY_CAREER_TRACKING,
+      ...(application.careerTracking || {}),
+    });
+  }, [application.id]);
+
+  const current = localData;
 
   const [newDevelopedSkill, setNewDevelopedSkill] = useState('');
   const [newSkillToDevelop, setNewSkillToDevelop] = useState('');
@@ -49,10 +58,12 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
     key: K,
     value: CareerTrackingData[K]
   ) => {
-    onUpdateCareerTracking({
-      ...current,
+    const next: CareerTrackingData = {
+      ...localData,
       [key]: value,
-    });
+    };
+    setLocalData(next);
+    onUpdateCareerTracking(next);
   };
 
   const handleAddSkill = (field: 'developedSkills' | 'skillsToDevelop', rawValue: string) => {
