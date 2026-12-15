@@ -1,0 +1,649 @@
+import type {
+  Education,
+  Experience,
+  Project,
+  ResumeData,
+  ResumeLanguage,
+  Skill,
+} from '../types/resume';
+
+export interface ParsedDossierResult {
+  fullName?: string;
+  jobTitle?: string;
+  yearsOfExperience?: string;
+  location?: string;
+  email?: string;
+  phone?: string;
+  summary?: string;
+  skills: string[];
+  functionalSkills: string[];
+  experiences: Array<{
+    company: string;
+    role: string;
+    startDate: string;
+    endDate: string;
+    current: boolean;
+    location?: string;
+    detailedDescription: string;
+    technicalEnvironment?: string;
+    functionalEnvironment?: string;
+  }>;
+  projects: Array<{
+    name: string;
+    period?: string;
+    description: string;
+    technicalEnvironment?: string;
+    functionalEnvironment?: string;
+  }>;
+  education: Array<{
+    school: string;
+    degree: string;
+    startDate: string;
+    endDate: string;
+    description: string;
+  }>;
+  languages: Array<{
+    name: string;
+    level: number;
+  }>;
+}
+
+export interface DossierImportStats {
+  experiencesUpdated: number;
+  experiencesAdded: number;
+  skillsAdded: number;
+  functionalSkillsAdded: number;
+  projectsAdded: number;
+  educationAdded: number;
+  languagesAdded: number;
+  summaryUpdated: boolean;
+  yearsUpdated: boolean;
+}
+
+type SectionKey =
+  | 'header'
+  | 'summary'
+  | 'skills'
+  | 'functionalSkills'
+  | 'experience'
+  | 'projects'
+  | 'education'
+  | 'languages'
+  | 'other';
+
+function normalizeHeading(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifySection(heading: string): SectionKey {
+  const norm = normalizeHeading(heading);
+  if (
+    norm.includes('competences fonctionnelles') ||
+    norm.includes('domaines fonctionnels') ||
+    norm.includes('functional skills')
+  ) {
+    return 'functionalSkills';
+  }
+  if (
+    norm.includes('competences') ||
+    norm.includes('stack') ||
+    norm.includes('technologies') ||
+    norm.includes('outils') ||
+    norm.includes('skills')
+  ) {
+    return 'skills';
+  }
+  if (
+    norm.includes('experience') ||
+    norm.includes('missions') ||
+    norm.includes('parcours professionnel')
+  ) {
+    return 'experience';
+  }
+  if (norm.includes('projet') || norm.includes('project')) {
+    return 'projects';
+  }
+  if (
+    norm.includes('formation') ||
+    norm.includes('diplome') ||
+    norm.includes('education') ||
+    norm.includes('etudes')
+  ) {
+    return 'education';
+  }
+  if (norm.includes('langue') || norm.includes('language')) {
+    return 'languages';
+  }
+  if (
+    norm.includes('profil') ||
+    norm.includes('synthese') ||
+    norm.includes('resume') ||
+    norm.includes('presentation') ||
+    norm.includes('summary') ||
+    norm.includes('a propos')
+  ) {
+    return 'summary';
+  }
+  return 'other';
+}
+
+function stripMarkdownBold(text: string): string {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/^\*\*+\s*|\s*\*\*+$/g, '')
+    .trim();
+}
+
+function splitSkillItems(line: string): string[] {
+  const cleaned = stripMarkdownBold(line)
+    .replace(/^[-*•]\s*/, '')
+    .replace(/^[^:]{2,40}:\s*/, '');
+  return cleaned
+    .split(/[,;|/]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2 && s.length <= 60);
+}
+
+function parseDateRange(raw: string): { startDate: string; endDate: string; current: boolean } {
+  const cleaned = raw.trim();
+  const parts = cleaned.split(/\s*(?:[-–—]|au|à|to)\s*/i);
+  if (parts.length >= 2) {
+    const startDate = parts[0].trim();
+    const endRaw = parts.slice(1).join(' - ').trim();
+    const current = /pr[eé]sent|actuel|aujourd|current|en cours/i.test(endRaw);
+    return {
+      startDate,
+      endDate: current ? 'Présent' : endRaw,
+      current,
+    };
+  }
+  return { startDate: cleaned, endDate: '', current: false };
+}
+
+function parseExperienceHeading(heading: string): {
+  company: string;
+  role: string;
+  startDate: string;
+  endDate: string;
+  current: boolean;
+} {
+  let text = stripMarkdownBold(heading).trim();
+  let startDate = '';
+  let endDate = '';
+  let current = false;
+
+  const parenMatch = text.match(/\(([^)]+)\)\s*$/);
+  if (parenMatch) {
+    const parsedDates = parseDateRange(parenMatch[1]);
+    startDate = parsedDates.startDate;
+    endDate = parsedDates.endDate;
+    current = parsedDates.current;
+    text = text.slice(0, parenMatch.index).trim();
+  }
+
+  const pipeParts = text.split(/\s*\|\s*/);
+  if (pipeParts.length >= 2) {
+    const role = pipeParts[0].trim();
+    const company = pipeParts[1].trim();
+    if (!startDate && pipeParts[2]) {
+      const parsedDates = parseDateRange(pipeParts[2]);
+      startDate = parsedDates.startDate;
+      endDate = parsedDates.endDate;
+      current = parsedDates.current;
+    }
+    return { company, role, startDate, endDate, current };
+  }
+
+  const dashParts = text.split(/\s+[—–-]\s+/);
+  if (dashParts.length >= 2) {
+    return {
+      role: dashParts[0].trim(),
+      company: dashParts[1].trim(),
+      startDate,
+      endDate,
+      current,
+    };
+  }
+
+  const chezMatch = text.match(/^(.+?)\s+(?:chez|at|@)\s+(.+)$/i);
+  if (chezMatch) {
+    return {
+      role: chezMatch[1].trim(),
+      company: chezMatch[2].trim(),
+      startDate,
+      endDate,
+      current,
+    };
+  }
+
+  return {
+    role: text,
+    company: '',
+    startDate,
+    endDate,
+    current,
+  };
+}
+
+/**
+ * Parses a Markdown Dossier de Compétences (DC) into structured resume fields.
+ */
+export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
+  const result: ParsedDossierResult = {
+    skills: [],
+    functionalSkills: [],
+    experiences: [],
+    projects: [],
+    education: [],
+    languages: [],
+  };
+
+  if (!markdown || !markdown.trim()) {
+    return result;
+  }
+
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let currentSection: SectionKey = 'header';
+  const summaryLines: string[] = [];
+
+  let currentExp: ParsedDossierResult['experiences'][number] | null = null;
+  let currentExpBody: string[] = [];
+
+  let currentProj: ParsedDossierResult['projects'][number] | null = null;
+  let currentProjBody: string[] = [];
+
+  const flushExperience = () => {
+    if (currentExp) {
+      currentExp.detailedDescription = currentExpBody.join('\n').trim();
+      if (currentExp.role || currentExp.company || currentExp.detailedDescription) {
+        result.experiences.push(currentExp);
+      }
+      currentExp = null;
+      currentExpBody = [];
+    }
+  };
+
+  const flushProject = () => {
+    if (currentProj) {
+      currentProj.description = currentProjBody.join('\n').trim();
+      if (currentProj.name || currentProj.description) {
+        result.projects.push(currentProj);
+      }
+      currentProj = null;
+      currentProjBody = [];
+    }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+
+    // H1: Document title
+    if (/^#\s+/.test(line) && !/^##/.test(line)) {
+      const titleText = stripMarkdownBold(line.replace(/^#\s+/, ''));
+      const cleanedTitle = titleText.replace(/^dossier de comp[eé]tences\s*[:—–-]?\s*/i, '').trim();
+      if (cleanedTitle && !result.fullName) {
+        const parts = cleanedTitle.split(/\s+[—–-]\s+/);
+        result.fullName = parts[0].trim();
+        if (parts[1] && !result.jobTitle) {
+          result.jobTitle = parts[1].trim();
+        }
+      }
+      continue;
+    }
+
+    // H2: Main section
+    if (/^##\s+/.test(line) && !/^###/.test(line)) {
+      flushExperience();
+      flushProject();
+      const heading = line.replace(/^##\s+/, '');
+      currentSection = classifySection(heading);
+      continue;
+    }
+
+    // H3: Sub-item (experience or project)
+    if (/^###\s+/.test(line)) {
+      const subHeading = line.replace(/^###\s+/, '');
+      if (currentSection === 'experience') {
+        flushExperience();
+        const parsed = parseExperienceHeading(subHeading);
+        currentExp = {
+          ...parsed,
+          detailedDescription: '',
+        };
+      } else if (currentSection === 'projects') {
+        flushProject();
+        const parenMatch = subHeading.match(/\(([^)]+)\)\s*$/);
+        const period = parenMatch ? parenMatch[1].trim() : undefined;
+        const name = stripMarkdownBold(
+          parenMatch ? subHeading.slice(0, parenMatch.index).trim() : subHeading
+        );
+        currentProj = {
+          name,
+          period,
+          description: '',
+        };
+      }
+      continue;
+    }
+
+    if (!line) {
+      if (currentSection === 'experience' && currentExp && currentExpBody.length > 0) {
+        currentExpBody.push('');
+      } else if (currentSection === 'projects' && currentProj && currentProjBody.length > 0) {
+        currentProjBody.push('');
+      }
+      continue;
+    }
+
+    // Header metadata
+    if (currentSection === 'header') {
+      const yearsMatch = line.match(/(?:exp[eé]rience|s[eé]niorit[eé])\s*[:]\s*([^\n|]+)/i);
+      if (yearsMatch && !result.yearsOfExperience) {
+        result.yearsOfExperience = stripMarkdownBold(yearsMatch[1]);
+      }
+      const roleMatch = line.match(/(?:titre|poste|r[oô]le)\s*[:]\s*([^\n|]+)/i);
+      if (roleMatch && !result.jobTitle) {
+        result.jobTitle = stripMarkdownBold(roleMatch[1]);
+      }
+      const locMatch = line.match(/(?:localisation|ville|lieu)\s*[:]\s*([^\n|]+)/i);
+      if (locMatch && !result.location) {
+        result.location = stripMarkdownBold(locMatch[1]);
+      }
+      continue;
+    }
+
+    if (currentSection === 'summary') {
+      summaryLines.push(rawLine.trim());
+      continue;
+    }
+
+    if (currentSection === 'skills') {
+      const items = splitSkillItems(line);
+      result.skills.push(...items);
+      continue;
+    }
+
+    if (currentSection === 'functionalSkills') {
+      const items = splitSkillItems(line);
+      result.functionalSkills.push(...items);
+      continue;
+    }
+
+    if (currentSection === 'experience' && currentExp) {
+      const techEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement technique(?:\*\*)?\s*[:]\s*(.+)$/i);
+      if (techEnvMatch) {
+        currentExp.technicalEnvironment = stripMarkdownBold(techEnvMatch[1]);
+        continue;
+      }
+      const funcEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement fonctionnel(?:\*\*)?\s*[:]\s*(.+)$/i);
+      if (funcEnvMatch) {
+        currentExp.functionalEnvironment = stripMarkdownBold(funcEnvMatch[1]);
+        continue;
+      }
+      const datesMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?(?:p[eé]riode|dates?)(?:\*\*)?\s*[:]\s*(.+)$/i);
+      if (datesMatch && !currentExp.startDate) {
+        const parsedDates = parseDateRange(stripMarkdownBold(datesMatch[1]));
+        currentExp.startDate = parsedDates.startDate;
+        currentExp.endDate = parsedDates.endDate;
+        currentExp.current = parsedDates.current;
+        continue;
+      }
+      currentExpBody.push(rawLine.trimEnd());
+      continue;
+    }
+
+    if (currentSection === 'projects' && currentProj) {
+      const techEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement technique(?:\*\*)?\s*[:]\s*(.+)$/i);
+      if (techEnvMatch) {
+        currentProj.technicalEnvironment = stripMarkdownBold(techEnvMatch[1]);
+        continue;
+      }
+      const funcEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement fonctionnel(?:\*\*)?\s*[:]\s*(.+)$/i);
+      if (funcEnvMatch) {
+        currentProj.functionalEnvironment = stripMarkdownBold(funcEnvMatch[1]);
+        continue;
+      }
+      currentProjBody.push(rawLine.trimEnd());
+      continue;
+    }
+
+    if (currentSection === 'education') {
+      const cleaned = stripMarkdownBold(line.replace(/^[-*•]\s*/, ''));
+      const parts = cleaned.split(/\s+[—–-]\s+|\s*\|\s*/);
+      if (parts.length >= 2) {
+        result.education.push({
+          degree: parts[0].trim(),
+          school: parts[1].trim(),
+          startDate: '',
+          endDate: parts[2] ? parts[2].trim() : '',
+          description: '',
+        });
+      } else if (cleaned) {
+        result.education.push({
+          degree: cleaned,
+          school: '',
+          startDate: '',
+          endDate: '',
+          description: '',
+        });
+      }
+      continue;
+    }
+
+    if (currentSection === 'languages') {
+      const cleaned = stripMarkdownBold(line.replace(/^[-*•]\s*/, ''));
+      const parts = cleaned.split(/\s*[:—–-]\s*/);
+      const name = parts[0]?.trim();
+      if (name) {
+        const levelText = (parts[1] || '').toLowerCase();
+        let level = 2;
+        if (/natif|bilingue|courant|c1|c2|fluent|native/.test(levelText)) level = 3;
+        else if (/notions|d[eé]butant|a1|a2|basic/.test(levelText)) level = 1;
+        result.languages.push({ name, level });
+      }
+      continue;
+    }
+  }
+
+  flushExperience();
+  flushProject();
+
+  if (summaryLines.length > 0) {
+    result.summary = summaryLines.join('\n').trim();
+  }
+
+  // Deduplicate skills
+  result.skills = Array.from(new Set(result.skills));
+  result.functionalSkills = Array.from(new Set(result.functionalSkills));
+
+  return result;
+}
+
+function normKey(value: string): string {
+  return value.toLowerCase().trim();
+}
+
+/**
+ * Merges a parsed Markdown Dossier de Compétences into an existing ResumeData profile
+ * without destroying existing data.
+ */
+export function mergeDossierIntoResume(
+  current: ResumeData,
+  parsed: ParsedDossierResult
+): { next: ResumeData; stats: DossierImportStats } {
+  const stats: DossierImportStats = {
+    experiencesUpdated: 0,
+    experiencesAdded: 0,
+    skillsAdded: 0,
+    functionalSkillsAdded: 0,
+    projectsAdded: 0,
+    educationAdded: 0,
+    languagesAdded: 0,
+    summaryUpdated: false,
+    yearsUpdated: false,
+  };
+
+  const nextPersonalInfo = { ...current.personalInfo };
+  if (!nextPersonalInfo.fullName && parsed.fullName) nextPersonalInfo.fullName = parsed.fullName;
+  if (!nextPersonalInfo.jobTitle && parsed.jobTitle) nextPersonalInfo.jobTitle = parsed.jobTitle;
+  if (!nextPersonalInfo.location && parsed.location) nextPersonalInfo.location = parsed.location;
+  if (parsed.yearsOfExperience && !nextPersonalInfo.yearsOfExperience) {
+    nextPersonalInfo.yearsOfExperience = parsed.yearsOfExperience;
+    stats.yearsUpdated = true;
+  }
+
+  let nextSummary = current.summary;
+  if (parsed.summary && (!current.summary || parsed.summary.length > current.summary.length)) {
+    nextSummary = parsed.summary;
+    stats.summaryUpdated = true;
+  }
+
+  // Merge technical skills
+  const existingSkillKeys = new Set(current.skills.map((s) => normKey(s.name)));
+  const addedSkills: Skill[] = [];
+  for (const skillName of parsed.skills) {
+    const key = normKey(skillName);
+    if (!existingSkillKeys.has(key)) {
+      existingSkillKeys.add(key);
+      addedSkills.push({
+        id: `skill-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: skillName,
+      });
+    }
+  }
+  stats.skillsAdded = addedSkills.length;
+
+  // Merge functional skills
+  const currentFunc = current.functionalSkills || [];
+  const existingFuncKeys = new Set(currentFunc.map(normKey));
+  const addedFunc: string[] = [];
+  for (const f of parsed.functionalSkills) {
+    const key = normKey(f);
+    if (!existingFuncKeys.has(key)) {
+      existingFuncKeys.add(key);
+      addedFunc.push(f);
+    }
+  }
+  stats.functionalSkillsAdded = addedFunc.length;
+
+  // Merge experiences
+  const nextExperiences: Experience[] = current.experience.map((exp) => ({ ...exp }));
+  for (const parsedExp of parsed.experiences) {
+    const matchIdx = nextExperiences.findIndex((existing) => {
+      const sameCompany =
+        parsedExp.company &&
+        existing.company &&
+        normKey(existing.company) === normKey(parsedExp.company);
+      const sameRole =
+        parsedExp.role && existing.role && normKey(existing.role) === normKey(parsedExp.role);
+      return (sameCompany && sameRole) || (sameCompany && !parsedExp.role);
+    });
+
+    if (matchIdx >= 0) {
+      const target = nextExperiences[matchIdx];
+      let changed = false;
+      if (parsedExp.detailedDescription && !target.detailedDescription) {
+        target.detailedDescription = parsedExp.detailedDescription;
+        changed = true;
+      }
+      if (parsedExp.technicalEnvironment && !target.technicalEnvironment) {
+        target.technicalEnvironment = parsedExp.technicalEnvironment;
+        changed = true;
+      }
+      if (parsedExp.functionalEnvironment && !target.functionalEnvironment) {
+        target.functionalEnvironment = parsedExp.functionalEnvironment;
+        changed = true;
+      }
+      if (changed) stats.experiencesUpdated += 1;
+    } else {
+      nextExperiences.push({
+        id: `exp-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        company: parsedExp.company || 'Entreprise',
+        role: parsedExp.role || 'Consultant',
+        location: parsedExp.location || '',
+        startDate: parsedExp.startDate || '',
+        endDate: parsedExp.endDate || '',
+        current: parsedExp.current,
+        description: parsedExp.detailedDescription,
+        detailedDescription: parsedExp.detailedDescription,
+        technicalEnvironment: parsedExp.technicalEnvironment,
+        functionalEnvironment: parsedExp.functionalEnvironment,
+      });
+      stats.experiencesAdded += 1;
+    }
+  }
+
+  // Merge projects
+  const currentProjects = current.projects || [];
+  const existingProjKeys = new Set(currentProjects.map((p) => normKey(p.name)));
+  const addedProjects: Project[] = [];
+  for (const p of parsed.projects) {
+    if (!existingProjKeys.has(normKey(p.name))) {
+      existingProjKeys.add(normKey(p.name));
+      addedProjects.push({
+        id: `proj-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: p.name,
+        period: p.period,
+        description: p.description,
+        technicalEnvironment: p.technicalEnvironment,
+        functionalEnvironment: p.functionalEnvironment,
+      });
+    }
+  }
+  stats.projectsAdded = addedProjects.length;
+
+  // Merge education
+  const existingEduKeys = new Set(current.education.map((e) => normKey(e.degree)));
+  const addedEdu: Education[] = [];
+  for (const e of parsed.education) {
+    if (!existingEduKeys.has(normKey(e.degree))) {
+      existingEduKeys.add(normKey(e.degree));
+      addedEdu.push({
+        id: `edu-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        school: e.school,
+        degree: e.degree,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        description: e.description,
+      });
+    }
+  }
+  stats.educationAdded = addedEdu.length;
+
+  // Merge languages
+  const existingLangKeys = new Set(current.resumeLanguages.map((l) => normKey(l.name)));
+  const addedLangs: ResumeLanguage[] = [];
+  for (const l of parsed.languages) {
+    if (!existingLangKeys.has(normKey(l.name))) {
+      existingLangKeys.add(normKey(l.name));
+      addedLangs.push({
+        id: `lang-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: l.name,
+        level: l.level,
+      });
+    }
+  }
+  stats.languagesAdded = addedLangs.length;
+
+  return {
+    next: {
+      ...current,
+      personalInfo: nextPersonalInfo,
+      summary: nextSummary,
+      skills: [...current.skills, ...addedSkills],
+      functionalSkills: [...currentFunc, ...addedFunc],
+      experience: nextExperiences,
+      projects: [...currentProjects, ...addedProjects],
+      education: [...current.education, ...addedEdu],
+      resumeLanguages: [...current.resumeLanguages, ...addedLangs],
+    },
+    stats,
+  };
+}

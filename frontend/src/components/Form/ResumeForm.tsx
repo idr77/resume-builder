@@ -13,10 +13,12 @@ import {
   Lock,
   Pencil,
   Eye,
+  FileText,
 } from 'lucide-react';
 import { getTranslation } from '../../i18n/translations';
 import AIRewriteModal from './AIRewriteModal';
 import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
+import ImportDossierModal from './ImportDossierModal';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
@@ -99,6 +101,7 @@ export default function ResumeForm({
   onNavigateWorkflow,
   uiMode = 'advanced',
 }: Props) {
+  const [importDossierOpen, setImportDossierOpen] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>('personal');
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
@@ -323,21 +326,31 @@ export default function ResumeForm({
         />
       )}
 
-      <button
-        type="button"
-        onClick={() => {
-          if (!canUseFeature('global_optimize')) {
-            openUpgradeModal('global_optimize');
-            return;
-          }
-          setGlobalOptimizeOpen(true);
-        }}
-        className="btn-press w-full flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
-      >
-        <AppIcon icon={Sparkles} size={16} />
-        <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
-        {!canUseFeature('global_optimize') && <ProBadge />}
-      </button>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (!canUseFeature('global_optimize')) {
+              openUpgradeModal('global_optimize');
+              return;
+            }
+            setGlobalOptimizeOpen(true);
+          }}
+          className="btn-press flex-1 flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
+        >
+          <AppIcon icon={Sparkles} size={16} />
+          <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
+          {!canUseFeature('global_optimize') && <ProBadge />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setImportDossierOpen(true)}
+          className="btn-press inline-flex justify-center items-center gap-2 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
+        >
+          <AppIcon icon={FileText} size={16} className="text-accent" />
+          <span>{isFr ? 'Importer un DC' : 'Import Dossier'}</span>
+        </button>
+      </div>
 
       {/* PERSONAL INFO SECTION */}
       <div className={SECTION_CARD_CLASS}>
@@ -1443,6 +1456,35 @@ export default function ResumeForm({
         onApply={(newText) => {
           const items = newText.split(',');
           handleFieldChange('skills', items.map((name, i) => ({ id: `sk-${i}`, name: name.trim() })));
+        }}
+      />
+      <ImportDossierModal
+        isOpen={importDossierOpen}
+        onClose={() => setImportDossierOpen(false)}
+        currentResume={data}
+        onImport={(nextResume, stats) => {
+          const previousResume = data;
+          onChange(nextResume);
+          const totalChanges =
+            stats.experiencesUpdated +
+            stats.experiencesAdded +
+            stats.skillsAdded +
+            stats.functionalSkillsAdded +
+            stats.projectsAdded +
+            stats.educationAdded +
+            stats.languagesAdded +
+            (stats.summaryUpdated ? 1 : 0) +
+            (stats.yearsUpdated ? 1 : 0);
+          pushToast({
+            variant: 'success',
+            message: isFr
+              ? `Dossier de compétences importé (${totalChanges} élément(s) mis à jour ou ajouté(s)).`
+              : `Skills dossier imported (${totalChanges} item(s) updated or added).`,
+            action: {
+              label: isFr ? 'Annuler' : 'Undo',
+              onClick: () => onChange(previousResume),
+            },
+          });
         }}
       />
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={data.language} />}

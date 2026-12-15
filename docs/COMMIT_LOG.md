@@ -77,3 +77,4 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 | 2026-12-15 | `HEAD` | `US-F31` / `US-F32` / `US-F33` | Déplacement de la lettre de motivation vers le module ATS, ajout des champs & template PDF Dossier de compétences (DC), et filtrage sélectif du contenu dans PdfStudio |
 | 2026-12-15 | `HEAD` | `US-F32` / `US-F33` | Ajout de `detailedDescription` sur les expériences pour séparer CV concis / DC détaillé, et passage du Dossier de compétences (DC) en Pro (`skills_dossier`) |
 | 2026-12-15 | `HEAD` | `US-F32` | Harmonisation de l'affichage en badges des compétences techniques et fonctionnelles dans l'éditeur CV (`ResumeForm.tsx`) et dans le PDF Dossier de compétences (`DossierCompetencesPDFTemplate.tsx`) |
+| 2026-12-15 | `HEAD` | `US-F32` | Ajout de l'import de Dossier de Compétences (DC) Markdown dans le profil (`dossierMarkdownParser.ts`, `ImportDossierModal.tsx`, bouton dans `ResumeForm.tsx` avec toast Annuler et tests Vitest) |
