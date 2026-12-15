@@ -15,6 +15,10 @@ import {
   Leaf,
   Paperclip,
   FileText,
+  Wand2,
+  Undo2,
+  RotateCcw,
+  MessageSquare,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
@@ -29,6 +33,16 @@ import {
   toChatMessageAttachment,
   type ChatMessage,
 } from '../../utils/aiChatService';
+import {
+  applyApplicationActionPatch,
+  applyResumeActionPatch,
+  getAiChatMode,
+  parseChatActionResponse,
+  setAiChatMode,
+  type AiChatMode,
+  type AppliedActionSummaryItem,
+  type ChatActionResultMeta,
+} from '../../utils/aiChatActionService';
 import {
   AttachmentProcessingError,
   CHAT_ATTACHMENT_ACCEPT,
@@ -61,6 +75,8 @@ interface Props {
   resumeData: ResumeData;
   selectedApplication?: JobApplication | null;
   atsResult?: OptimizationResult | null;
+  onUpdateResumeData?: (nextResume: ResumeData) => void;
+  onUpdateApplication?: (nextApp: JobApplication) => Promise<void> | void;
   onOpenSettings?: () => void;
   defaultOpen?: boolean;
   initialError?: string | null;
@@ -73,6 +89,8 @@ export default function AIChatWidget({
   resumeData,
   selectedApplication,
   atsResult,
+  onUpdateResumeData,
+  onUpdateApplication,
   onOpenSettings,
   defaultOpen = false,
   initialError = null,
@@ -99,6 +117,7 @@ export default function AIChatWidget({
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('gemini_api_key') || '');
   const [currentModel, setCurrentModel] = useState<string>(() => getSelectedGeminiModel());
   const [ecoMode, setEcoMode] = useState<boolean>(() => getAiEcoMode());
+  const [chatMode, setChatMode] = useState<AiChatMode>(() => getAiChatMode());
   const [showKeyInput, setShowKeyInput] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
@@ -398,6 +417,7 @@ export default function AIChatWidget({
         }
       }
 
+      const isActionMode = chatMode === 'action';
       const reply = await sendAiChatMessage({
         resumeData,
         application: selectedApplication,
@@ -409,13 +429,117 @@ export default function AIChatWidget({
         model: currentModel,
         isCloudConnected: isCloud,
         ecoMode,
+        actionMode: isActionMode,
       });
+
+      let displayReply = reply;
+      let actionMeta: ChatActionResultMeta | undefined;
+
+      if (isActionMode) {
+        const plan = parseChatActionResponse(reply);
+        displayReply = plan.reply || reply;
+
+        const changes: AppliedActionSummaryItem[] = [];
+        let resumeSnapshotBefore: ResumeData | undefined;
+        let resumeSnapshotAfter: ResumeData | undefined;
+        let applicationSnapshotBefore: JobApplication | null | undefined;
+        let applicationSnapshotAfter: JobApplication | null | undefined;
+
+        if (plan.resumePatch && onUpdateResumeData) {
+          const { nextResume, changes: resumeChanges } = applyResumeActionPatch(
+            resumeData,
+            plan.resumePatch,
+            resumeData.language
+          );
+          if (resumeChanges.length > 0) {
+            resumeSnapshotBefore = resumeData;
+            resumeSnapshotAfter = nextResume;
+            onUpdateResumeData(nextResume);
+            changes.push(...resumeChanges);
+          }
+        }
+
+        if (plan.applicationPatch && selectedApplication && onUpdateApplication) {
+          const { nextApplication, changes: appChanges } = applyApplicationActionPatch(
+            selectedApplication,
+            plan.applicationPatch,
+            resumeData.language
+          );
+          if (appChanges.length > 0) {
+            applicationSnapshotBefore = selectedApplication;
+            applicationSnapshotAfter = nextApplication;
+            await onUpdateApplication(nextApplication);
+            changes.push(...appChanges);
+          }
+        }
+
+        if (changes.length > 0) {
+          actionMeta = {
+            applied: true,
+            undone: false,
+            changes,
+            resumeSnapshotBefore,
+            resumeSnapshotAfter,
+            applicationSnapshotBefore,
+            applicationSnapshotAfter,
+          };
+
+          const msgId = `assistant-${Date.now()}`;
+          pushToast({
+            variant: 'success',
+            message: isFr
+              ? `${changes.length} modification(s) appliquée(s) par l'IA`
+              : `${changes.length} update(s) applied by AI`,
+            description: changes.map((c) => c.label).slice(0, 2).join(' · '),
+            durationMs: UNDO_TOAST_DURATION_MS,
+            onUndo: () => {
+              if (resumeSnapshotBefore && onUpdateResumeData) {
+                onUpdateResumeData(resumeSnapshotBefore);
+              }
+              if (applicationSnapshotBefore && onUpdateApplication) {
+                void onUpdateApplication(applicationSnapshotBefore);
+              }
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === msgId && m.actionMeta
+                    ? { ...m, actionMeta: { ...m.actionMeta, undone: true } }
+                    : m
+                )
+              );
+            },
+          });
+
+          const assistantMsg: ChatMessage = {
+            id: msgId,
+            role: 'assistant',
+            content: displayReply,
+            timestamp: new Date().toISOString(),
+            actionMeta,
+          };
+
+          if (activeSessionIdRef.current === targetSessionId) {
+            setMessages([...newHistory, assistantMsg]);
+          }
+
+          if (isCloud && targetSessionId) {
+            try {
+              await apiService.appendChatMessage(targetSessionId, 'assistant', displayReply);
+              const refreshed = await apiService.listChatSessions();
+              setChatSessions(refreshed);
+            } catch (syncErr) {
+              console.warn('Could not persist assistant chat message to cloud:', syncErr);
+            }
+          }
+          return;
+        }
+      }
 
       const assistantMsg: ChatMessage = {
         id: `assistant-${Date.now()}`,
         role: 'assistant',
-        content: reply,
+        content: displayReply,
         timestamp: new Date().toISOString(),
+        ...(actionMeta ? { actionMeta } : {}),
       };
 
       if (activeSessionIdRef.current === targetSessionId) {
@@ -424,7 +548,7 @@ export default function AIChatWidget({
 
       if (isCloud && targetSessionId) {
         try {
-          await apiService.appendChatMessage(targetSessionId, 'assistant', reply);
+          await apiService.appendChatMessage(targetSessionId, 'assistant', displayReply);
           const refreshed = await apiService.listChatSessions();
           setChatSessions(refreshed);
         } catch (syncErr) {
@@ -526,6 +650,51 @@ export default function AIChatWidget({
     });
   };
 
+  const handleToggleChatMode = (nextMode: AiChatMode) => {
+    if (nextMode === chatMode) return;
+    setChatMode(nextMode);
+    setAiChatMode(nextMode);
+  };
+
+  const handleToggleActionUndo = (msgId: string) => {
+    const target = messages.find((m) => m.id === msgId);
+    const meta = target?.actionMeta;
+    if (!meta) return;
+
+    const shouldUndo = !meta.undone;
+    if (shouldUndo) {
+      if (meta.resumeSnapshotBefore && onUpdateResumeData) {
+        onUpdateResumeData(meta.resumeSnapshotBefore);
+      }
+      if (meta.applicationSnapshotBefore && onUpdateApplication) {
+        void onUpdateApplication(meta.applicationSnapshotBefore);
+      }
+      pushToast({
+        variant: 'info',
+        message: isFr ? 'Modifications annulées' : 'Updates undone',
+      });
+    } else {
+      if (meta.resumeSnapshotAfter && onUpdateResumeData) {
+        onUpdateResumeData(meta.resumeSnapshotAfter);
+      }
+      if (meta.applicationSnapshotAfter && onUpdateApplication) {
+        void onUpdateApplication(meta.applicationSnapshotAfter);
+      }
+      pushToast({
+        variant: 'success',
+        message: isFr ? 'Modifications réappliquées' : 'Updates reapplied',
+      });
+    }
+
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId && m.actionMeta
+          ? { ...m, actionMeta: { ...m.actionMeta, undone: shouldUndo } }
+          : m
+      )
+    );
+  };
+
   const handleSaveInlineApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     if (!keyDraft.trim()) return;
@@ -540,33 +709,69 @@ export default function AIChatWidget({
     });
   };
 
-  // Quick suggestion prompts
-  const suggestions = [
-    {
-      icon: Target,
-      label: isFr ? 'Compétences à ajouter' : 'Skills to add',
-      prompt:
-        'Quelles compétences clés me manquent ou devrais-je valoriser davantage pour correspondre à cette offre ou ce poste ?',
-    },
-    {
-      icon: Coins,
-      label: isFr ? 'Estimer salaire / TJM' : 'Salary / Rate estimate',
-      prompt:
-        'Peux-tu estimer mon salaire de marché réaliste (en CDI brut/net) et mon TJM freelance pour ce profil et cette offre en 2026, avec des arguments de négociation ?',
-    },
-    {
-      icon: Sparkles,
-      label: isFr ? 'Forces & Faiblesses' : 'Strengths & Gaps',
-      prompt:
-        'Fais une analyse rapide de mes points forts et axes d’amélioration par rapport à cette offre/ce rôle.',
-    },
-    {
-      icon: Briefcase,
-      label: isFr ? 'Arguments d’entretien' : 'Interview talking points',
-      prompt:
-        'Quels sont les 3 meilleurs arguments concrets (réalisations chiffrées de mon CV) à préparer pour l’entretien d’embauche ?',
-    },
-  ];
+  // Quick suggestion prompts (adapted to Coach vs Action mode)
+  const suggestions =
+    chatMode === 'action'
+      ? [
+          {
+            icon: Wand2,
+            label: isFr ? 'Améliorer le résumé' : 'Improve summary',
+            prompt: isFr
+              ? 'Réécris et améliore mon résumé professionnel pour qu’il soit plus percutant et orienté résultats.'
+              : 'Rewrite and improve my professional summary to be more impactful and results-oriented.',
+          },
+          {
+            icon: Target,
+            label: isFr ? 'Ajouter mots-clés ATS' : 'Add ATS keywords',
+            prompt: isFr
+              ? 'Ajoute à mes compétences CV et DC les mots-clés pertinents de l’offre ciblée qui me manquent.'
+              : 'Add the relevant missing keywords from the target job offer to my CV and Dossier skills.',
+          },
+          {
+            icon: Sparkles,
+            label: isFr ? 'Enrichir dernière expérience' : 'Enrich latest experience',
+            prompt: isFr
+              ? 'Enrichis la description CV et le contexte DC de ma dernière expérience avec des réalisations concrètes.'
+              : 'Enrich the CV description and Dossier context of my latest experience with concrete achievements.',
+          },
+          ...(selectedApplication
+            ? [
+                {
+                  icon: Briefcase,
+                  label: isFr ? 'Enrichir notes candidature' : 'Update application notes',
+                  prompt: isFr
+                    ? 'Ajoute dans les notes de la candidature ouverte une synthèse structurée de mes 3 meilleurs arguments pour ce poste.'
+                    : 'Append a structured summary of my top 3 talking points for this role to the open application notes.',
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            icon: Target,
+            label: isFr ? 'Compétences à ajouter' : 'Skills to add',
+            prompt:
+              'Quelles compétences clés me manquent ou devrais-je valoriser davantage pour correspondre à cette offre ou ce poste ?',
+          },
+          {
+            icon: Coins,
+            label: isFr ? 'Estimer salaire / TJM' : 'Salary / Rate estimate',
+            prompt:
+              'Peux-tu estimer mon salaire de marché réaliste (en CDI brut/net) et mon TJM freelance pour ce profil et cette offre en 2026, avec des arguments de négociation ?',
+          },
+          {
+            icon: Sparkles,
+            label: isFr ? 'Forces & Faiblesses' : 'Strengths & Gaps',
+            prompt:
+              'Fais une analyse rapide de mes points forts et axes d’amélioration par rapport à cette offre/ce rôle.',
+          },
+          {
+            icon: Briefcase,
+            label: isFr ? 'Arguments d’entretien' : 'Interview talking points',
+            prompt:
+              'Quels sont les 3 meilleurs arguments concrets (réalisations chiffrées de mon CV) à préparer pour l’entretien d’embauche ?',
+          },
+        ];
 
   // Context subtitle
   const contextBadge = selectedApplication
@@ -706,6 +911,56 @@ export default function AIChatWidget({
                 <AppIcon icon={X} size={16} />
               </button>
             </div>
+          </div>
+
+          {/* Chat Mode Switcher (Coach vs Action) */}
+          <div
+            data-testid="ai-chat-mode-bar"
+            className="px-3 py-1.5 bg-surface-subtle/50 dark:bg-gray-900/90 border-b border-border-subtle dark:border-gray-800 flex items-center justify-between gap-2 shrink-0"
+          >
+            <div
+              role="group"
+              aria-label={isFr ? 'Mode de conversation IA' : 'AI conversation mode'}
+              className="inline-flex items-center p-0.5 rounded-[var(--radius-control)] bg-surface-muted/70 dark:bg-gray-800 border border-border-subtle dark:border-gray-700"
+            >
+              <button
+                type="button"
+                data-testid="ai-chat-mode-coach"
+                aria-pressed={chatMode === 'coach'}
+                onClick={() => handleToggleChatMode('coach')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[calc(var(--radius-control)-2px)] text-[11px] font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                  chatMode === 'coach'
+                    ? 'bg-white dark:bg-gray-900 text-ink-primary dark:text-gray-100 shadow-xs'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+                }`}
+              >
+                <AppIcon icon={MessageSquare} size={11} />
+                <span>{isFr ? 'Conseil' : 'Coach'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="ai-chat-mode-action"
+                aria-pressed={chatMode === 'action'}
+                onClick={() => handleToggleChatMode('action')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[calc(var(--radius-control)-2px)] text-[11px] font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                  chatMode === 'action'
+                    ? 'bg-accent text-accent-foreground shadow-xs'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+                }`}
+              >
+                <AppIcon icon={Wand2} size={11} />
+                <span>{isFr ? 'Action' : 'Action'}</span>
+              </button>
+            </div>
+            <span className="text-[10px] text-ink-muted dark:text-gray-400 truncate">
+              {chatMode === 'action'
+                ? isFr
+                  ? 'Édite CV, DC & Candidature'
+                  : 'Edits CV, Dossier & Job'
+                : isFr
+                  ? 'Analyse & conseils'
+                  : 'Analysis & advice'}
+            </span>
           </div>
 
           {/* Multi-chat session bar (Cloud) */}
@@ -875,6 +1130,73 @@ export default function AIChatWidget({
                           </button>
                         </div>
                         <MarkdownRenderer content={msg.content} />
+                        {msg.actionMeta && msg.actionMeta.changes.length > 0 && (
+                          <div
+                            data-testid="chat-action-summary"
+                            className={`mt-2.5 pt-2 border-t border-border-subtle dark:border-gray-700/80 text-[11px] ${
+                              msg.actionMeta.undone ? 'opacity-75' : ''
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  msg.actionMeta.undone
+                                    ? 'text-ink-muted dark:text-gray-400 line-through'
+                                    : 'text-emerald-700 dark:text-emerald-300'
+                                }`}
+                              >
+                                <AppIcon icon={Wand2} size={11} />
+                                {msg.actionMeta.undone
+                                  ? isFr
+                                    ? 'Modifications annulées'
+                                    : 'Updates undone'
+                                  : isFr
+                                    ? `${msg.actionMeta.changes.length} modification(s) appliquée(s)`
+                                    : `${msg.actionMeta.changes.length} update(s) applied`}
+                              </span>
+                              {(msg.actionMeta.resumeSnapshotBefore ||
+                                msg.actionMeta.applicationSnapshotBefore) && (
+                                <button
+                                  type="button"
+                                  data-testid="chat-action-undo-btn"
+                                  onClick={() => handleToggleActionUndo(msg.id)}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-control)] text-[10px] font-medium bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 text-ink-secondary dark:text-gray-200 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                                >
+                                  <AppIcon
+                                    icon={msg.actionMeta.undone ? RotateCcw : Undo2}
+                                    size={10}
+                                  />
+                                  <span>
+                                    {msg.actionMeta.undone
+                                      ? isFr
+                                        ? 'Réappliquer'
+                                        : 'Reapply'
+                                      : isFr
+                                        ? 'Annuler'
+                                        : 'Undo'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
+                            <ul className="space-y-1">
+                              {msg.actionMeta.changes.map((item, idx) => (
+                                <li
+                                  key={idx}
+                                  className="flex items-center gap-1.5 text-[10px] text-ink-secondary dark:text-gray-300"
+                                >
+                                  <span className="px-1.5 py-0.2 rounded bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 font-semibold uppercase text-[9px] shrink-0">
+                                    {item.scope === 'application'
+                                      ? isFr
+                                        ? 'Cand.'
+                                        : 'Job'
+                                      : item.scope.toUpperCase()}
+                                  </span>
+                                  <span className="truncate">{item.label}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-1.5">
@@ -924,9 +1246,13 @@ export default function AIChatWidget({
                     />
                   </div>
                   <span className="text-[11px] text-ink-muted dark:text-gray-400">
-                    {isFr
-                      ? "L'IA analyse le CV et le marché..."
-                      : 'AI is analyzing your CV and market...'}
+                    {chatMode === 'action'
+                      ? isFr
+                        ? "L'IA prépare les modifications..."
+                        : 'AI is preparing the updates...'
+                      : isFr
+                        ? "L'IA analyse le CV et le marché..."
+                        : 'AI is analyzing your CV and market...'}
                   </span>
                 </div>
               </div>
@@ -1096,9 +1422,13 @@ export default function AIChatWidget({
                 onKeyDown={handleKeyDown}
                 onPaste={handlePaste}
                 placeholder={
-                  isFr
-                    ? 'Posez une question ou joignez une offre (PDF, DOCX, image)...'
-                    : 'Ask a question or attach a job offer (PDF, DOCX, image)...'
+                  chatMode === 'action'
+                    ? isFr
+                      ? 'Demandez une modification (CV, Dossier ou Candidature)...'
+                      : 'Request an edit (CV, Dossier or Application)...'
+                    : isFr
+                      ? 'Posez une question ou joignez une offre (PDF, DOCX, image)...'
+                      : 'Ask a question or attach a job offer (PDF, DOCX, image)...'
                 }
                 disabled={loading}
                 className="w-full pl-9 pr-10 py-2 text-xs leading-relaxed rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-subtle/60 dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none max-h-36 transition-colors duration-[var(--duration-fast)] disabled:opacity-50"

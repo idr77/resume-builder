@@ -15,6 +15,10 @@ import { apiService } from './apiService';
 import { BillingApiError } from '../types/billing';
 import { formatFileSize, type ProcessedChatAttachment } from './chatAttachmentService';
 import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
+import {
+  buildActionModeSystemInstructions,
+  type ChatActionResultMeta,
+} from './aiChatActionService';
 
 export const AI_ECO_MODE_STORAGE_KEY = 'ats_ai_eco_mode';
 export const AI_ECO_MODE_CHANGED_EVENT = 'ai_eco_mode_changed';
@@ -50,6 +54,7 @@ export interface ChatMessage {
   content: string;
   timestamp: string;
   attachments?: ChatMessageAttachment[];
+  actionMeta?: ChatActionResultMeta;
 }
 
 export interface ChatRequestOptions {
@@ -63,6 +68,7 @@ export interface ChatRequestOptions {
   model?: string;
   isCloudConnected?: boolean;
   ecoMode?: boolean;
+  actionMode?: boolean;
 }
 
 export interface BuildChatPromptOptions {
@@ -75,6 +81,7 @@ export interface BuildChatPromptOptions {
 export interface BuildSystemPromptOptions {
   ecoMode?: boolean;
   atsResult?: OptimizationResult | null;
+  actionMode?: boolean;
 }
 
 /**
@@ -489,7 +496,7 @@ export const buildAiChatSystemPrompt = (
     .filter(Boolean)
     .join('\n\n');
 
-  return `
+  const basePrompt = `
 Vous êtes l'Assistant IA Carrière & Recrutement expert du ResumeBuilder ATS.
 Votre mission : Conseiller le candidat de façon ultra-personnalisée, concrète et percutante sur son CV, ses compétences, son positionnement de marché et son estimation salariale/TJM.
 
@@ -515,6 +522,12 @@ ${contextSections}
    - Structuration claire en Markdown (titres ###, puces -, gras pour les termes importants).
    - Langue : Répondez en ${isFrench ? 'Français' : 'Anglais'} sauf si le message de l'utilisateur est dans une autre langue.
 `.trim();
+
+  if (options?.actionMode) {
+    return `${basePrompt}\n\n${buildActionModeSystemInstructions(effectiveResume, application)}`;
+  }
+
+  return basePrompt;
 };
 
 /**
@@ -659,6 +672,7 @@ export const sendAiChatMessage = async ({
   model,
   isCloudConnected = false,
   ecoMode,
+  actionMode = false,
 }: ChatRequestOptions): Promise<string> => {
   const activeModel = model || getSelectedGeminiModel();
   const isEcoMode = ecoMode ?? getAiEcoMode();
@@ -666,6 +680,7 @@ export const sendAiChatMessage = async ({
   const systemPrompt = buildAiChatSystemPrompt(resumeData, application, {
     ecoMode: isEcoMode,
     atsResult,
+    actionMode,
   });
   const currentTurnPrompt = buildCurrentTurnPrompt(userMessage, attachments, language);
   const userPrompt = buildChatPromptWithHistory(history, currentTurnPrompt, {
@@ -740,7 +755,7 @@ export const sendAiChatMessage = async ({
         },
       ],
       generationConfig: {
-        temperature: 0.7,
+        temperature: actionMode ? 0.3 : 0.7,
       },
     }),
   });

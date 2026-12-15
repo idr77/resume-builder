@@ -25,6 +25,7 @@ import ApplicationTracker from './components/Tracker/ApplicationTracker';
 import ApplicationDetail from './components/Tracker/ApplicationDetail';
 import CloudLoginPage from './components/Auth/CloudLoginPage';
 import AIChatWidget from './components/Chat/AIChatWidget';
+import { AI_APPLICATIONS_UPDATED_EVENT } from './utils/aiChatActionService';
 import type { JobApplication } from './types/tracker';
 import { apiService } from './utils/apiService';
 import {
@@ -512,6 +513,47 @@ function App({
         setDebouncedResumeData(previousResume);
       },
     } as Parameters<typeof pushToast>[0]);
+  };
+
+  const handleUpdateApplication = async (updated: JobApplication) => {
+    setSelectedApplication((prev) =>
+      prev && prev.id === updated.id ? updated : prev
+    );
+    if (apiService.isLoggedIn()) {
+      try {
+        const saved = await apiService.saveApplication(updated);
+        setSelectedApplication((prev) =>
+          prev && prev.id === saved.id ? saved : prev
+        );
+        window.dispatchEvent(new CustomEvent(AI_APPLICATIONS_UPDATED_EVENT, { detail: saved }));
+        return;
+      } catch (err) {
+        console.warn("Cloud save failed, saving to local storage fallback", err);
+      }
+    }
+
+    const stored = localStorage.getItem('ats_applications_tracker');
+    if (stored) {
+      const parsed = JSON.parse(stored) as JobApplication[];
+      const next = parsed.map((app) => (app.id === updated.id ? updated : app));
+      try {
+        localStorage.setItem('ats_applications_tracker', JSON.stringify(next));
+        window.dispatchEvent(new CustomEvent(AI_APPLICATIONS_UPDATED_EVENT, { detail: updated }));
+      } catch (e: any) {
+        console.error('Error updating application in localStorage:', e);
+        if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
+          pushToast({
+            variant: 'error',
+            message: resumeData.language === 'fr'
+              ? 'Mémoire locale saturée'
+              : 'Local storage is full',
+            description: resumeData.language === 'fr'
+              ? "Impossible d'enregistrer les modifications de la candidature."
+              : 'Unable to save the application updates.',
+          });
+        }
+      }
+    }
   };
 
   const handleExport = () => {
@@ -1197,44 +1239,7 @@ function App({
                 activeResumeData={resumeData}
                 onBack={() => setSelectedApplication(null)}
                 onOpenSettings={() => setShowSettings(true)}
-                onUpdate={async (updated) => {
-                  setSelectedApplication((prev) =>
-                    prev && prev.id === updated.id ? updated : prev
-                  );
-                  if (apiService.isLoggedIn()) {
-                    try {
-                      const saved = await apiService.saveApplication(updated);
-                      setSelectedApplication((prev) =>
-                        prev && prev.id === saved.id ? saved : prev
-                      );
-                      return;
-                    } catch (err) {
-                      console.warn("Cloud save failed, saving to local storage fallback", err);
-                    }
-                  }
-
-                  const stored = localStorage.getItem('ats_applications_tracker');
-                  if (stored) {
-                    const parsed = JSON.parse(stored) as JobApplication[];
-                    const next = parsed.map(app => app.id === updated.id ? updated : app);
-                    try {
-                      localStorage.setItem('ats_applications_tracker', JSON.stringify(next));
-                    } catch (e: any) {
-                      console.error('Error updating application in localStorage:', e);
-                      if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
-                        pushToast({
-                          variant: 'error',
-                          message: resumeData.language === 'fr'
-                            ? 'Mémoire locale saturée'
-                            : 'Local storage is full',
-                          description: resumeData.language === 'fr'
-                            ? "Impossible d'enregistrer les modifications de la candidature."
-                            : 'Unable to save the application updates.',
-                        });
-                      }
-                    }
-                  }
-                }}
+                onUpdate={handleUpdateApplication}
                 language={resumeData.language}
                 uiMode={uiMode}
               />
@@ -1297,6 +1302,11 @@ function App({
         resumeData={resumeData}
         selectedApplication={selectedApplication}
         atsResult={atsResult}
+        onUpdateResumeData={(nextResume) => {
+          setResumeData(nextResume);
+          setDebouncedResumeData(nextResume);
+        }}
+        onUpdateApplication={handleUpdateApplication}
         onOpenSettings={() => setShowSettings(true)}
         uiMode={uiMode}
       />

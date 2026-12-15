@@ -346,4 +346,48 @@ describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
     expect(html).toContain('offre-lead.pdf');
     expect(html).toContain('stroke-width="1.75"');
   });
+
+  it('renders Action Mode toggle, action suggestions, and applied changes card with Undo in AIChatWidget', () => {
+    localStorage.setItem('ats_ai_chat_mode', 'action');
+    sessionStorage.setItem(
+      'ats_ai_chat_session_history',
+      JSON.stringify([
+        {
+          id: 'a-act',
+          role: 'assistant',
+          content: 'Résumé et candidature mis à jour.',
+          timestamp: '2026-12-15T10:00:00Z',
+          actionMeta: {
+            applied: true,
+            undone: false,
+            changes: [
+              { scope: 'cv', label: 'Résumé professionnel mis à jour' },
+              { scope: 'application', label: 'Statut → interviewing' },
+            ],
+            resumeSnapshotBefore: sampleResume,
+          },
+        },
+      ])
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(AIChatWidget, {
+        resumeData: sampleResume,
+        selectedApplication: sampleApplication,
+        defaultOpen: true,
+      })
+    );
+
+    expect(html).toContain('data-testid="ai-chat-mode-bar"');
+    expect(html).toContain('data-testid="ai-chat-mode-coach"');
+    expect(html).toContain('data-testid="ai-chat-mode-action"');
+    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('Améliorer le résumé');
+    expect(html).toContain('Demandez une modification (CV, Dossier ou Candidature)...');
+    expect(html).toContain('data-testid="chat-action-summary"');
+    expect(html).toContain('data-testid="chat-action-undo-btn"');
+    expect(html).toContain('2 modification(s) appliquée(s)');
+    expect(html).toContain('Statut → interviewing');
+    expect(html).toContain('stroke-width="1.75"');
+  });
 });
