@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ResumeData, Experience, Education } from '../../types/resume';
 import {
   Check,
@@ -8,7 +8,6 @@ import {
   Trash2,
   Sparkles,
   Loader2,
-  FileText,
   X,
   FolderOpen,
   Lock,
@@ -21,14 +20,7 @@ import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
-import { generateSkillsFromExperienceWithGemini, generateCoverLetterWithGemini } from '../../utils/geminiApiService';
-import { apiService } from '../../utils/apiService';
-import { BillingApiError } from '../../types/billing';
-import {
-  buildCoverLetterPrompt,
-  cleanResumeForAiPrompt,
-  resolveMatchingApplicationForJob,
-} from '../../utils/aiContextBuilder';
+import { generateSkillsFromExperienceWithGemini } from '../../utils/geminiApiService';
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
@@ -105,31 +97,22 @@ export default function ResumeForm({
   onNavigateWorkflow,
 }: Props) {
   const [openSection, setOpenSection] = useState<string | null>('personal');
-  const coverLetterSectionRef = useRef<HTMLDivElement | null>(null);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
 
   useEffect(() => {
     if (!requestedSection) return;
     setOpenSection(requestedSection.section);
-    if (requestedSection.section === 'coverLetter' && typeof requestAnimationFrame !== 'undefined') {
-      requestAnimationFrame(() => {
-        coverLetterSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
   }, [requestedSection]);
   const [rewriteIndex, setRewriteIndex] = useState<string | null>(null);
   const [rewriteSkillsOpen, setRewriteSkillsOpen] = useState(false);
   const [globalOptimizeOpen, setGlobalOptimizeOpen] = useState(false);
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [isGeneratingSkills, setIsGeneratingSkills] = useState(false);
-  const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
   const [skillsGeneratedRecently, triggerSkillsGeneratedRecently] = useTemporaryFlag(2200);
-  const [coverLetterGeneratedRecently, triggerCoverLetterGeneratedRecently] = useTemporaryFlag(2200);
 
   // States for toggling Markdown Edit / Preview mode
   const [summaryMode, setSummaryMode] = useState<'edit' | 'preview'>('edit');
-  const [coverLetterMode, setCoverLetterMode] = useState<'edit' | 'preview'>('edit');
   const [expModes, setExpModes] = useState<Record<string, 'edit' | 'preview'>>({});
   const [eduModes, setEduModes] = useState<Record<string, 'edit' | 'preview'>>({});
 
@@ -275,102 +258,6 @@ export default function ResumeForm({
       });
     } finally {
       setIsGeneratingSkills(false);
-    }
-  };
-
-  const handleGenerateCoverLetter = async () => {
-    if (!canUseFeature('cover_letter')) {
-      openUpgradeModal('cover_letter');
-      return;
-    }
-    try {
-      setIsGeneratingCoverLetter(true);
-      const online = await apiService.checkHealth();
-      const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
-      if (!apiKey && !isCloudConnected) {
-        pushToast({
-          variant: 'warning',
-          message:
-            data.language === 'fr'
-              ? 'Clé API Gemini manquante. Allez dans les paramètres.'
-              : 'Missing Gemini API Key. Go to Settings.',
-        });
-        return;
-      }
-
-      const matchedApplication = await resolveMatchingApplicationForJob(
-        data.targetJobDescription || '',
-        { isCloudConnected }
-      );
-
-      let letter = '';
-      if (isCloudConnected) {
-        const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
-          resumeData: data,
-          jobDescription: data.targetJobDescription || '',
-          language: data.language,
-          application: matchedApplication,
-        });
-        letter = await apiService.proxyLlm(
-          systemPrompt,
-          userPrompt,
-          'GEMINI',
-          undefined,
-          undefined,
-          'COVER_LETTER'
-        );
-      } else {
-        letter = await generateCoverLetterWithGemini(
-          apiKey!,
-          JSON.stringify(cleanResumeForAiPrompt(data)),
-          data.targetJobDescription || '',
-          data.language,
-          matchedApplication?.companyName,
-          matchedApplication?.roleTitle,
-          matchedApplication?.skillsDossierText,
-          matchedApplication
-            ? {
-                companyType: matchedApplication.companyType,
-                contractType: matchedApplication.contractType,
-                location: matchedApplication.location,
-                applicationNotes: matchedApplication.notes,
-                interviewSteps: matchedApplication.interviewSteps,
-              }
-            : undefined
-        );
-      }
-
-      handleFieldChange('coverLetter', letter);
-      setOpenSection('coverLetter');
-      triggerCoverLetterGeneratedRecently();
-      pushToast({
-        variant: 'success',
-        message:
-          data.language === 'fr'
-            ? 'Lettre de motivation générée'
-            : 'Cover letter generated',
-        action: onNavigateWorkflow
-          ? {
-              label: data.language === 'fr' ? 'Aperçu PDF' : 'PDF Preview',
-              onClick: () => onNavigateWorkflow('preview'),
-            }
-          : undefined,
-      });
-    } catch (err: unknown) {
-      if (err instanceof BillingApiError) {
-        openUpgradeModal('cover_letter', err.message);
-      } else {
-        pushToast({
-          variant: 'error',
-          message:
-            data.language === 'fr'
-              ? 'Erreur lors de la génération de la lettre.'
-              : 'Error generating cover letter.',
-        });
-      }
-    } finally {
-      setIsGeneratingCoverLetter(false);
     }
   };
 
@@ -1260,126 +1147,6 @@ export default function ResumeForm({
                 placeholder={t.interestsPlaceholder}
               />
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* COVER LETTER SECTION */}
-      <div ref={coverLetterSectionRef} className={SECTION_CARD_CLASS}>
-        <button
-          type="button"
-          aria-expanded={openSection === 'coverLetter'}
-          className={SECTION_HEADER_CLASS}
-          onClick={() => toggleSection('coverLetter')}
-        >
-          <div className="flex items-center gap-2">
-            <AppIcon icon={FileText} size={16} className="text-ink-muted dark:text-gray-400 shrink-0" />
-            <span>{isFr ? 'Lettre de Motivation' : 'Cover Letter'}</span>
-          </div>
-          <AppIcon
-            icon={openSection === 'coverLetter' ? ChevronUp : ChevronDown}
-            size={17}
-            className="text-ink-muted dark:text-gray-400 shrink-0"
-          />
-        </button>
-        {openSection === 'coverLetter' && (
-          <div className={`${SECTION_BODY_CLASS} space-y-3`}>
-            <div className="flex justify-between items-center flex-wrap gap-2">
-              <div className={SEGMENTED_GROUP_CLASS}>
-                <button
-                  type="button"
-                  onClick={() => setCoverLetterMode('edit')}
-                  className={getSegmentedBtnClass(coverLetterMode === 'edit')}
-                >
-                  <AppIcon icon={Pencil} size={12} />
-                  <span>{isFr ? 'Modifier' : 'Edit'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCoverLetterMode('preview')}
-                  className={getSegmentedBtnClass(coverLetterMode === 'preview')}
-                >
-                  <AppIcon icon={Eye} size={12} />
-                  <span>{isFr ? 'Aperçu' : 'Preview'}</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleGenerateCoverLetter}
-                disabled={isGeneratingCoverLetter}
-                className={AI_SECONDARY_BTN_CLASS}
-              >
-                <AppIcon
-                  icon={
-                    isGeneratingCoverLetter
-                      ? Loader2
-                      : coverLetterGeneratedRecently
-                      ? Check
-                      : Sparkles
-                  }
-                  size={14}
-                  className={
-                    isGeneratingCoverLetter
-                      ? 'animate-spin'
-                      : coverLetterGeneratedRecently
-                      ? 'anim-check-pop text-status-success'
-                      : undefined
-                  }
-                />
-                <span>
-                  {isGeneratingCoverLetter
-                    ? isFr
-                      ? 'Rédaction IA...'
-                      : 'Drafting with AI...'
-                    : coverLetterGeneratedRecently
-                    ? isFr
-                      ? 'Lettre générée'
-                      : 'Cover letter generated'
-                    : isFr
-                    ? 'Générer avec IA'
-                    : 'Generate with AI'}
-                </span>
-              </button>
-            </div>
-
-            {isGeneratingCoverLetter && (
-              <div
-                role="status"
-                className="anim-section-enter anim-ai-shimmer flex items-center gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-control)] border border-accent-border/70 dark:border-indigo-900/60 bg-accent-subtle/50 dark:bg-indigo-950/25 text-xs text-accent dark:text-indigo-300"
-              >
-                <span className="inline-flex items-center gap-1" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
-                </span>
-                <span>
-                  {isFr
-                    ? 'Rédaction personnalisée de votre lettre de motivation en cours...'
-                    : 'Drafting your tailored cover letter...'}
-                </span>
-              </div>
-            )}
-
-            {coverLetterMode === 'edit' ? (
-              <textarea
-                value={data.coverLetter || ''}
-                onChange={(e) => handleFieldChange('coverLetter', e.target.value)}
-                rows={14}
-                className={`${TEXTAREA_CLASS} font-sans resize-y`}
-                placeholder={isFr ? 'Votre lettre de motivation apparaîtra ici...' : 'Your cover letter will appear here...'}
-              />
-            ) : (
-              <div className={`${PREVIEW_BOX_CLASS} min-h-[300px]`}>
-                {data.coverLetter ? (
-                  <MarkdownRenderer content={data.coverLetter} />
-                ) : (
-                  <span className="text-ink-muted dark:text-gray-500 italic text-xs">
-                    {isFr ? 'Aucune lettre de motivation rédigée.' : 'No cover letter written.'}
-                  </span>
-                )}
-              </div>
-            )}
           </div>
         )}
       </div>

@@ -7,6 +7,7 @@ export interface PersonalInfo {
   linkedin?: string;
   portfolio?: string;
   photoUrl?: string; // Newly added
+  yearsOfExperience?: string; // For Dossier de compétences (e.g. "9 ans")
 }
 
 export interface Experience {
@@ -18,6 +19,18 @@ export interface Experience {
   endDate: string;
   current: boolean;
   description: string;
+  technicalEnvironment?: string; // Environnement technique (Dossier de compétences)
+  functionalEnvironment?: string; // Environnement fonctionnel (Dossier de compétences)
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  period?: string;
+  description: string;
+  technicalEnvironment?: string;
+  functionalEnvironment?: string;
+  link?: string;
 }
 
 export interface Education {
@@ -61,6 +74,8 @@ export interface ResumeData {
   experience: Experience[];
   education: Education[];
   skills: Skill[];
+  functionalSkills?: string[]; // Compétences fonctionnelles (Dossier de compétences)
+  projects?: Project[]; // Projets personnels / universitaires (Dossier de compétences)
   resumeLanguages: ResumeLanguage[];
   interests: Interest[]; // Newly added
   targetJobDescription?: string; // Newly added for ATS Optimizer

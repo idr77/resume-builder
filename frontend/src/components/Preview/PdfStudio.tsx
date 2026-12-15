@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
 import {
   AlertCircle,
+  Briefcase,
   Check,
   ChevronDown,
   Download,
   FileText,
+  Filter,
   Loader2,
   Mail,
   Palette,
@@ -13,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import PDFTemplate from './PDFTemplate';
+import DossierCompetencesPDFTemplate from './DossierCompetencesPDFTemplate';
 import CoverLetterPDFTemplate from './CoverLetterPDFTemplate';
 import StyleControls from './StyleControls';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
@@ -21,6 +24,11 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { useAnimatedPresence, useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { ProfileValueEstimateCard } from './ProfileValueEstimateCard';
+import {
+  createDefaultPdfSelection,
+  filterResumeDataForPdf,
+  type PdfContentSelection,
+} from '../../utils/pdfFilter';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -93,11 +101,44 @@ export default function PdfStudio({
     });
   };
 
+  const [cvOrDc, setCvOrDc] = useState<'cv' | 'dc'>('cv');
+  const [showContentFilter, setShowContentFilter] = useState(false);
+  const [contentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
+    createDefaultPdfSelection(resumeData)
+  );
+
+  // Keep selection in sync when new items are added to the profile
+  useEffect(() => {
+    setContentSelection((prev) => {
+      const expIds = new Set(resumeData.experience.map((e) => e.id));
+      const projIds = new Set((resumeData.projects || []).map((p) => p.id));
+      const eduIds = new Set(resumeData.education.map((ed) => ed.id));
+      return {
+        experienceIds: prev.experienceIds.filter((id) => expIds.has(id)),
+        projectIds: prev.projectIds.filter((id) => projIds.has(id)),
+        educationIds: prev.educationIds.filter((id) => eduIds.has(id)),
+      };
+    });
+  }, [resumeData.experience, resumeData.projects, resumeData.education]);
+
+  const filteredDebouncedData = useMemo(
+    () => filterResumeDataForPdf(debouncedResumeData, contentSelection),
+    [debouncedResumeData, contentSelection]
+  );
+
   const memoizedPdfDocument = useMemo(() => {
-    return previewTab === 'cv'
-      ? <PDFTemplate data={debouncedResumeData} template={debouncedResumeData.styleSettings?.template || 'classic'} />
-      : <CoverLetterPDFTemplate data={debouncedResumeData} />;
-  }, [debouncedResumeData, previewTab]);
+    if (previewTab === 'cl') {
+      return <CoverLetterPDFTemplate data={debouncedResumeData} />;
+    }
+    return cvOrDc === 'dc' ? (
+      <DossierCompetencesPDFTemplate data={filteredDebouncedData} />
+    ) : (
+      <PDFTemplate
+        data={filteredDebouncedData}
+        template={filteredDebouncedData.styleSettings?.template || 'classic'}
+      />
+    );
+  }, [debouncedResumeData, filteredDebouncedData, previewTab, cvOrDc]);
 
   // Close the StyleControls popover on Escape or outside click
   useEffect(() => {
@@ -144,16 +185,36 @@ export default function PdfStudio({
               <button
                 type="button"
                 role="tab"
-                aria-selected={previewTab === 'cv'}
-                onClick={() => onPreviewTabChange('cv')}
+                aria-selected={previewTab === 'cv' && cvOrDc === 'cv'}
+                onClick={() => {
+                  setCvOrDc('cv');
+                  onPreviewTabChange('cv');
+                }}
                 className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                  previewTab === 'cv'
+                  previewTab === 'cv' && cvOrDc === 'cv'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
                 }`}
               >
                 <AppIcon icon={FileText} size={13} className="shrink-0" />
                 <span>{isFrench ? 'Mon CV' : 'My CV'}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={previewTab === 'cv' && cvOrDc === 'dc'}
+                onClick={() => {
+                  setCvOrDc('dc');
+                  onPreviewTabChange('cv');
+                }}
+                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                  previewTab === 'cv' && cvOrDc === 'dc'
+                    ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
+                    : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
+                }`}
+              >
+                <AppIcon icon={Briefcase} size={13} className="shrink-0" />
+                <span>{isFrench ? 'Dossier (DC)' : 'Skills Dossier'}</span>
               </button>
               <button
                 type="button"
@@ -170,6 +231,22 @@ export default function PdfStudio({
                 <span>{isFrench ? 'Lettre' : 'Cover Letter'}</span>
               </button>
             </div>
+
+            {previewTab === 'cv' && (
+              <button
+                type="button"
+                aria-expanded={showContentFilter}
+                onClick={() => setShowContentFilter((v) => !v)}
+                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
+                  showContentFilter
+                    ? 'bg-accent-subtle text-accent border-accent-border'
+                    : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                }`}
+              >
+                <AppIcon icon={Filter} size={13} className="shrink-0" />
+                <span>{isFrench ? 'Contenu' : 'Content'}</span>
+              </button>
+            )}
 
             {/* Toggle Style Controls Popover Button */}
             {previewTab === 'cv' && (
@@ -269,6 +346,132 @@ export default function PdfStudio({
             )}
           </PDFDownloadLink>
         </header>
+
+        {previewTab === 'cv' && showContentFilter && (
+          <div className="px-4 py-3 border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-semibold text-ink dark:text-gray-100">
+                {isFrench
+                  ? 'Sélection du contenu à inclure dans le PDF'
+                  : 'Select content to include in PDF'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setContentSelection(createDefaultPdfSelection(resumeData))}
+                  className="text-accent hover:underline font-medium"
+                >
+                  {isFrench ? 'Tout sélectionner' : 'Select all'}
+                </button>
+                <span className="text-ink-muted">·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setContentSelection({ experienceIds: [], projectIds: [], educationIds: [] })
+                  }
+                  className="text-ink-muted dark:text-gray-400 hover:underline"
+                >
+                  {isFrench ? 'Tout désélectionner' : 'Deselect all'}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Experiences */}
+              <div className="space-y-1">
+                <div className="font-medium text-ink-secondary dark:text-gray-300">
+                  {isFrench ? 'Expériences' : 'Experience'} ({contentSelection.experienceIds.length}/
+                  {resumeData.experience.length})
+                </div>
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                  {resumeData.experience.map((exp) => {
+                    const checked = contentSelection.experienceIds.includes(exp.id);
+                    return (
+                      <label key={exp.id} className="flex items-center gap-1.5 cursor-pointer text-ink dark:text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setContentSelection((prev) => ({
+                              ...prev,
+                              experienceIds: e.target.checked
+                                ? [...prev.experienceIds, exp.id]
+                                : prev.experienceIds.filter((id) => id !== exp.id),
+                            }))
+                          }
+                          className="rounded border-border-default dark:border-gray-600 text-accent"
+                        />
+                        <span className="truncate">{exp.company || exp.role}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Projects */}
+              <div className="space-y-1">
+                <div className="font-medium text-ink-secondary dark:text-gray-300">
+                  {isFrench ? 'Projets' : 'Projects'} ({contentSelection.projectIds.length}/
+                  {(resumeData.projects || []).length})
+                </div>
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                  {(resumeData.projects || []).map((proj) => {
+                    const checked = contentSelection.projectIds.includes(proj.id);
+                    return (
+                      <label key={proj.id} className="flex items-center gap-1.5 cursor-pointer text-ink dark:text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setContentSelection((prev) => ({
+                              ...prev,
+                              projectIds: e.target.checked
+                                ? [...prev.projectIds, proj.id]
+                                : prev.projectIds.filter((id) => id !== proj.id),
+                            }))
+                          }
+                          className="rounded border-border-default dark:border-gray-600 text-accent"
+                        />
+                        <span className="truncate">{proj.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Education */}
+              <div className="space-y-1">
+                <div className="font-medium text-ink-secondary dark:text-gray-300">
+                  {isFrench ? 'Formations' : 'Education'} ({contentSelection.educationIds.length}/
+                  {resumeData.education.length})
+                </div>
+                <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                  {resumeData.education.map((edu) => {
+                    const checked = contentSelection.educationIds.includes(edu.id);
+                    return (
+                      <label key={edu.id} className="flex items-center gap-1.5 cursor-pointer text-ink dark:text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setContentSelection((prev) => ({
+                              ...prev,
+                              educationIds: e.target.checked
+                                ? [...prev.educationIds, edu.id]
+                                : prev.educationIds.filter((id) => id !== edu.id),
+                            }))
+                          }
+                          className="rounded border-border-default dark:border-gray-600 text-accent"
+                        />
+                        <span className="truncate">{edu.degree || edu.school}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Structured Popover Style Controls */}
         {shouldRenderStylePopover && (

@@ -45,12 +45,13 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 
 ---
 
-## 4. Studio PDF (CV & Lettre de Motivation)
-* **Points d'entrée :** [`frontend/src/components/Preview/PDFTemplate.tsx`](../frontend/src/components/Preview/PDFTemplate.tsx), [`frontend/src/components/Preview/CoverLetterPDFTemplate.tsx`](../frontend/src/components/Preview/CoverLetterPDFTemplate.tsx), [`frontend/src/components/Preview/StyleControls.tsx`](../frontend/src/components/Preview/StyleControls.tsx)
+## 4. Studio PDF (CV, Dossier de Compétences & Lettre de Motivation)
+* **Points d'entrée :** [`frontend/src/components/Preview/PdfStudio.tsx`](../frontend/src/components/Preview/PdfStudio.tsx), [`frontend/src/components/Preview/PDFTemplate.tsx`](../frontend/src/components/Preview/PDFTemplate.tsx), [`frontend/src/components/Preview/DossierCompetencesPDFTemplate.tsx`](../frontend/src/components/Preview/DossierCompetencesPDFTemplate.tsx), [`frontend/src/components/Preview/CoverLetterPDFTemplate.tsx`](../frontend/src/components/Preview/CoverLetterPDFTemplate.tsx), [`frontend/src/components/Preview/StyleControls.tsx`](../frontend/src/components/Preview/StyleControls.tsx), [`frontend/src/utils/pdfFilter.ts`](../frontend/src/utils/pdfFilter.ts)
 * **Fonctionnalités :**
-  * Export PDF vectoriel 100 % sélectionnable via `@react-pdf/renderer`.
+  * **3 types de documents (`US-F32`, `US-F33`) :** CV, **Dossier de compétences (DC)** et **Lettre de motivation**, tous en export PDF vectoriel 100 % sélectionnable via `@react-pdf/renderer`.
+  * **Sélection du contenu à la génération (`US-F33`) :** panneau repliable permettant de cocher/décocher individuellement les expériences, projets et formations à inclure dans le PDF généré sans modifier le profil de base.
   * Plusieurs templates, palettes de couleurs, typographies et réglages d'espacement via le panneau repliable `StyleControls`.
-  * **Générateur de Lettre de Motivation IA** : template classique épuré, en-têtes candidat et date générés dynamiquement (zéro placeholder `[...]`), prompt unifié Cloud/Direct body-only optimisé pour rester naturel et strictement pertinent par rapport à l'offre, avec prise en charge Cloud dans l'éditeur CV (`ResumeForm.tsx`) et résolution de la candidature associée.
+  * **Générateur de Lettre de Motivation IA (`US-F31`)** : déplacé dans le module ATS (`OptimizationDashboard.tsx`) pour être rédigé en contexte d'offre ; template classique épuré, en-têtes candidat et date générés dynamiquement (zéro placeholder `[...]`), prompt unifié Cloud/Direct body-only optimisé pour rester naturel et strictement pertinent par rapport à l'offre.
 
 ---
 

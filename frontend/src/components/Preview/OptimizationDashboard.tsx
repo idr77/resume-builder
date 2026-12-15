@@ -3,10 +3,16 @@ import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import { deduplicateSynonyms } from '../../utils/atsOptimizer';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
-import { extractKeywordsWithGemini, generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
+import {
+  extractKeywordsWithGemini,
+  generateAtsAdviceWithGemini,
+  generateCoverLetterWithGemini,
+} from '../../utils/geminiApiService';
 import {
   buildAtsAdvisorPrompt,
+  buildCoverLetterPrompt,
   buildExtractKeywordsPrompt,
+  cleanResumeForAiPrompt,
   resolveMatchingApplicationForJob,
 } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
@@ -20,8 +26,11 @@ import {
   CheckCircle,
   ChevronDown,
   Copy,
+  Eye,
   FileSearch,
+  FileText,
   Loader2,
+  Pencil,
   Plus,
   Settings,
   ShieldAlert,
@@ -76,6 +85,10 @@ export default function OptimizationDashboard({
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
+  const [isCoverLetterOpen, setIsCoverLetterOpen] = useState(false);
+  const [coverLetterMode, setCoverLetterMode] = useState<'edit' | 'preview'>('edit');
+  const [isGeneratingCoverLetter, setIsGeneratingCoverLetter] = useState(false);
+  const [coverLetterGeneratedRecently, triggerCoverLetterGeneratedRecently] = useTemporaryFlag(2200);
 
   // States for Premium AI ATS Advice
   const [aiAdvice, setAiAdvice] = useState<string>('');
@@ -914,6 +927,205 @@ export default function OptimizationDashboard({
         )}
       </section>
       )}
+      {/* Cover Letter Section (contextual to the pasted job offer) */}
+      <section className={CARD_CLASS}>
+        <button
+          type="button"
+          onClick={() => setIsCoverLetterOpen((v) => !v)}
+          aria-expanded={isCoverLetterOpen}
+          className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-surface-subtle/60 dark:hover:bg-gray-850/60 transition-colors rounded-[var(--radius-card)]"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <AppIcon icon={FileText} size={16} className="text-accent shrink-0" />
+            <span className="text-sm font-semibold text-ink dark:text-gray-100">
+              {isFrench ? 'Lettre de Motivation (adaptée à cette offre)' : 'Cover Letter (tailored to this job)'}
+            </span>
+          </div>
+          <AppIcon
+            icon={ChevronDown}
+            size={16}
+            className={`text-ink-muted dark:text-gray-400 transition-transform duration-[var(--duration-fast)] ${
+              isCoverLetterOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {isCoverLetterOpen && (
+          <div className="px-4 pb-4 pt-1 space-y-3 border-t border-border-subtle dark:border-gray-800">
+            <div className="flex justify-between items-center flex-wrap gap-2 pt-2">
+              <div className="inline-flex items-center p-0.5 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700">
+                <button
+                  type="button"
+                  onClick={() => setCoverLetterMode('edit')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[calc(var(--radius-control)-2px)] text-xs font-medium transition-colors ${
+                    coverLetterMode === 'edit'
+                      ? 'bg-white dark:bg-gray-900 text-ink dark:text-gray-100 shadow-xs'
+                      : 'text-ink-muted dark:text-gray-400 hover:text-ink dark:hover:text-gray-200'
+                  }`}
+                >
+                  <AppIcon icon={Pencil} size={12} />
+                  <span>{isFrench ? 'Modifier' : 'Edit'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCoverLetterMode('preview')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[calc(var(--radius-control)-2px)] text-xs font-medium transition-colors ${
+                    coverLetterMode === 'preview'
+                      ? 'bg-white dark:bg-gray-900 text-ink dark:text-gray-100 shadow-xs'
+                      : 'text-ink-muted dark:text-gray-400 hover:text-ink dark:hover:text-gray-200'
+                  }`}
+                >
+                  <AppIcon icon={Eye} size={12} />
+                  <span>{isFrench ? 'Aperçu' : 'Preview'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isGeneratingCoverLetter}
+                onClick={async () => {
+                  if (!canUseFeature('cover_letter')) {
+                    openUpgradeModal('cover_letter');
+                    return;
+                  }
+                  try {
+                    setIsGeneratingCoverLetter(true);
+                    const online = await apiService.checkHealth();
+                    const isCloudConnected = online && apiService.isLoggedIn();
+                    const apiKey = localStorage.getItem('gemini_api_key');
+                    if (!apiKey && !isCloudConnected) {
+                      pushToast({
+                        variant: 'warning',
+                        message: isFrench
+                          ? 'Veuillez configurer votre clé API Gemini dans les paramètres.'
+                          : 'Please configure your Gemini API key in Settings.',
+                      });
+                      return;
+                    }
+                    const matchedApplication = await resolveMatchingApplicationForJob(
+                      data.targetJobDescription || '',
+                      { selectedApplication: selectedApplication ?? undefined }
+                    );
+                    let letter: string;
+                    if (isCloudConnected) {
+                      const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
+                        resumeData: data,
+                        jobDescription: data.targetJobDescription || '',
+                        language: data.language,
+                        companyName: matchedApplication?.companyName,
+                        roleTitle: matchedApplication?.roleTitle,
+                        skillsDossierText: matchedApplication?.skillsDossierText,
+                        companyType: matchedApplication?.companyType,
+                        contractType: matchedApplication?.contractType,
+                        location: matchedApplication?.location,
+                        applicationNotes: matchedApplication?.notes,
+                        interviewSteps: matchedApplication?.interviewSteps,
+                      });
+                      letter = await apiService.proxyLlm(
+                        systemPrompt,
+                        userPrompt,
+                        'GEMINI',
+                        undefined,
+                        undefined,
+                        'COVER_LETTER'
+                      );
+                    } else {
+                      letter = await generateCoverLetterWithGemini(
+                        apiKey!,
+                        JSON.stringify(cleanResumeForAiPrompt(data)),
+                        data.targetJobDescription || '',
+                        data.language,
+                        matchedApplication?.companyName,
+                        matchedApplication?.roleTitle,
+                        matchedApplication?.skillsDossierText,
+                        matchedApplication
+                          ? {
+                              companyType: matchedApplication.companyType,
+                              contractType: matchedApplication.contractType,
+                              location: matchedApplication.location,
+                              applicationNotes: matchedApplication.notes,
+                              interviewSteps: matchedApplication.interviewSteps,
+                            }
+                          : undefined
+                      );
+                    }
+                    onChange({ ...data, coverLetter: letter });
+                    triggerCoverLetterGeneratedRecently();
+                    pushToast({
+                      variant: 'success',
+                      message: isFrench ? 'Lettre de motivation générée' : 'Cover letter generated',
+                      action: onNavigateWorkflow
+                        ? {
+                            label: isFrench ? 'Aperçu PDF' : 'PDF Preview',
+                            onClick: () => onNavigateWorkflow('preview'),
+                          }
+                        : undefined,
+                    });
+                  } catch (err: unknown) {
+                    if (err instanceof BillingApiError) {
+                      openUpgradeModal('cover_letter', err.message);
+                    } else {
+                      pushToast({
+                        variant: 'error',
+                        message: isFrench
+                          ? 'Erreur lors de la génération de la lettre.'
+                          : 'Error generating cover letter.',
+                      });
+                    }
+                  } finally {
+                    setIsGeneratingCoverLetter(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] border border-accent-border dark:border-indigo-800 bg-accent-subtle/60 dark:bg-indigo-950/50 text-accent dark:text-indigo-300 text-xs font-medium hover:bg-accent-subtle dark:hover:bg-indigo-950 transition-colors disabled:opacity-60"
+              >
+                <AppIcon
+                  icon={isGeneratingCoverLetter ? Loader2 : coverLetterGeneratedRecently ? Check : Sparkles}
+                  size={14}
+                  className={isGeneratingCoverLetter ? 'animate-spin' : undefined}
+                />
+                <span>
+                  {isGeneratingCoverLetter
+                    ? isFrench
+                      ? 'Rédaction IA...'
+                      : 'Drafting with AI...'
+                    : coverLetterGeneratedRecently
+                    ? isFrench
+                      ? 'Lettre générée'
+                      : 'Cover letter generated'
+                    : isFrench
+                    ? 'Générer avec IA'
+                    : 'Generate with AI'}
+                </span>
+              </button>
+            </div>
+
+            {coverLetterMode === 'edit' ? (
+              <textarea
+                value={data.coverLetter || ''}
+                onChange={(e) => onChange({ ...data, coverLetter: e.target.value })}
+                rows={10}
+                className="w-full px-3 py-2.5 text-sm bg-white dark:bg-gray-850 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:ring-2 focus:ring-accent/40 font-sans resize-y"
+                placeholder={
+                  isFrench
+                    ? 'Votre lettre de motivation adaptée à cette offre apparaîtra ici...'
+                    : 'Your cover letter tailored to this job will appear here...'
+                }
+              />
+            ) : (
+              <div className="p-3.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/40 dark:bg-gray-850/60 min-h-[220px]">
+                {data.coverLetter ? (
+                  <MarkdownRenderer content={data.coverLetter} />
+                ) : (
+                  <span className="text-ink-muted dark:text-gray-500 italic text-xs">
+                    {isFrench ? 'Aucune lettre de motivation rédigée.' : 'No cover letter written.'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={lang} />}
     </div>
   );
