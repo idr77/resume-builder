@@ -22,6 +22,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-12** | 2026-12-14 | IA / Contexte CV & Tracker | Frontend (`aiContextBuilder`, `ApplicationDetail`, `AIChatWidget`, `OptimizationDashboard`) | Notes d'étapes d'entretien (et brouillons en cours de saisie) absentes des analyses IA, diagnostic ATS ignoré, divergences Cloud/Direct |
 | **BUG-13** | 2026-12-14 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Tableaux Markdown affichés en texte brut dans les réponses IA |
 | **BUG-12** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
+| **BUG-15** | 2026-12-15 | Frontend / UI | `App.tsx` (Header responsive) | Chevauchement du logo/sélecteur de version et débordement de la barre utilitaire au redimensionnement (`sm`/`md`) |
 
 ---
 

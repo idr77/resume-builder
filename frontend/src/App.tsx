@@ -820,10 +820,10 @@ function App({
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <h1 className="text-sm sm:text-[15px] font-semibold tracking-tight flex items-center gap-1.5 shrink-0 select-none">
             <span className="text-accent font-bold">ATS</span>
-            <span className="hidden sm:inline text-ink-primary dark:text-gray-100">ResumeBuilder</span>
+            <span className="hidden xl:inline text-ink-primary dark:text-gray-100">ResumeBuilder</span>
           </h1>
 
-          <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block shrink-0" />
+          <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden xl:block shrink-0" />
 
           {/* Version Trigger Button */}
           <button
@@ -833,7 +833,7 @@ function App({
             title={resumeData.language === 'fr' ? 'Gérer les versions de CV' : 'Manage CV versions'}
           >
             <AppIcon icon={FolderOpen} size={14} className="text-accent shrink-0" />
-            <span className="max-w-[100px] sm:max-w-[160px] truncate font-medium text-ink-primary dark:text-gray-100">
+            <span className="max-w-[90px] sm:max-w-[130px] xl:max-w-[160px] truncate font-medium text-ink-primary dark:text-gray-100">
               {activeVersion?.name || (resumeData.language === 'fr' ? 'CV actif' : 'Active CV')}
             </span>
             {activeVersion?.isLocked && (
@@ -851,7 +851,7 @@ function App({
         {/* Center: Desktop Segmented Control Workflow Modes */}
         <nav
           aria-label={resumeData.language === 'fr' ? 'Navigation principale' : 'Main navigation'}
-          className="hidden md:flex items-center bg-surface-subtle dark:bg-gray-850 p-1 rounded-xl border border-border-subtle dark:border-gray-800 gap-0.5 text-xs"
+          className="hidden md:flex items-center bg-surface-subtle dark:bg-gray-850 p-1 rounded-xl border border-border-subtle dark:border-gray-800 gap-0.5 text-xs shrink-0"
         >
           {workflowNavItems.map((item) => {
             const isActive = workflowTab === item.id;
@@ -860,15 +860,16 @@ function App({
                 key={item.id}
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
+                title={item.desktopLabel}
                 onClick={() => handleSelectWorkflowTab(item.id)}
-                className={`btn-press flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium cursor-pointer ${
+                className={`btn-press flex items-center gap-1.5 px-2 lg:px-3 py-1.5 rounded-lg font-medium cursor-pointer ${
                   isActive
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-[var(--shadow-card)] ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-card/60 dark:hover:bg-gray-800/50'
                 }`}
               >
                 <NavIcon tab={item.id} active={isActive} size={15} className="shrink-0" />
-                <span>{item.desktopLabel}</span>
+                <span className="hidden lg:inline">{item.desktopLabel}</span>
                 {item.showScoreBadge && atsResult.targetKeywords.length > 0 && (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[10px] leading-none font-semibold transition-colors duration-[var(--duration-fast)] ${
@@ -895,7 +896,7 @@ function App({
               title={resumeData.language === 'fr' ? 'Ouvrir le Centre d’Administration' : 'Open Admin Control Center'}
             >
               <AppIcon icon={Shield} size={12} />
-              <span className="hidden sm:inline">Admin</span>
+              <span className="hidden xl:inline">Admin</span>
             </button>
           )}
           {adminSimulateFree && (
@@ -934,7 +935,7 @@ function App({
           )}
           {/* UI Mode Switcher (Simple / Advanced) */}
           <div
-            className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
+            className="hidden sm:flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
             role="group"
             data-testid="ui-mode-selector"
             data-ui-mode={uiMode}
@@ -972,16 +973,16 @@ function App({
 
           {(!isSimpleMode || isTranslating) && (
             <>
-              <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden sm:block mx-0.5" />
+              <div className="h-4 w-px bg-border-subtle dark:bg-gray-800 hidden xl:block mx-0.5" />
               {isTranslating ? (
-                <span className="anim-section-enter flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
+                <span className="anim-section-enter hidden xl:flex items-center gap-1.5 text-accent bg-accent-subtle border border-accent-border px-2.5 py-1 rounded-[var(--radius-control)] text-xs">
                   <AppIcon icon={Loader2} size={13} className="animate-spin shrink-0" />
-                  <span className="hidden sm:inline">{t.translating}</span>
+                  <span className="hidden 2xl:inline">{t.translating}</span>
                 </span>
               ) : (
                 <div
                   data-testid="header-ai-translate"
-                  className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
+                  className="hidden xl:flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
                   title={t.translateResume}
                 >
                   <span className="text-ink-muted dark:text-gray-400 px-1.5 flex items-center text-[11px]">
