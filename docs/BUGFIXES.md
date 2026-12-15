@@ -21,6 +21,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-11** | 2026-12-13 | Sécurité / Frontend | Dépendances npm | Vulnérabilités connues dans des dépendances transitive du build, dont une critique |
 | **BUG-12** | 2026-12-14 | IA / Contexte CV & Tracker | Frontend (`aiContextBuilder`, `ApplicationDetail`, `AIChatWidget`, `OptimizationDashboard`) | Notes d'étapes d'entretien (et brouillons en cours de saisie) absentes des analyses IA, diagnostic ATS ignoré, divergences Cloud/Direct |
 | **BUG-13** | 2026-12-14 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Tableaux Markdown affichés en texte brut dans les réponses IA |
+| **BUG-12** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
 
 ---
 
@@ -111,3 +112,8 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Correctif :** Détection des en-têtes et lignes séparatrices Markdown dans `MarkdownRenderer.tsx` (`isTableRow`, `isTableSeparator`, `parseTableRow`, `parseTableAlignments`), rendu en `<table>` HTML responsive (`overflow-x-auto`) avec alignement des colonnes, styles clair/sombre contrastés et support du formatage inline (`**gras**`, `` `code` ``) dans les cellules.
 * **Garde-fou :** Tests Vitest et build TypeScript/Vite vérifiés après modification.
 
+### BUG-12 — Impossible d'installer l'application comme une PWA
+* **Symptôme :** Le navigateur ne proposait pas l'installation de ResumeBuilder en tant qu'application (PWA) sur desktop ou mobile.
+* **Cause racine :** Absence de fichier `manifest.webmanifest`, d'icônes PNG aux formats requis (`192x192` et `512x512`), de balises `<link rel="manifest">` / `<meta name="theme-color">` dans `frontend/index.html`, et de service worker enregistré.
+* **Correctif :** Ajout de `frontend/public/manifest.webmanifest`, génération des icônes `pwa-192x192.png` et `pwa-512x512.png`, ajout d'un service worker network-first (`frontend/public/sw.js`) ignorant les routes `/api/`, référencement dans `frontend/index.html` et enregistrement au chargement dans `frontend/src/main.tsx`.
+* **Garde-fou :** Vérifier la présence de `manifest.webmanifest`, `sw.js` et des icônes PNG dans `frontend/dist/` après `npm run build` ; tester l'installabilité PWA sous `/resume-builder/` et `/`.
