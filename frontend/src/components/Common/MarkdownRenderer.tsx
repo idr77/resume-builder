@@ -110,6 +110,17 @@ export default function MarkdownRenderer({ content, className = '' }: MarkdownRe
             continue;
           }
 
+          if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+            elements.push(
+              <hr
+                key={`hr-${i}-${index}`}
+                className="my-3 border-0 border-t border-border-subtle dark:border-gray-700/80"
+              />
+            );
+            i++;
+            continue;
+          }
+
           if (trimmed.startsWith('### ')) {
             const text = trimmed.slice(4);
             elements.push(
@@ -249,7 +260,7 @@ function parseTableAlignments(line: string): Array<'left' | 'center' | 'right'> 
 }
 
 function parseInlineStyles(text: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*.*?\*\*|`.*?`)/g);
+  const tokens = text.split(/(\*\*.*?\*\*|(?<!\*)\*(?!\s)(?:[^*\n]*?[^\s*])?\*(?!\*)|`.*?`)/g);
 
   return tokens.map((token, index) => {
     if (token.startsWith('**') && token.endsWith('**')) {
@@ -257,6 +268,13 @@ function parseInlineStyles(text: string): React.ReactNode[] {
         <strong key={`bold-${index}`} className="font-semibold text-ink-primary dark:text-white">
           {token.slice(2, -2)}
         </strong>
+      );
+    }
+    if (token.startsWith('*') && token.endsWith('*') && token.length > 2 && !token.startsWith('**')) {
+      return (
+        <em key={`italic-${index}`} className="italic">
+          {token.slice(1, -1)}
+        </em>
       );
     }
     if (token.startsWith('`') && token.endsWith('`')) {

@@ -24,6 +24,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-12** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
 | **BUG-15** | 2026-12-15 | Frontend / UI | `App.tsx` (Header responsive) | Chevauchement du logo/sélecteur de version et débordement de la barre utilitaire au redimensionnement (`sm`/`md`) |
 | **BUG-16** | 2026-12-15 | CI / Docker Compose | `.github/workflows/ci.yml` | Échec de `docker compose --env-file .env.example config --quiet` sur GitHub Actions (variables secrètes requises vides dans `.env.example`) |
+| **BUG-17** | 2026-12-15 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Séparateurs horizontaux (`---`) et italique (`*text*`) affichés en texte brut dans les réponses IA |
 
 ---
 
@@ -125,3 +126,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** `docker-compose.yml` impose la présence non vide (`:?`) de `SPRING_DATASOURCE_PASSWORD`, `APP_JWT_SECRET` et `AES_MASTER_KEY`, alors que `.env.example` les laisse volontairement vides pour ne pas contenir de secrets.
 * **Correctif :** Ajout d'un bloc `env:` dans l'étape `Validate docker-compose.yml with .env.example` de `.github/workflows/ci.yml` fournissant des valeurs factices de CI (`ci-dummy-password`, `ci-dummy-jwt-secret`, `ci-dummy-aes-key`) afin de valider la syntaxe sans exposer de secrets dans `.env.example` ni relâcher la contrainte `:?` de `docker-compose.yml`.
 * **Garde-fou :** Tester localement `SPRING_DATASOURCE_PASSWORD=ci-dummy-password APP_JWT_SECRET=ci-dummy-jwt-secret AES_MASTER_KEY=ci-dummy-aes-key docker compose --env-file .env.example config --quiet` avant de pousser toute modification sur `docker-compose.yml` ou `.env.example`.
+
+### BUG-17 — Séparateurs horizontaux (`---`) et italique (`*text*`) non rendus dans `MarkdownRenderer.tsx`
+* **Symptôme :** Les lignes `---` (et `***` / `___`) ainsi que les segments en italique `*text*` générés par l'assistant IA étaient affichés en texte brut.
+* **Cause racine :** `MarkdownRenderer.tsx` ne gérait pas les règles horizontales dans le parseur de blocs et `parseInlineStyles` ne découpait que `**gras**` et `` `code` ``.
+* **Correctif :** Ajout de la détection `/^(-{3,}|\*{3,}|_{3,})$/` rendue en `<hr />` avec bordure contrastée clair/sombre, et extension de `parseInlineStyles` pour prendre en charge `*text*` en `<em className="italic">` sans interférer avec `**gras**` ni les astérisques entourés d'espaces.
+* **Garde-fou :** Exécution de `npm test -- --run` (152 tests) et `npm run build` après modification.
