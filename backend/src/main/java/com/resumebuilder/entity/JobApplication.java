@@ -48,6 +48,10 @@ public class JobApplication {
     @Column(name = "resume_data_used")
     private Map<String, Object> resumeDataUsed;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "career_tracking")
+    private Map<String, Object> careerTracking;
+
     @Column(name = "resume_version_id", length = 100)
     private String resumeVersionId;
 
@@ -172,6 +176,14 @@ public class JobApplication {
 
     public void setResumeDataUsed(Map<String, Object> resumeDataUsed) {
         this.resumeDataUsed = resumeDataUsed;
+    }
+
+    public Map<String, Object> getCareerTracking() {
+        return careerTracking;
+    }
+
+    public void setCareerTracking(Map<String, Object> careerTracking) {
+        this.careerTracking = careerTracking;
     }
 
     public List<InterviewStep> getInterviewSteps() {

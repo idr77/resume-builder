@@ -177,6 +177,9 @@ public class ApplicationController {
         application.setSkillsDossierFileName((String) payload.get("skillsDossierFileName"));
         application.setSkillsDossierText((String) payload.get("skillsDossierText"));
         application.setResumeDataUsed((Map<String, Object>) payload.get("resumeDataUsed"));
+        if (payload.containsKey("careerTracking")) {
+            application.setCareerTracking((Map<String, Object>) payload.get("careerTracking"));
+        }
         application.setResumeVersionId((String) payload.get("resumeVersionId"));
         application.setNotes((String) payload.get("notes"));
         application.setCoverLetterText((String) payload.get("coverLetterText"));
