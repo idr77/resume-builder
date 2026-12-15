@@ -2,6 +2,7 @@ import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
 import type { OptimizationResult } from './atsOptimizer';
 import {
+  buildCareerTrackingContext,
   findCachedMatchingApplication,
   formatAtsDiagnosticSummary,
   formatCandidateProfileBlock,
@@ -482,7 +483,9 @@ export const buildAiChatSystemPrompt = (
     }
   }
 
-  const contextSections = [offerContext, atsDiagnosticBlock, matchedContextBlock]
+  const careerTrackingBlock = buildCareerTrackingContext(application, lang);
+
+  const contextSections = [offerContext, atsDiagnosticBlock, matchedContextBlock, careerTrackingBlock]
     .filter(Boolean)
     .join('\n\n');
 

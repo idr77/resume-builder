@@ -22,6 +22,7 @@ import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import {
   getApplicationStatusMeta,
 } from '../../utils/trackerHelpers';
+import { CareerTrackingCard } from './CareerTrackingCard';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -2232,6 +2233,22 @@ export default function ApplicationDetail({
               />
             )}
           </section>
+
+          {/* Post-hire Career Tracking (Pro feature for accepted applications) */}
+          {appStatus === 'accepted' && (
+            <CareerTrackingCard
+              application={application}
+              resumeData={application.resumeDataUsed || ({} as ResumeData)}
+              isFrench={isFrench}
+              onUpdateCareerTracking={(careerTracking) =>
+                onUpdate({
+                  ...application,
+                  status: appStatus,
+                  careerTracking,
+                })
+              }
+            />
+          )}
 
           {/* 3. Compensation Simulator & AI Estimator (Advanced Mode) */}
           {!isSimpleMode && (

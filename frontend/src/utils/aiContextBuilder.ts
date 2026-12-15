@@ -1491,3 +1491,163 @@ ${jobDescription}
 
   return { systemPrompt, userPrompt };
 };
+
+/**
+ * Formats post-hire career tracking data for an accepted `JobApplication` into a structured
+ * context block for AI chat conversations (career coaching, skill gaps, salary renegotiation).
+ */
+export const buildCareerTrackingContext = (
+  application: JobApplication | null | undefined,
+  language: 'en' | 'fr' = 'fr'
+): string => {
+  if (!application || application.status !== 'accepted' || !application.careerTracking) {
+    return '';
+  }
+
+  const ct = application.careerTracking;
+  const hasDeveloped = Array.isArray(ct.developedSkills) && ct.developedSkills.length > 0;
+  const hasToDevelop = Array.isArray(ct.skillsToDevelop) && ct.skillsToDevelop.length > 0;
+  const hasAchievements = Boolean(ct.achievements?.trim());
+  const hasNegNotes = Boolean(ct.salaryNegotiationNotes?.trim());
+  const hasReviewDate = Boolean(ct.nextReviewDate?.trim());
+
+  if (!hasDeveloped && !hasToDevelop && !hasAchievements && !hasNegNotes && !hasReviewDate) {
+    return '';
+  }
+
+  const isFr = language === 'fr';
+  const lines: string[] = [
+    isFr
+      ? `[SUIVI DE CARRIÈRE - POSTE ACCEPTÉ : ${application.roleTitle || 'Poste'} chez ${application.companyName || 'Entreprise'}]`
+      : `[CAREER TRACKING - ACCEPTED ROLE: ${application.roleTitle || 'Role'} at ${application.companyName || 'Company'}]`,
+  ];
+
+  if (application.contractType === 'freelance' && application.tjmOffer) {
+    lines.push(isFr ? `- TJM actuel : ${application.tjmOffer} €/jour` : `- Current TJM: ${application.tjmOffer} €/day`);
+  } else if (application.salaryOffer) {
+    lines.push(isFr ? `- Salaire actuel : ${application.salaryOffer} € brut/an` : `- Current Salary: ${application.salaryOffer} € gross/year`);
+  }
+
+  if (hasReviewDate) {
+    lines.push(isFr ? `- Prochaine échéance / bilan : ${ct.nextReviewDate}` : `- Next review date: ${ct.nextReviewDate}`);
+  }
+  if (hasDeveloped) {
+    lines.push(
+      isFr
+        ? `- Compétences développées en poste : ${ct.developedSkills.join(', ')}`
+        : `- Skills developed in role: ${ct.developedSkills.join(', ')}`
+    );
+  }
+  if (hasToDevelop) {
+    lines.push(
+      isFr
+        ? `- Compétences à développer / objectifs : ${ct.skillsToDevelop.join(', ')}`
+        : `- Skills to develop / goals: ${ct.skillsToDevelop.join(', ')}`
+    );
+  }
+  if (hasAchievements) {
+    lines.push(
+      isFr
+        ? `- Réalisations clés & impact :\n${ct.achievements!.trim()}`
+        : `- Key achievements & impact:\n${ct.achievements!.trim()}`
+    );
+  }
+  if (hasNegNotes) {
+    lines.push(
+      isFr
+        ? `- Notes & arguments de renégociation salariale :\n${ct.salaryNegotiationNotes!.trim()}`
+        : `- Salary renegotiation notes & arguments:\n${ct.salaryNegotiationNotes!.trim()}`
+    );
+  }
+
+  return lines.join('\n');
+};
+
+/**
+ * Builds prompts for AI-assisted salary/TJM renegotiation preparation on an accepted application.
+ */
+export const buildCareerNegotiationPrompt = (
+  application: JobApplication,
+  resumeData: ResumeData,
+  language: 'en' | 'fr' = 'fr'
+): AiPromptPair => {
+  const isFr = language === 'fr';
+  const cleanedResume = cleanResumeForAiPrompt(resumeData);
+  const careerCtx = buildCareerTrackingContext(application, language);
+
+  const systemPrompt = isFr
+    ? 'Vous êtes un coach carrière senior et expert en négociation salariale (CDI et Freelance/TJM) sur le marché tech & cadres.'
+    : 'You are a senior career coach and salary/rate negotiation expert for tech and executive roles.';
+
+  const userPrompt = isFr
+    ? `Prépare un plan concret de renégociation salariale / bilan annuel pour le poste accepté suivant.
+
+${careerCtx || `Poste : ${application.roleTitle} chez ${application.companyName}`}
+
+Profil résumé (JSON) :
+${JSON.stringify(cleanedResume)}
+
+Structure attendue en Markdown :
+1. **Positionnement & Fourchette Cible** (augmentation % ou nouveau TJM réaliste selon l'impact et le marché)
+2. **Argumentaire Chiffré** (basé uniquement sur les réalisations et compétences développées fournies)
+3. **Plan de Montée en Compétences** (comment valoriser les compétences à développer comme levier)
+4. **Script d'Entretien & Réponses aux Objections** (phrases concrètes à utiliser en réunion)`
+    : `Prepare a concrete salary/rate renegotiation and annual review plan for the following accepted role.
+
+${careerCtx || `Role: ${application.roleTitle} at ${application.companyName}`}
+
+Candidate Resume (JSON):
+${JSON.stringify(cleanedResume)}
+
+Expected Markdown structure:
+1. **Positioning & Target Range** (realistic % raise or new daily rate based on impact and market)
+2. **Quantified Business Case** (strictly grounded in provided achievements and developed skills)
+3. **Skill Growth Leverage** (how to frame skills to develop as future ROI)
+4. **Meeting Script & Objection Handling** (concrete phrases to use)`;
+
+  return { systemPrompt, userPrompt };
+};
+
+/**
+ * Builds prompts for estimating a candidate's market value (annual gross salary in CDI and daily rate / TJM in Freelance)
+ * from their CV/profile, optionally refined when an ATS target job description is present.
+ */
+export const buildProfileValueEstimatePrompt = (
+  resumeData: ResumeData,
+  options: { language?: 'en' | 'fr'; jobDescription?: string } = {}
+): AiPromptPair => {
+  const language = options.language ?? 'fr';
+  const isFr = language === 'fr';
+  const cleanedResume = cleanResumeForAiPrompt(resumeData);
+  const jobDesc = (options.jobDescription ?? resumeData.targetJobDescription ?? '').trim();
+
+  const systemPrompt = isFr
+    ? 'Vous êtes un cabinet de recrutement tech & executive et expert en rémunération (CDI brut annuel et Freelance TJM) sur le marché français et européen.'
+    : 'You are a tech & executive compensation specialist estimating annual gross salary (CDI) and freelance daily rate (TJM) in the European/French market.';
+
+  const userPrompt = isFr
+    ? `Estime la valeur marché actuelle de ce profil (Salaire annuel brut CDI ET TJM Freelance).
+- Offre d'emploi cible (ATS) : ${jobDesc ? 'OUI (affine l\'estimation par rapport à cette offre)' : 'NON (estimation basée uniquement sur le profil CV)'}
+${jobDesc ? `\nDescription de l'offre cible :\n${jobDesc}\n` : ''}
+CV du candidat (JSON) :
+${JSON.stringify(cleanedResume)}
+
+Format de réponse attendu en Markdown concis :
+- **Niveau détecté** : (Junior / Confirmé / Senior / Lead / Staff...)
+- **Salaire Annuel Brut (CDI)** : Fourchette Basse / Médiane / Haute (en k€)
+- **TJM Freelance** : Fourchette Basse / Médiane / Haute (en €/jour)
+${jobDesc ? '- **Ajustement Offre ATS** : Écart ou prime liée aux exigences spécifiques de l\'offre\n' : ''}- **3 Leviers pour augmenter cette valeur** : conseils concrets et actionnables`
+    : `Estimate the current market value of this profile (Annual Gross Salary AND Freelance Daily Rate / TJM).
+- Target ATS Job Description: ${jobDesc ? 'YES (refine the estimate against this job offer)' : 'NO (estimate based on CV profile only)'}
+${jobDesc ? `\nTarget Job Description:\n${jobDesc}\n` : ''}
+Candidate Resume (JSON):
+${JSON.stringify(cleanedResume)}
+
+Expected concise Markdown format:
+- **Detected Seniority**: (Junior / Mid / Senior / Lead / Staff...)
+- **Annual Gross Salary (CDI)**: Low / Median / High range (in k€)
+- **Freelance Daily Rate (TJM)**: Low / Median / High range (in €/day)
+${jobDesc ? '- **ATS Job Alignment**: Adjustment or premium based on the specific job requirements\n' : ''}- **3 Levers to Increase Value**: concrete actionable advice`;
+
+  return { systemPrompt, userPrompt };
+};

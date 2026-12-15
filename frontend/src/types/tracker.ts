@@ -36,4 +36,16 @@ export interface JobApplication {
   tjmExpectation?: number;
   tjmOffer?: number;
   salaryEstimateAiResult?: string;
+
+  // Post-hire career tracking (Pro feature for 'accepted' applications)
+  careerTracking?: CareerTrackingData;
+}
+
+export interface CareerTrackingData {
+  developedSkills: string[];
+  skillsToDevelop: string[];
+  achievements?: string;
+  salaryNegotiationNotes?: string;
+  nextReviewDate?: string;
+  aiNegotiationAdvice?: string;
 }

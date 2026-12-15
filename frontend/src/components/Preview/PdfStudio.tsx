@@ -20,6 +20,7 @@ import { EmptyState } from '../Common/EmptyState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { useAnimatedPresence, useTemporaryFlag } from '../../utils/useAnimatedPresence';
+import { ProfileValueEstimateCard } from './ProfileValueEstimateCard';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -328,9 +329,12 @@ export default function PdfStudio({
             />
           </div>
         ) : (
-          <PDFViewer width="100%" height="100%" className="border-none flex-1 min-h-[420px]">
-            {memoizedPdfDocument}
-          </PDFViewer>
+          <>
+            {previewTab === 'cv' && <ProfileValueEstimateCard resumeData={resumeData} />}
+            <PDFViewer width="100%" height="100%" className="border-none flex-1 min-h-[420px]">
+              {memoizedPdfDocument}
+            </PDFViewer>
+          </>
         )}
       </main>
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />}
