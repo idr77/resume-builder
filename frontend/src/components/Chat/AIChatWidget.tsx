@@ -93,7 +93,7 @@ export default function AIChatWidget({
   });
   const [inputMessage, setInputMessage] = useState('');
   const [lastUserPrompt, setLastUserPrompt] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loadingSessions, setLoadingSessions] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(initialError);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('gemini_api_key') || '');
@@ -107,6 +107,8 @@ export default function AIChatWidget({
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [chatSessions, setChatSessions] = useState<Array<{ id: string; title: string; updatedAt: string }>>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const loading = Boolean(loadingSessions[activeSessionId ?? '__local__']);
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const {
@@ -146,9 +148,10 @@ export default function AIChatWidget({
         setChatSessions(sessions);
         if (sessions.length > 0) {
           const firstId = sessions[0].id;
+          activeSessionIdRef.current = firstId;
           setActiveSessionId(firstId);
           const serverMsgs = await apiService.getChatMessages(firstId);
-          if (!cancelled && serverMsgs.length > 0) {
+          if (!cancelled && activeSessionIdRef.current === firstId && serverMsgs.length > 0) {
             setMessages(
               serverMsgs.map((m) => ({
                 id: m.id,
@@ -169,11 +172,13 @@ export default function AIChatWidget({
   }, []);
 
   const handleSelectSession = async (sessionId: string) => {
+    activeSessionIdRef.current = sessionId;
     setActiveSessionId(sessionId);
     setError(null);
     setConfirmClear(false);
     try {
       const serverMsgs = await apiService.getChatMessages(sessionId);
+      if (activeSessionIdRef.current !== sessionId) return;
       setMessages(
         serverMsgs.map((m) => ({
           id: m.id,
@@ -188,21 +193,24 @@ export default function AIChatWidget({
   };
 
   const handleNewChatSession = async () => {
+    activeSessionIdRef.current = null;
+    setActiveSessionId(null);
     setError(null);
     setConfirmClear(false);
     setMessages([]);
     sessionStorage.removeItem(STORAGE_KEY);
     if (!apiService.isLoggedIn()) {
-      setActiveSessionId(null);
       return;
     }
     try {
       const created = await apiService.createChatSession();
       setChatSessions((prev) => [created, ...prev]);
-      setActiveSessionId(created.id);
+      if (activeSessionIdRef.current === null) {
+        activeSessionIdRef.current = created.id;
+        setActiveSessionId(created.id);
+      }
     } catch (err) {
       console.warn('Could not create new chat session:', err);
-      setActiveSessionId(null);
     }
   };
 
@@ -350,7 +358,8 @@ export default function AIChatWidget({
       ...(messageAttachments ? { attachments: messageAttachments } : {}),
     };
 
-    const newHistory = [...messages, userMsg];
+    const historyBeforeSend = messages;
+    const newHistory = [...historyBeforeSend, userMsg];
     setMessages(newHistory);
     setInputMessage('');
     if (!customPrompt) {
@@ -359,15 +368,41 @@ export default function AIChatWidget({
     }
     setError(null);
     setConfirmClear(false);
-    setLoading(true);
+
+    const isCloud = apiService.isLoggedIn();
+    let targetSessionId = activeSessionIdRef.current;
+
+    if (isCloud && !targetSessionId) {
+      try {
+        const created = await apiService.createChatSession();
+        targetSessionId = created.id;
+        setChatSessions((prev) => [created, ...prev]);
+        if (activeSessionIdRef.current === null) {
+          activeSessionIdRef.current = targetSessionId;
+          setActiveSessionId(targetSessionId);
+        }
+      } catch (createErr) {
+        console.warn('Could not create chat session before sending:', createErr);
+      }
+    }
+
+    const targetKey = targetSessionId ?? '__local__';
+    setLoadingSessions((prev) => ({ ...prev, [targetKey]: true }));
 
     try {
-      const isCloud = apiService.isLoggedIn();
+      if (isCloud && targetSessionId) {
+        try {
+          await apiService.appendChatMessage(targetSessionId, 'user', textToSend);
+        } catch (syncErr) {
+          console.warn('Could not persist user chat message to cloud:', syncErr);
+        }
+      }
+
       const reply = await sendAiChatMessage({
         resumeData,
         application: selectedApplication,
         atsResult,
-        history: messages,
+        history: historyBeforeSend,
         userMessage: textToSend,
         attachments: attachmentsToSend,
         apiKey: apiKey.trim(),
@@ -383,23 +418,17 @@ export default function AIChatWidget({
         timestamp: new Date().toISOString(),
       };
 
-      setMessages([...newHistory, assistantMsg]);
+      if (activeSessionIdRef.current === targetSessionId) {
+        setMessages([...newHistory, assistantMsg]);
+      }
 
-      if (isCloud) {
+      if (isCloud && targetSessionId) {
         try {
-          let sessionId = activeSessionId;
-          if (!sessionId) {
-            const created = await apiService.createChatSession();
-            sessionId = created.id;
-            setActiveSessionId(sessionId);
-            setChatSessions((prev) => [created, ...prev]);
-          }
-          await apiService.appendChatMessage(sessionId, 'user', textToSend);
-          await apiService.appendChatMessage(sessionId, 'assistant', reply);
+          await apiService.appendChatMessage(targetSessionId, 'assistant', reply);
           const refreshed = await apiService.listChatSessions();
           setChatSessions(refreshed);
         } catch (syncErr) {
-          console.warn('Could not persist chat messages to cloud:', syncErr);
+          console.warn('Could not persist assistant chat message to cloud:', syncErr);
         }
       }
     } catch (err: any) {
@@ -409,14 +438,20 @@ export default function AIChatWidget({
           err.message
         );
       }
-      setError(
-        err.message ||
-          (isFr
-            ? "Une erreur est survenue lors de l'appel IA."
-            : 'An error occurred while calling the AI.')
-      );
+      if (activeSessionIdRef.current === targetSessionId) {
+        setError(
+          err.message ||
+            (isFr
+              ? "Une erreur est survenue lors de l'appel IA."
+              : 'An error occurred while calling the AI.')
+        );
+      }
     } finally {
-      setLoading(false);
+      setLoadingSessions((prev) => {
+        const next = { ...prev };
+        delete next[targetKey];
+        return next;
+      });
     }
   };
 

@@ -164,3 +164,13 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   2. Unification de `ImportModal.tsx` (remplaçant à la fois l'ancien import MVP et `ImportDossierModal.tsx`) dans `App.tsx` et `ResumeForm.tsx`.
   3. Renommage du champ `detailedDescription` en « Contexte (Dossier de compétences) » dans `ResumeForm.tsx`, et suppression de la copie de `exp.description` dans `DossierCompetencesPDFTemplate.tsx` dès lors que des `missions` détaillées sont renseignées.
 * **Garde-fou :** Suite de tests Vitest (`aiDocumentImportService.test.ts`, `modalSystem.test.ts` — 171 tests) et build TypeScript + Vite vérifiés.
+
+### BUG-23 — Perte et mélange de messages dans le Chat IA lors du changement de conversation
+* **Symptôme :** Lorsqu'un utilisateur change de conversation (ou clique sur « Nouvelle conversation ») pendant que l'IA est en train de répondre, la réponse de l'ancienne conversation écrase les messages de la nouvelle conversation à l'écran, et les messages peuvent être sauvegardés dans la mauvaise session ou perdus.
+* **Cause racine :** `handleSendMessage` dans `AIChatWidget.tsx` capturait `messages` et lisait `activeSessionId` depuis une closure React obsolète après `await sendAiChatMessage(...)`, puis appelait `setMessages([...newHistory, assistantMsg])` sans vérifier si l'utilisateur avait changé de session entre-temps. De plus, `handleSelectSession` ne vérifiait pas si une sélection plus récente avait eu lieu avant de résoudre `getChatMessages`, et l'état `loading` était global au widget plutôt que par session.
+* **Correctif :**
+  * Ajout de `activeSessionIdRef` synchronisé immédiatement lors de toute sélection/création de session.
+  * Isolation des requêtes en vol par `targetSessionId` : création de la session cloud avant l'appel IA si nécessaire, persistance immédiate du message utilisateur, et mise à jour de `messages` / `error` uniquement si `activeSessionIdRef.current === targetSessionId`.
+  * Remplacement de `loading` global par `loadingSessions` indexé par session (`sessionId ?? '__local__'`).
+  * Garde sur `handleSelectSession` pour ignorer les réponses réseau obsolètes.
+* **Garde-fou :** Toujours lier les opérations asynchrones d'une conversation à son `targetSessionId` capturé au départ et comparer à `activeSessionIdRef.current` avant toute mutation d'état UI.
