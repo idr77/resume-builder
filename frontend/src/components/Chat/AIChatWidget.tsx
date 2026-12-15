@@ -105,6 +105,8 @@ export default function AIChatWidget({
   const [pendingAttachments, setPendingAttachments] = useState<ProcessedChatAttachment[]>([]);
   const [attaching, setAttaching] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [chatSessions, setChatSessions] = useState<Array<{ id: string; title: string; updatedAt: string }>>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const {
@@ -132,6 +134,77 @@ export default function AIChatWidget({
       window.removeEventListener(AI_ECO_MODE_CHANGED_EVENT, syncSettings);
     };
   }, []);
+
+  // Load persisted cloud chat sessions when authenticated
+  useEffect(() => {
+    if (!apiService.isLoggedIn()) return;
+    let cancelled = false;
+    apiService
+      .listChatSessions()
+      .then(async (sessions) => {
+        if (cancelled) return;
+        setChatSessions(sessions);
+        if (sessions.length > 0) {
+          const firstId = sessions[0].id;
+          setActiveSessionId(firstId);
+          const serverMsgs = await apiService.getChatMessages(firstId);
+          if (!cancelled && serverMsgs.length > 0) {
+            setMessages(
+              serverMsgs.map((m) => ({
+                id: m.id,
+                role: m.role === 'assistant' ? 'assistant' : 'user',
+                content: m.content,
+                timestamp: m.createdAt,
+              }))
+            );
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('Could not load cloud chat sessions:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSelectSession = async (sessionId: string) => {
+    setActiveSessionId(sessionId);
+    setError(null);
+    setConfirmClear(false);
+    try {
+      const serverMsgs = await apiService.getChatMessages(sessionId);
+      setMessages(
+        serverMsgs.map((m) => ({
+          id: m.id,
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: m.content,
+          timestamp: m.createdAt,
+        }))
+      );
+    } catch (err) {
+      console.warn('Could not load session messages:', err);
+    }
+  };
+
+  const handleNewChatSession = async () => {
+    setError(null);
+    setConfirmClear(false);
+    setMessages([]);
+    sessionStorage.removeItem(STORAGE_KEY);
+    if (!apiService.isLoggedIn()) {
+      setActiveSessionId(null);
+      return;
+    }
+    try {
+      const created = await apiService.createChatSession();
+      setChatSessions((prev) => [created, ...prev]);
+      setActiveSessionId(created.id);
+    } catch (err) {
+      console.warn('Could not create new chat session:', err);
+      setActiveSessionId(null);
+    }
+  };
 
   // Save messages to sessionStorage
   useEffect(() => {
@@ -311,6 +384,24 @@ export default function AIChatWidget({
       };
 
       setMessages([...newHistory, assistantMsg]);
+
+      if (isCloud) {
+        try {
+          let sessionId = activeSessionId;
+          if (!sessionId) {
+            const created = await apiService.createChatSession();
+            sessionId = created.id;
+            setActiveSessionId(sessionId);
+            setChatSessions((prev) => [created, ...prev]);
+          }
+          await apiService.appendChatMessage(sessionId, 'user', textToSend);
+          await apiService.appendChatMessage(sessionId, 'assistant', reply);
+          const refreshed = await apiService.listChatSessions();
+          setChatSessions(refreshed);
+        } catch (syncErr) {
+          console.warn('Could not persist chat messages to cloud:', syncErr);
+        }
+      }
     } catch (err: any) {
       if (err instanceof BillingApiError) {
         openUpgradeModal(
@@ -581,6 +672,40 @@ export default function AIChatWidget({
               </button>
             </div>
           </div>
+
+          {/* Multi-chat session bar (Cloud) */}
+          {apiService.isLoggedIn() && (
+            <div className="px-3 py-1.5 bg-surface-subtle/70 dark:bg-gray-900/70 border-b border-border-subtle dark:border-gray-800 flex items-center gap-2 shrink-0">
+              <select
+                value={activeSessionId || ''}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    handleSelectSession(e.target.value);
+                  }
+                }}
+                aria-label={isFr ? 'Sélectionner une conversation' : 'Select conversation'}
+                className="flex-1 min-w-0 text-xs px-2 py-1 rounded-[var(--radius-control)] bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 focus:outline-none focus:ring-1 focus:ring-accent"
+              >
+                {chatSessions.length === 0 ? (
+                  <option value="">{isFr ? 'Nouvelle conversation' : 'New conversation'}</option>
+                ) : (
+                  chatSessions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))
+                )}
+              </select>
+              <button
+                type="button"
+                onClick={handleNewChatSession}
+                title={isFr ? 'Nouveau chat' : 'New chat'}
+                className="px-2 py-1 rounded-[var(--radius-control)] text-xs font-medium bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-750 transition-colors cursor-pointer shrink-0"
+              >
+                + {isFr ? 'Nouveau' : 'New'}
+              </button>
+            </div>
+          )}
 
           {/* Inline Key Configuration Alert */}
           {(showKeyInput || !hasApiKey) && (

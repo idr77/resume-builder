@@ -555,6 +555,88 @@ class ApiService {
     }
     return data.response;
   }
+
+  async listChatSessions(): Promise<Array<{ id: string; title: string; createdAt: string; updatedAt: string }>> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions`, {
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de charger les conversations');
+    }
+    return Array.isArray(data) ? data : [];
+  }
+
+  async createChatSession(title?: string): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(title ? { title } : {}),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de créer la conversation');
+    }
+    return data;
+  }
+
+  async getChatMessages(sessionId: string): Promise<Array<{ id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string }>> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages`, {
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de charger les messages');
+    }
+    return Array.isArray(data) ? data : [];
+  }
+
+  async appendChatMessage(
+    sessionId: string,
+    role: 'user' | 'assistant',
+    content: string
+  ): Promise<{ id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string }> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ role, content }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible d\'enregistrer le message');
+    }
+    return data;
+  }
+
+  async renameChatSession(sessionId: string, title: string): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}`, {
+      method: 'PATCH',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ title }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de renommer la conversation');
+    }
+    return data;
+  }
+
+  async deleteChatSession(sessionId: string): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) {
+      const data = await this.parseJsonSafe(response);
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de supprimer la conversation');
+    }
+  }
 }
 
 export const apiService = new ApiService();
