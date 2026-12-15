@@ -7,7 +7,7 @@ import SettingsModal from './components/Form/SettingsModal';
 import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
-import { compressImage } from './utils/imageCompressor';
+import { tryParseResumeJsonImport } from './utils/aiDocumentImportService';
 import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown, Shield, Eye } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
 import { UpgradeModal } from './components/Billing/UpgradeModal';
@@ -482,93 +482,36 @@ function App({
 
   const atsResult = useMemo(() => analyzeResumeMatch(resumeData, aiKeywords), [resumeData, aiKeywords]);
 
-  const handleImport = async (text: string) => {
+  const handleApplyImportedResume = (
+    nextResume: ResumeData,
+    _stats?: unknown,
+    isJsonImport?: boolean
+  ) => {
     const isFr = resumeData.language === 'fr';
-    if (!text.trim()) {
-      pushToast({
-        variant: 'warning',
-        message: isFr ? 'Aucun texte à importer' : 'No text to import',
-      });
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object' && parsed.personalInfo) {
-        // Automatically compress photoUrl if it's a large Base64 string in the imported JSON CV
-        let photoUrl = parsed.personalInfo.photoUrl;
-        if (photoUrl && photoUrl.startsWith('data:image/') && photoUrl.length > 70000) {
-          try {
-            console.log("Compressing large base64 photoUrl from imported JSON CV...");
-            photoUrl = await compressImage(photoUrl);
-          } catch (err) {
-            console.error("Failed to compress imported photoUrl:", err);
-          }
-        }
-
-        const nextData: ResumeData = {
-          ...resumeData,
-          ...parsed,
-          personalInfo: {
-            ...parsed.personalInfo,
-            photoUrl: photoUrl
-          },
-          language: resumeData.language
-        };
-        setResumeData(nextData);
-        setDebouncedResumeData(nextData);
-        pushToast({
-          variant: 'success',
-          message: isFr ? 'CV JSON importé avec succès' : 'JSON CV imported successfully',
-          description: isFr
-            ? 'Vérifiez vos rubriques ou lancez un matching ATS.'
-            : 'Review your sections or run ATS matching.',
-          action: {
-            label: isFr ? 'Matching ATS' : 'ATS Matching',
-            onClick: () => handleSelectWorkflowTab('ats'),
-          },
-        });
-        return;
-      }
-    } catch (e) {
-      // Not JSON, fallback to existing naive heuristic
-    }
-
-    // MVP Heuristic: Extract first line as Name, look for emails, and set rest as summary.
-    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-    if (!lines.length) return;
-    
-    let fullName = lines[0] || resumeData.personalInfo.fullName;
-    let email = resumeData.personalInfo.email;
-    let summaryParts = [];
-    
-    // Simple email regex test
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    
-    for (let i = 1; i < lines.length; i++) {
-        if (emailRegex.test(lines[i])) {
-            email = lines[i];
-        } else {
-            summaryParts.push(lines[i]);
-        }
-    }
-
-    setResumeData({
-      ...resumeData,
-      personalInfo: { ...resumeData.personalInfo, fullName, email },
-      summary: summaryParts.join('\n') || resumeData.summary
-    });
+    const previousResume = resumeData;
+    setResumeData(nextResume);
+    setDebouncedResumeData(nextResume);
     pushToast({
       variant: 'success',
-      message: isFr ? 'CV importé avec succès' : 'CV imported successfully',
+      message: isJsonImport
+        ? isFr
+          ? 'CV JSON importé avec succès'
+          : 'JSON CV imported successfully'
+        : isFr
+          ? 'CV / Dossier importé avec succès via l’IA'
+          : 'CV / Dossier imported successfully with AI',
       description: isFr
-        ? 'Complétez les sections puis testez le matching ATS.'
-        : 'Complete your sections and test ATS matching.',
+        ? 'Vérifiez vos rubriques ou lancez un matching ATS.'
+        : 'Review your sections or run ATS matching.',
       action: {
         label: isFr ? 'Matching ATS' : 'ATS Matching',
         onClick: () => handleSelectWorkflowTab('ats'),
       },
-    });
+      onUndo: () => {
+        setResumeData(previousResume);
+        setDebouncedResumeData(previousResume);
+      },
+    } as Parameters<typeof pushToast>[0]);
   };
 
   const handleExport = () => {
@@ -688,10 +631,21 @@ function App({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const text = event.target?.result;
       if (typeof text === 'string') {
-        handleImport(text);
+        const parsed = await tryParseResumeJsonImport(text, resumeData);
+        if (parsed) {
+          handleApplyImportedResume(parsed, undefined, true);
+        } else {
+          pushToast({
+            variant: 'error',
+            message:
+              resumeData.language === 'fr'
+                ? 'Fichier JSON invalide'
+                : 'Invalid JSON file',
+          });
+        }
       }
     };
     reader.readAsText(file);
@@ -1351,7 +1305,8 @@ function App({
       <ImportModal 
         isOpen={showImportOpen} 
         onClose={() => setShowImportOpen(false)} 
-        onImport={handleImport} 
+        currentResume={resumeData}
+        onApplyResume={handleApplyImportedResume} 
         language={resumeData.language} 
       />
       

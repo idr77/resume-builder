@@ -19,7 +19,7 @@ import {
 import { getTranslation } from '../../i18n/translations';
 import AIRewriteModal from './AIRewriteModal';
 import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
-import ImportDossierModal from './ImportDossierModal';
+import ImportModal from './ImportModal';
 import { parseTechnicalEnvironmentTags } from '../../utils/dossierMarkdownParser';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
@@ -351,7 +351,7 @@ export default function ResumeForm({
           className="btn-press inline-flex justify-center items-center gap-2 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
         >
           <AppIcon icon={FileText} size={16} className="text-accent" />
-          <span>{isFr ? 'Importer un DC' : 'Import Dossier'}</span>
+          <span>{isFr ? 'Importer CV / DC (IA)' : 'Import CV / Dossier (AI)'}</span>
         </button>
       </div>
 
@@ -805,8 +805,8 @@ export default function ResumeForm({
                             <div>
                               <label className={LABEL_CLASS}>
                                 {isFr
-                                  ? 'Description détaillée (remplace la description concise dans le DC)'
-                                  : 'Detailed description (used in Skills Dossier)'}
+                                  ? 'Contexte (Dossier de compétences)'
+                                  : 'Context (Skills Dossier)'}
                               </label>
                               <textarea
                                 value={exp.detailedDescription || ''}
@@ -816,8 +816,8 @@ export default function ResumeForm({
                                 rows={3}
                                 placeholder={
                                   isFr
-                                    ? 'Contexte, enjeux, réalisations détaillées...'
-                                    : 'Context, challenges, detailed achievements...'
+                                    ? 'Contexte de la mission, équipe, enjeux, périmètre...'
+                                    : 'Mission context, team, scope, challenges...'
                                 }
                                 className={`${TEXTAREA_CLASS} resize-y`}
                               />
@@ -2011,29 +2011,36 @@ export default function ResumeForm({
           handleFieldChange('skills', items.map((name, i) => ({ id: `sk-${i}`, name: name.trim() })));
         }}
       />
-      <ImportDossierModal
+      <ImportModal
         isOpen={importDossierOpen}
         onClose={() => setImportDossierOpen(false)}
         currentResume={data}
-        onImport={(nextResume, stats) => {
+        language={data.language}
+        onApplyResume={(nextResume, stats, isJsonImport) => {
           const previousResume = data;
           setLastDossierBackup(previousResume);
           onChange(nextResume);
-          const totalChanges =
-            stats.experiencesUpdated +
-            stats.experiencesAdded +
-            stats.skillsAdded +
-            stats.functionalSkillsAdded +
-            stats.projectsAdded +
-            stats.educationAdded +
-            stats.languagesAdded +
-            (stats.summaryUpdated ? 1 : 0) +
-            (stats.yearsUpdated ? 1 : 0);
+          const totalChanges = stats
+            ? stats.experiencesUpdated +
+              stats.experiencesAdded +
+              stats.skillsAdded +
+              stats.dossierSkillsAdded +
+              stats.functionalSkillsAdded +
+              stats.projectsAdded +
+              stats.educationAdded +
+              stats.languagesAdded +
+              (stats.summaryUpdated ? 1 : 0) +
+              (stats.yearsUpdated ? 1 : 0)
+            : 0;
           pushToast({
             variant: 'success',
-            message: isFr
-              ? `Dossier de compétences importé (${totalChanges} élément(s) mis à jour ou ajouté(s)).`
-              : `Skills dossier imported (${totalChanges} item(s) updated or added).`,
+            message: isJsonImport
+              ? isFr
+                ? 'CV JSON importé avec succès.'
+                : 'JSON CV imported successfully.'
+              : isFr
+                ? `CV / Dossier importé via l'IA (${totalChanges} élément(s) mis à jour ou ajouté(s)).`
+                : `CV / Dossier imported via AI (${totalChanges} item(s) updated or added).`,
             action: {
               label: isFr ? 'Annuler' : 'Undo',
               onClick: () => onChange(previousResume),

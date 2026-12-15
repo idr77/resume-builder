@@ -99,7 +99,8 @@ describe('Unified Modal System (US-F16)', () => {
           React.createElement(ImportModal, {
             isOpen: true,
             onClose: () => {},
-            onImport: () => {},
+            currentResume: initialResumeState,
+            onApplyResume: () => {},
             language: 'fr',
           })
         ),

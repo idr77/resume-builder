@@ -227,9 +227,17 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                   </Text>
                 </View>
                 {exp.location ? <Text style={styles.itemSub}>{exp.location}</Text> : null}
-                {(exp.detailedDescription || exp.description) ? (
-                  <Text style={styles.paragraph}>{exp.detailedDescription || exp.description}</Text>
-                ) : null}
+                {(() => {
+                  const hasDetailedMissions = Boolean(exp.missions && exp.missions.length > 0);
+                  const contextOrFallback = exp.detailedDescription?.trim()
+                    ? exp.detailedDescription
+                    : !hasDetailedMissions
+                      ? exp.description
+                      : '';
+                  return contextOrFallback ? (
+                    <Text style={styles.paragraph}>{contextOrFallback}</Text>
+                  ) : null;
+                })()}
                 {exp.technicalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text style={styles.envLabel}>

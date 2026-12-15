@@ -25,6 +25,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-15** | 2026-12-15 | Frontend / UI | `App.tsx` (Header responsive) | Chevauchement du logo/sélecteur de version et débordement de la barre utilitaire au redimensionnement (`sm`/`md`) |
 | **BUG-16** | 2026-12-15 | CI / Docker Compose | `.github/workflows/ci.yml` | Échec de `docker compose --env-file .env.example config --quiet` sur GitHub Actions (variables secrètes requises vides dans `.env.example`) |
 | **BUG-17** | 2026-12-15 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Séparateurs horizontaux (`---`) et italique (`*text*`) affichés en texte brut dans les réponses IA |
+| **BUG-22** | 2026-12-15 | Import IA / DC PDF | Frontend (`aiDocumentImportService.ts`, `ImportModal.tsx`, `ResumeForm.tsx`, `DossierCompetencesPDFTemplate.tsx`) | Remplacement de l'import MVP et du parsing DC regex par un import unifié CV/DC par IA, champ renommé en « Contexte », et pas de copie de `exp.description` dans le PDF DC si des missions existent |
 
 ---
 
@@ -150,3 +151,16 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** `isStandaloneBoldHeading` n'acceptait pas de texte après `:` sur la même ligne.
 * **Correctif :** Ajout de `splitTopLevelTasks` (découpage sur `,` et `;` hors parenthèses), détection des lignes `* **Titre** (outils/période) : ...` dans `parseDossierMarkdown`, et bascule de `Points clés : ...` vers le contexte de l'expérience.
 * **Garde-fou :** Test unitaire anonymisé dans `frontend/src/utils/__tests__/dossierMarkdownParser.test.ts`.
+
+### BUG-22 — Remplacement du parsing code fragile (MVP & DC) par un import unifié CV/DC par IA + correction Contexte DC PDF
+* **Symptôme :**
+  1. Le parsing par expressions régulières des Dossiers de Compétences (`ImportDossierModal` / `dossierMarkdownParser`) et l'import rapide heuristique (`MVP`) échouaient sur des documents réels hétérogènes (PDF, Word, Markdown, texte libre).
+  2. Dans le PDF du Dossier de Compétences (`DossierCompetencesPDFTemplate.tsx`), lorsque le champ `detailedDescription` était vide mais que des `missions` détaillées existaient, le PDF copiait inutilement la description concise du CV (`exp.description`). De plus, le libellé « Description détaillée » prêtait à confusion avec les missions.
+* **Cause racine :**
+  1. Impossibilité de couvrir tous les formats de CV et DC avec des heuristiques statiques.
+  2. Fallback `exp.detailedDescription || exp.description` sans vérifier `exp.missions?.length`.
+* **Correctif :**
+  1. Création de `aiDocumentImportService.ts` (extraction texte `.pdf`, `.docx`, `.md`, `.txt`, `.json` + structuration JSON via LLM Cloud `proxyLlm` ou Gemini BYOK + fusion non destructive ou remplacement complet).
+  2. Unification de `ImportModal.tsx` (remplaçant à la fois l'ancien import MVP et `ImportDossierModal.tsx`) dans `App.tsx` et `ResumeForm.tsx`.
+  3. Renommage du champ `detailedDescription` en « Contexte (Dossier de compétences) » dans `ResumeForm.tsx`, et suppression de la copie de `exp.description` dans `DossierCompetencesPDFTemplate.tsx` dès lors que des `missions` détaillées sont renseignées.
+* **Garde-fou :** Suite de tests Vitest (`aiDocumentImportService.test.ts`, `modalSystem.test.ts` — 171 tests) et build TypeScript + Vite vérifiés.

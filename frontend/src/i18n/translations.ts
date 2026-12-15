@@ -5,7 +5,7 @@ export const translations = {
     app: {
       title: 'ResumeT3ch',
       subtitle: 'Fill in your details below. Preview updates automatically.',
-      quickImport: '✨ Quick Import Text (MVP)',
+      quickImport: 'Import CV / Dossier (AI)',
       livePreview: 'Live Preview',
       downloadPdf: 'Download PDF',
       generatingPdf: 'Generating PDF...',
@@ -123,7 +123,7 @@ export const translations = {
     app: {
       title: 'ResumeT3ch',
       subtitle: 'Remplissez vos informations ci-dessous. L\'aperçu se met à jour automatiquement.',
-      quickImport: '✨ Import Rapide (MVP)',
+      quickImport: 'Importer CV / DC (IA)',
       livePreview: 'Aperçu en direct',
       downloadPdf: 'Télécharger le PDF',
       generatingPdf: 'Génération en cours...',
