@@ -809,12 +809,31 @@ export function mergeDossierIntoResume(
   }
   stats.projectsAdded = addedProjects.length;
 
-  // Merge education (fuzzy match on degree to avoid duplicates)
+  // Merge education (fuzzy match on degree, school+year, or year+keyword overlap to avoid duplicates)
+  const isSameEducation = (
+    existing: Education,
+    incoming: ParsedDossierResult['education'][number]
+  ): boolean => {
+    if (isFuzzyMatch(existing.degree, incoming.degree)) return true;
+    const sameEndYear =
+      Boolean(existing.endDate && incoming.endDate) &&
+      (existing.endDate.includes(incoming.endDate) || incoming.endDate.includes(existing.endDate));
+    if (sameEndYear) {
+      if (existing.school && incoming.school && isFuzzyMatch(existing.school, incoming.school)) {
+        return true;
+      }
+      const existingTokens = new Set(normKey(existing.degree).split(' ').filter((w) => w.length >= 4));
+      const incomingTokens = normKey(incoming.degree).split(' ').filter((w) => w.length >= 4);
+      if (incomingTokens.some((t) => existingTokens.has(t))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const addedEdu: Education[] = [];
   for (const e of parsed.education) {
-    const alreadyExists = current.education.some((existing) =>
-      isFuzzyMatch(existing.degree, e.degree)
-    );
+    const alreadyExists = current.education.some((existing) => isSameEducation(existing, e));
     if (!alreadyExists) {
       addedEdu.push({
         id: `edu-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
