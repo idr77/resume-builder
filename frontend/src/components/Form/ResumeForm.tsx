@@ -370,6 +370,19 @@ export default function ResumeForm({
             </div>
             <div className="col-span-2 sm:col-span-1">
               <label className={LABEL_CLASS}>
+                {isFr ? "Années d'expérience (DC)" : 'Years of experience (DC)'}
+              </label>
+              <input
+                type="text"
+                name="yearsOfExperience"
+                value={data.personalInfo.yearsOfExperience || ''}
+                onChange={handlePersonalInfoChange}
+                placeholder={isFr ? 'ex: 9 ans' : 'e.g. 9 years'}
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <label className={LABEL_CLASS}>
                 {t.email} <span className="text-status-danger">*</span>
               </label>
               <input
@@ -663,6 +676,62 @@ export default function ResumeForm({
                       <AppIcon icon={Sparkles} size={13} />
                       <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
                     </button>
+
+                    <div className="mt-3.5 pt-3 border-t border-border-subtle dark:border-gray-800 space-y-2.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted dark:text-gray-400">
+                        {isFr ? 'Dossier de compétences (optionnel)' : 'Skills Dossier (optional)'}
+                      </p>
+                      <div>
+                        <label className={LABEL_CLASS}>
+                          {isFr
+                            ? 'Description détaillée (remplace la description concise dans le DC)'
+                            : 'Detailed description (used in Skills Dossier)'}
+                        </label>
+                        <textarea
+                          value={exp.detailedDescription || ''}
+                          onChange={(e) =>
+                            updateArrayItem('experience', exp.id, { detailedDescription: e.target.value })
+                          }
+                          rows={3}
+                          placeholder={
+                            isFr
+                              ? 'Contexte, enjeux, réalisations détaillées...'
+                              : 'Context, challenges, detailed achievements...'
+                          }
+                          className={`${TEXTAREA_CLASS} resize-y`}
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            {isFr ? 'Environnement technique' : 'Technical environment'}
+                          </label>
+                          <input
+                            type="text"
+                            value={exp.technicalEnvironment || ''}
+                            onChange={(e) =>
+                              updateArrayItem('experience', exp.id, { technicalEnvironment: e.target.value })
+                            }
+                            placeholder={isFr ? 'Java 17, Spring Boot, Docker...' : 'Java 17, Spring Boot, Docker...'}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                        <div>
+                          <label className={LABEL_CLASS}>
+                            {isFr ? 'Environnement fonctionnel' : 'Functional environment'}
+                          </label>
+                          <input
+                            type="text"
+                            value={exp.functionalEnvironment || ''}
+                            onChange={(e) =>
+                              updateArrayItem('experience', exp.id, { functionalEnvironment: e.target.value })
+                            }
+                            placeholder={isFr ? 'Défense aérienne, Agile...' : 'Aerospace, Agile...'}
+                            className={INPUT_CLASS}
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1082,6 +1151,33 @@ export default function ResumeForm({
                   </span>
                 </div>
               )}
+            </div>
+
+            <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
+              <label className={LABEL_CLASS}>
+                {isFr
+                  ? 'Compétences fonctionnelles (Dossier de compétences, séparées par des virgules)'
+                  : 'Functional skills (Skills Dossier, comma-separated)'}
+              </label>
+              <input
+                type="text"
+                value={(data.functionalSkills || []).join(', ')}
+                onChange={(e) =>
+                  handleFieldChange(
+                    'functionalSkills',
+                    e.target.value
+                      .split(',')
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  )
+                }
+                placeholder={
+                  isFr
+                    ? "Résolution de problèmes, Sens de l'écoute, Esprit d'équipe, Chiffrages..."
+                    : 'Problem solving, Teamwork, Estimation...'
+                }
+                className={INPUT_CLASS}
+              />
             </div>
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
