@@ -19,6 +19,7 @@ import { getTranslation } from '../../i18n/translations';
 import AIRewriteModal from './AIRewriteModal';
 import AIGlobalOptimizeModal from './AIGlobalOptimizeModal';
 import ImportDossierModal from './ImportDossierModal';
+import { parseTechnicalEnvironmentTags } from '../../utils/dossierMarkdownParser';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
@@ -753,7 +754,7 @@ export default function ResumeForm({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                               <div>
                                 <label className={LABEL_CLASS}>
-                                  {isFr ? 'Environnement technique' : 'Technical environment'}
+                                  {isFr ? 'Outils & Environnement' : 'Tools & Environment'}
                                 </label>
                                 <input
                                   type="text"
@@ -761,13 +762,25 @@ export default function ResumeForm({
                                   onChange={(e) =>
                                     updateArrayItem('experience', exp.id, { technicalEnvironment: e.target.value })
                                   }
-                                  placeholder={isFr ? 'Java 17, Spring Boot, Docker...' : 'Java 17, Spring Boot, Docker...'}
+                                  placeholder={isFr ? 'Ex: Figma, Excel, Java, Docker...' : 'e.g. Figma, Excel, Java, Docker...'}
                                   className={INPUT_CLASS}
                                 />
+                                {exp.technicalEnvironment && (
+                                  <div className="flex flex-wrap gap-1 mt-1.5">
+                                    {parseTechnicalEnvironmentTags(exp.technicalEnvironment).map((tag, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-accent-subtle dark:bg-indigo-950/60 text-accent border border-accent-border/60 dark:border-indigo-800/60"
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                               <div>
                                 <label className={LABEL_CLASS}>
-                                  {isFr ? 'Environnement fonctionnel' : 'Functional environment'}
+                                  {isFr ? 'Contexte fonctionnel' : 'Functional context'}
                                 </label>
                                 <input
                                   type="text"
@@ -775,10 +788,134 @@ export default function ResumeForm({
                                   onChange={(e) =>
                                     updateArrayItem('experience', exp.id, { functionalEnvironment: e.target.value })
                                   }
-                                  placeholder={isFr ? 'Défense aérienne, Agile...' : 'Aerospace, Agile...'}
+                                  placeholder={isFr ? 'Secteur, méthodologie, enjeux...' : 'Industry, methodology, scope...'}
                                   className={INPUT_CLASS}
                                 />
                               </div>
+                            </div>
+
+                            {/* Sub-missions inside this experience */}
+                            <div className="pt-2 border-t border-border-subtle/70 dark:border-gray-800/70 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[11px] font-semibold text-ink-muted dark:text-gray-400">
+                                  {isFr ? 'Missions détaillées (multi-missions / ESN)' : 'Detailed missions'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextMissions = [
+                                      ...(exp.missions || []),
+                                      {
+                                        id: `mission-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                                        title: '',
+                                        period: '',
+                                        description: '',
+                                        technicalEnvironment: '',
+                                        functionalEnvironment: '',
+                                      },
+                                    ];
+                                    updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                  }}
+                                  className="btn-press inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-accent bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/50 rounded-[var(--radius-control)] cursor-pointer"
+                                >
+                                  <AppIcon icon={Plus} size={12} />
+                                  <span>{isFr ? 'Ajouter une mission' : 'Add mission'}</span>
+                                </button>
+                              </div>
+
+                              {(exp.missions || []).map((mission, mIdx) => (
+                                <div
+                                  key={mission.id}
+                                  className="p-2.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 space-y-2"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-ink-secondary dark:text-gray-300">
+                                      {isFr ? `Mission ${mIdx + 1}` : `Mission ${mIdx + 1}`}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextMissions = (exp.missions || []).filter(
+                                          (m) => m.id !== mission.id
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      className={DELETE_ICON_BTN_CLASS}
+                                      aria-label={isFr ? 'Supprimer la mission' : 'Delete mission'}
+                                    >
+                                      <AppIcon icon={Trash2} size={13} />
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <input
+                                      type="text"
+                                      value={mission.title}
+                                      onChange={(e) => {
+                                        const nextMissions = (exp.missions || []).map((m) =>
+                                          m.id === mission.id ? { ...m, title: e.target.value } : m
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      placeholder={isFr ? 'Client / Intitulé de la mission' : 'Client / Mission title'}
+                                      className={`${INPUT_CLASS} sm:col-span-2`}
+                                    />
+                                    <input
+                                      type="text"
+                                      value={mission.period || ''}
+                                      onChange={(e) => {
+                                        const nextMissions = (exp.missions || []).map((m) =>
+                                          m.id === mission.id ? { ...m, period: e.target.value } : m
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      placeholder={isFr ? 'Période (ex: Janv - Déc 2025)' : 'Period'}
+                                      className={INPUT_CLASS}
+                                    />
+                                  </div>
+                                  <textarea
+                                    value={mission.description}
+                                    onChange={(e) => {
+                                      const nextMissions = (exp.missions || []).map((m) =>
+                                        m.id === mission.id ? { ...m, description: e.target.value } : m
+                                      );
+                                      updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                    }}
+                                    rows={2}
+                                    placeholder={isFr ? 'Réalisations sur cette mission...' : 'Achievements...'}
+                                    className={`${TEXTAREA_CLASS} resize-y`}
+                                  />
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <input
+                                      type="text"
+                                      value={mission.technicalEnvironment || ''}
+                                      onChange={(e) => {
+                                        const nextMissions = (exp.missions || []).map((m) =>
+                                          m.id === mission.id
+                                            ? { ...m, technicalEnvironment: e.target.value }
+                                            : m
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      placeholder={isFr ? 'Outils & Environnement' : 'Tools & Environment'}
+                                      className={INPUT_CLASS}
+                                    />
+                                    <input
+                                      type="text"
+                                      value={mission.functionalEnvironment || ''}
+                                      onChange={(e) => {
+                                        const nextMissions = (exp.missions || []).map((m) =>
+                                          m.id === mission.id
+                                            ? { ...m, functionalEnvironment: e.target.value }
+                                            : m
+                                        );
+                                        updateArrayItem('experience', exp.id, { missions: nextMissions });
+                                      }}
+                                      placeholder={isFr ? 'Contexte fonctionnel' : 'Functional context'}
+                                      className={INPUT_CLASS}
+                                    />
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           </div>
                         )}

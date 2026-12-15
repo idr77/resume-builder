@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { ResumeData } from '../../types/resume';
+import { parseTechnicalEnvironmentTags } from '../../utils/dossierMarkdownParser';
 
 const THEME_COLORS: Record<string, string> = {
   slate: '#334155',
@@ -228,22 +229,63 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                 ) : null}
                 {exp.technicalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
-                    <Text>
-                      <Text style={styles.envLabel}>
-                        {isFrench ? 'Environnement technique : ' : 'Technical environment: '}
-                      </Text>
-                      {exp.technicalEnvironment}
+                    <Text style={styles.envLabel}>
+                      {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
                     </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
+                      {parseTechnicalEnvironmentTags(exp.technicalEnvironment).map((tag, tIdx) => (
+                        <Text key={tIdx} style={styles.tagBadge}>
+                          {tag}
+                        </Text>
+                      ))}
+                    </View>
                   </View>
                 ) : null}
                 {exp.functionalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text>
                       <Text style={styles.envLabel}>
-                        {isFrench ? 'Environnement fonctionnel : ' : 'Functional environment: '}
+                        {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
                       </Text>
                       {exp.functionalEnvironment}
                     </Text>
+                  </View>
+                ) : null}
+                {exp.missions && exp.missions.length > 0 ? (
+                  <View style={{ marginTop: 6, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: '#cbd5e1' }}>
+                    {exp.missions.map((mission) => (
+                      <View key={mission.id} style={{ marginBottom: 6 }}>
+                        <View style={styles.itemHeader}>
+                          <Text style={[styles.itemTitle, { fontSize: 9.5 }]}>{mission.title}</Text>
+                          {mission.period ? <Text style={styles.itemDate}>{mission.period}</Text> : null}
+                        </View>
+                        {mission.description ? <Text style={styles.paragraph}>{mission.description}</Text> : null}
+                        {mission.technicalEnvironment ? (
+                          <View style={[styles.envBox, { borderLeftColor: accent }]}>
+                            <Text style={styles.envLabel}>
+                              {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
+                            </Text>
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
+                              {parseTechnicalEnvironmentTags(mission.technicalEnvironment).map((tag, tIdx) => (
+                                <Text key={tIdx} style={styles.tagBadge}>
+                                  {tag}
+                                </Text>
+                              ))}
+                            </View>
+                          </View>
+                        ) : null}
+                        {mission.functionalEnvironment ? (
+                          <View style={[styles.envBox, { borderLeftColor: accent }]}>
+                            <Text>
+                              <Text style={styles.envLabel}>
+                                {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
+                              </Text>
+                              {mission.functionalEnvironment}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ))}
                   </View>
                 ) : null}
               </View>

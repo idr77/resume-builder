@@ -10,6 +10,15 @@ export interface PersonalInfo {
   yearsOfExperience?: string; // For Dossier de compétences (e.g. "9 ans")
 }
 
+export interface Mission {
+  id: string;
+  title: string;
+  period?: string;
+  description: string;
+  technicalEnvironment?: string;
+  functionalEnvironment?: string;
+}
+
 export interface Experience {
   id: string; // Unique identifier for mapping
   company: string;
@@ -20,8 +29,9 @@ export interface Experience {
   current: boolean;
   description: string;
   detailedDescription?: string; // Description détaillée pour le Dossier de compétences
-  technicalEnvironment?: string; // Environnement technique (Dossier de compétences)
-  functionalEnvironment?: string; // Environnement fonctionnel (Dossier de compétences)
+  technicalEnvironment?: string; // Environnement technique / Outils & Méthodes
+  functionalEnvironment?: string; // Environnement fonctionnel / Contexte métier
+  missions?: Mission[]; // Sous-missions détaillées au sein d'une même expérience (ESN / Conseil)
 }
 
 export interface Project {

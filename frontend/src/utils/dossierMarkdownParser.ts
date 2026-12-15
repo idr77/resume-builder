@@ -151,6 +151,33 @@ function splitSkillItems(line: string): string[] {
     .filter((s) => s.length >= 2 && s.length <= 60);
 }
 
+/**
+ * Parses a technical/tools environment string (e.g. "Langages : Java 21 | Frameworks : Spring Boot, React")
+ * into a flat, deduplicated list of badge labels.
+ */
+export function parseTechnicalEnvironmentTags(raw?: string): string[] {
+  if (!raw || !raw.trim()) return [];
+  const segments = raw.split(/\s*\|\s*/);
+  const tags: string[] = [];
+  const seen = new Set<string>();
+
+  for (const segment of segments) {
+    const withoutCategory = segment.replace(/^[^:]{2,40}:\s*/, '').trim();
+    const items = withoutCategory.split(/\s*,\s*/);
+    for (const item of items) {
+      const cleaned = item.trim();
+      if (cleaned.length >= 2 && cleaned.length <= 60) {
+        const key = cleaned.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          tags.push(cleaned);
+        }
+      }
+    }
+  }
+  return tags;
+}
+
 function parseDateRange(raw: string): { startDate: string; endDate: string; current: boolean } {
   const cleaned = raw.trim();
   const parts = cleaned.split(/\s*(?:[-–—]|au|à|to)\s*/i);

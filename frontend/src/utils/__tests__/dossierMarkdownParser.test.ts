@@ -3,6 +3,7 @@ import { initialResumeState, type ResumeData } from '../../types/resume';
 import {
   mergeDossierIntoResume,
   parseDossierMarkdown,
+  parseTechnicalEnvironmentTags,
 } from '../dossierMarkdownParser';
 
 const SAMPLE_DC_MARKDOWN = `# Dossier de Compétences — Jean Dupont - Architecte Java / React
@@ -125,5 +126,19 @@ describe('dossierMarkdownParser', () => {
     expect(parsed.experiences).toEqual([]);
     expect(parsed.skills).toEqual([]);
     expect(parsed.projects).toEqual([]);
+  });
+
+  it('extracts deduplicated badge tags from categorized technical environment strings', () => {
+    const raw =
+      'Langages : Java 21, Python 3.13 | Frameworks : Quarkus, Spring Boot | Outils : Git, GitHub, Java 21';
+    expect(parseTechnicalEnvironmentTags(raw)).toEqual([
+      'Java 21',
+      'Python 3.13',
+      'Quarkus',
+      'Spring Boot',
+      'Git',
+      'GitHub',
+    ]);
+    expect(parseTechnicalEnvironmentTags('')).toEqual([]);
   });
 });
