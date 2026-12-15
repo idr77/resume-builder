@@ -24,6 +24,8 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { useAnimatedPresence, useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { ProfileValueEstimateCard } from './ProfileValueEstimateCard';
+import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import {
   createDefaultPdfSelection,
   filterResumeDataForPdf,
@@ -102,6 +104,8 @@ export default function PdfStudio({
   };
 
   const [cvOrDc, setCvOrDc] = useState<'cv' | 'dc'>('cv');
+  const { canUseFeature, openUpgradeModal } = useEntitlements();
+  const isDcProAllowed = canUseFeature('skills_dossier');
   const [showContentFilter, setShowContentFilter] = useState(false);
   const [contentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
     createDefaultPdfSelection(resumeData)
@@ -204,6 +208,10 @@ export default function PdfStudio({
                 role="tab"
                 aria-selected={previewTab === 'cv' && cvOrDc === 'dc'}
                 onClick={() => {
+                  if (!isDcProAllowed) {
+                    openUpgradeModal('skills_dossier');
+                    return;
+                  }
                   setCvOrDc('dc');
                   onPreviewTabChange('cv');
                 }}
@@ -215,6 +223,7 @@ export default function PdfStudio({
               >
                 <AppIcon icon={Briefcase} size={13} className="shrink-0" />
                 <span>{isFrench ? 'Dossier (DC)' : 'Skills Dossier'}</span>
+                {!isDcProAllowed && <ProBadge />}
               </button>
               <button
                 type="button"

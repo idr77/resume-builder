@@ -19,6 +19,7 @@ export interface Experience {
   endDate: string;
   current: boolean;
   description: string;
+  detailedDescription?: string; // Description détaillée pour le Dossier de compétences
   technicalEnvironment?: string; // Environnement technique (Dossier de compétences)
   functionalEnvironment?: string; // Environnement fonctionnel (Dossier de compétences)
 }
