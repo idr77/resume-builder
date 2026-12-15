@@ -298,4 +298,39 @@ Environnement technique : Outils : Confluence, SQL
     expect(missions[1].tasks?.[0].title).toBe('Planification des mises en production');
     expect(missions[1].tasks?.[0].subtasks).toEqual(['Rédaction des notes de version']);
   });
+
+  it('splits initial context bullets from inline bold bullet missions (* **Title** (tools) : task 1, task 2)', () => {
+    const md = `## Expériences Professionnelles
+### Responsable Logistique — Société Alpha (2020 - 2023)
+* Supervision d'une équipe de 5 coordinateurs sur le site nord.
+* Gestion des flux entrants et sortants pour un entrepôt régional.
+* **Optimisation des tournées** (SAP, Excel, PowerBI) : Analyse des retards, refonte des créneaux (matin, après-midi), suivi des KPI.
+* **Gestion des fournisseurs** : Négociation des contrats, audit qualité.
+* Mise en place du reporting hebdomadaire.
+* **Points clés** : Environnement exigeant, délais serrés.
+`;
+    const parsed = parseDossierMarkdown(md);
+    expect(parsed.experiences).toHaveLength(1);
+    const exp = parsed.experiences[0];
+
+    expect(exp.detailedDescription).toContain("Supervision d'une équipe de 5 coordinateurs");
+    expect(exp.detailedDescription).toContain('Points clés');
+    expect(exp.detailedDescription).not.toContain('Optimisation des tournées');
+
+    expect(exp.missions).toHaveLength(2);
+    expect(exp.missions?.[0].title).toBe('Optimisation des tournées');
+    expect(exp.missions?.[0].technicalEnvironment).toBe('SAP, Excel, PowerBI');
+    expect(exp.missions?.[0].tasks?.map((t) => t.title)).toEqual([
+      'Analyse des retards',
+      'refonte des créneaux (matin, après-midi)',
+      'suivi des KPI',
+    ]);
+
+    expect(exp.missions?.[1].title).toBe('Gestion des fournisseurs');
+    expect(exp.missions?.[1].tasks?.map((t) => t.title)).toEqual([
+      'Négociation des contrats',
+      'audit qualité',
+      'Mise en place du reporting hebdomadaire.',
+    ]);
+  });
 });

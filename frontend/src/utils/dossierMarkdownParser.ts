@@ -223,6 +223,33 @@ export function parseTechnicalEnvironmentTags(raw?: string): string[] {
   return tags;
 }
 
+/**
+ * Splits a single-line task list on commas or semicolons only outside parentheses.
+ */
+function splitTopLevelTasks(raw: string): string[] {
+  const results: string[] = [];
+  let depth = 0;
+  let current = '';
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+
+    if (depth === 0 && (ch === ',' || ch === ';')) {
+      const cleaned = current.trim().replace(/\.$/, '').trim();
+      if (cleaned) results.push(cleaned);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+
+  const tail = current.trim().replace(/\.$/, '').trim();
+  if (tail) results.push(tail);
+  return results;
+}
+
 function parseDateRange(raw: string): { startDate: string; endDate: string; current: boolean } {
   const cleaned = raw.trim();
   const parts = cleaned.split(/\s*(?:[-–—]|au|à|to)\s*/i);
@@ -512,8 +539,46 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
         /^(?:[-*•]\s*)?(?:\*\*)?(?:environnement\s+(?:technique|fonctionnel)|outils\s*&\s*environnement|contexte\s+fonctionnel|p[eé]riode|dates?|points?\s+cl[eé]s?)(?:\*\*)?\s*[:]/i.test(
           line
         );
+
+      // "Points clés : ..." belongs to the experience context, not the last mission
+      if (/^(?:[-*•]\s*)?(?:\*\*)?points?\s+cl[eé]s?(?:\*\*)?\s*[:]/i.test(line)) {
+        flushMission();
+        currentExpBody.push(rawLine.trimEnd());
+        continue;
+      }
+
+      // Inline bold mission: "* **Title** (tools or period) : task 1, task 2"
+      const inlineBoldMissionMatch =
+        !isMetadataLine &&
+        line.match(/^(?:[-*•]\s*)?\*\*([^*]+)\*\*\s*(?:\(([^)]+)\))?\s*[:]\s*(.+)$/);
+
+      if (inlineBoldMissionMatch) {
+        flushMission();
+        const rawTitle = inlineBoldMissionMatch[1].replace(/:\s*$/, '').trim();
+        const parenContent = inlineBoldMissionMatch[2]?.trim();
+        const inlineBody = inlineBoldMissionMatch[3].trim();
+        const looksLikePeriod =
+          Boolean(parenContent) &&
+          /(?:\d{4}|\d{2}\/\d{4}|janv|f[eé]v|mar|avr|mai|juin|juil|ao[uû]t|sept|oct|nov|d[eé]c|pr[eé]sent)/i.test(
+            parenContent || ''
+          );
+        const parsedTasks = splitTopLevelTasks(stripMarkdownBold(inlineBody)).map((t) => ({
+          title: t,
+          subtasks: [],
+        }));
+
+        currentMission = {
+          title: rawTitle,
+          period: looksLikePeriod ? parenContent : undefined,
+          description: '',
+          tasks: parsedTasks,
+          technicalEnvironment: !looksLikePeriod && parenContent ? parenContent : undefined,
+        };
+        continue;
+      }
+
       const isStandaloneBoldHeading =
-        /^\*\*[^*]+\*\*\s*(?:\([^)]+\))?\s*[:.]?\s*$/.test(line) && !isMetadataLine;
+        /^(?:[-*•]\s*)?\*\*[^*]+\*\*\s*(?:\([^)]+\))?\s*[:.]?\s*$/.test(line) && !isMetadataLine;
       const isShortColonHeading =
         !/^[-*•#]/.test(line) &&
         !isMetadataLine &&

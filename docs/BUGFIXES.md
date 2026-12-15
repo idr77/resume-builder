@@ -144,3 +144,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   2. Remplacement par `classifyExactPlainHeading` (correspondance exacte sur les titres connus) pour les titres sans `##`.
   3. Extraction du préfixe `YYYY : ` dans `endDate` pour les formations.
 * **Garde-fou :** Test de non-régression anonymisé dans `frontend/src/utils/__tests__/dossierMarkdownParser.test.ts`.
+
+### BUG-21 — Missions en puces avec titre en gras en ligne (`* **Titre** (outils) : tâche 1, tâche 2`) non découpées
+* **Symptôme :** Lorsque les missions d'une expérience sont écrites sous forme de puces commençant par un titre en gras suivi de tâches séparées par des virgules (`* **Titre** (outils) : tâche 1, tâche 2`), tout restait dans la description globale au lieu d'être découpé en missions et tâches.
+* **Cause racine :** `isStandaloneBoldHeading` n'acceptait pas de texte après `:` sur la même ligne.
+* **Correctif :** Ajout de `splitTopLevelTasks` (découpage sur `,` et `;` hors parenthèses), détection des lignes `* **Titre** (outils/période) : ...` dans `parseDossierMarkdown`, et bascule de `Points clés : ...` vers le contexte de l'expérience.
+* **Garde-fou :** Test unitaire anonymisé dans `frontend/src/utils/__tests__/dossierMarkdownParser.test.ts`.
