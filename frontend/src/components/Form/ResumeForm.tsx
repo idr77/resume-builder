@@ -1202,11 +1202,11 @@ export default function ResumeForm({
                   </span>
                   {!isDcProAllowed && <ProBadge />}
                 </label>
-              <div className="flex flex-wrap gap-1.5 mb-2">
+              <div className="flex flex-wrap gap-1.5 mb-3 max-h-40 overflow-y-auto p-2.5 bg-surface-subtle/60 dark:bg-gray-950/60 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800">
                 {(data.functionalSkills || []).map((fs, idx) => (
                   <span
                     key={`${fs}-${idx}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-200 border border-accent-border/70 dark:border-indigo-800/70"
+                    className="inline-flex items-center gap-1.5 text-xs bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 px-2.5 py-1 rounded-md border border-accent-border dark:border-indigo-900/70 font-medium transition-colors duration-[var(--duration-fast)]"
                   >
                     <span>{fs}</span>
                     <button
@@ -1217,13 +1217,19 @@ export default function ResumeForm({
                           (data.functionalSkills || []).filter((_, i) => i !== idx)
                         )
                       }
-                      className="hover:text-status-danger transition-colors"
+                      className="text-accent/70 hover:text-accent dark:text-indigo-400 dark:hover:text-indigo-200 transition-colors duration-[var(--duration-fast)] focus:outline-none cursor-pointer"
+                      title={isFr ? 'Supprimer' : 'Delete'}
                       aria-label={isFr ? `Supprimer ${fs}` : `Remove ${fs}`}
                     >
                       <AppIcon icon={X} size={12} />
                     </button>
                   </span>
                 ))}
+                {(data.functionalSkills || []).length === 0 && (
+                  <span className="text-xs text-ink-muted dark:text-gray-500 italic px-1 py-0.5">
+                    {isFr ? 'Aucune compétence fonctionnelle ajoutée.' : 'No functional skills added yet.'}
+                  </span>
+                )}
               </div>
               <div className="flex gap-2">
                 <input

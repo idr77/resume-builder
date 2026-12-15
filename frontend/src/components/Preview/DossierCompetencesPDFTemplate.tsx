@@ -9,6 +9,14 @@ const THEME_COLORS: Record<string, string> = {
   burgundy: '#881337',
 };
 
+const THEME_TAG_PALETTES: Record<string, { bg: string; text: string }> = {
+  slate: { bg: '#f1f5f9', text: '#334155' },
+  navy: { bg: '#eff6ff', text: '#1e40af' },
+  emerald: { bg: '#ecfdf5', text: '#065f46' },
+  indigo: { bg: '#eef2ff', text: '#3730a3' },
+  burgundy: { bg: '#fff1f2', text: '#9f1239' },
+};
+
 const styles = StyleSheet.create({
   page: {
     padding: 36,
@@ -104,6 +112,18 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     color: '#1f2937',
   },
+  tagsContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  tagBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    fontSize: 9,
+    borderRadius: 4,
+    fontWeight: 'bold',
+  },
 });
 
 interface Props {
@@ -113,6 +133,7 @@ interface Props {
 export default function DossierCompetencesPDFTemplate({ data }: Props) {
   const isFrench = data.language === 'fr';
   const accent = THEME_COLORS[data.styleSettings?.themeColor || 'slate'] || THEME_COLORS.slate;
+  const tagPalette = THEME_TAG_PALETTES[data.styleSettings?.themeColor || 'slate'] || THEME_TAG_PALETTES.slate;
   const fontFamily = data.styleSettings?.fontFamily || 'Helvetica';
 
   return (
@@ -153,9 +174,16 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
             <Text style={[styles.sectionTitle, { color: accent }]}>
               {isFrench ? 'Compétences techniques' : 'Technical Skills'}
             </Text>
-            <Text style={styles.tagList}>
-              {data.skills.map((s) => s.name).join(' • ')}
-            </Text>
+            <View style={styles.tagsContainer}>
+              {data.skills.map((s) => (
+                <Text
+                  key={s.id}
+                  style={[styles.tagBadge, { backgroundColor: tagPalette.bg, color: tagPalette.text }]}
+                >
+                  {s.name}
+                </Text>
+              ))}
+            </View>
           </View>
         ) : null}
 
@@ -165,7 +193,16 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
             <Text style={[styles.sectionTitle, { color: accent }]}>
               {isFrench ? 'Compétences fonctionnelles' : 'Functional Skills'}
             </Text>
-            <Text style={styles.tagList}>{data.functionalSkills.join(' • ')}</Text>
+            <View style={styles.tagsContainer}>
+              {data.functionalSkills.map((fs, idx) => (
+                <Text
+                  key={`${fs}-${idx}`}
+                  style={[styles.tagBadge, { backgroundColor: tagPalette.bg, color: tagPalette.text }]}
+                >
+                  {fs}
+                </Text>
+              ))}
+            </View>
           </View>
         ) : null}
 
