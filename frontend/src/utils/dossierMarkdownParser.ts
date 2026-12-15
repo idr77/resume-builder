@@ -1,6 +1,7 @@
 import type {
   Education,
   Experience,
+  Mission,
   Project,
   ResumeData,
   ResumeLanguage,
@@ -27,6 +28,13 @@ export interface ParsedDossierResult {
     detailedDescription: string;
     technicalEnvironment?: string;
     functionalEnvironment?: string;
+    missions?: Array<{
+      title: string;
+      period?: string;
+      description: string;
+      technicalEnvironment?: string;
+      functionalEnvironment?: string;
+    }>;
   }>;
   projects: Array<{
     name: string;
@@ -282,14 +290,34 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
 
   let currentExp: ParsedDossierResult['experiences'][number] | null = null;
   let currentExpBody: string[] = [];
+  let currentMission: NonNullable<ParsedDossierResult['experiences'][number]['missions']>[number] | null = null;
+  let currentMissionBody: string[] = [];
 
   let currentProj: ParsedDossierResult['projects'][number] | null = null;
   let currentProjBody: string[] = [];
 
+  const flushMission = () => {
+    if (currentExp && currentMission) {
+      currentMission.description = currentMissionBody.join('\n').trim();
+      if (currentMission.title || currentMission.description) {
+        currentExp.missions = currentExp.missions || [];
+        currentExp.missions.push(currentMission);
+      }
+      currentMission = null;
+      currentMissionBody = [];
+    }
+  };
+
   const flushExperience = () => {
+    flushMission();
     if (currentExp) {
       currentExp.detailedDescription = currentExpBody.join('\n').trim();
-      if (currentExp.role || currentExp.company || currentExp.detailedDescription) {
+      if (
+        currentExp.role ||
+        currentExp.company ||
+        currentExp.detailedDescription ||
+        (currentExp.missions && currentExp.missions.length > 0)
+      ) {
         result.experiences.push(currentExp);
       }
       currentExp = null;
@@ -404,25 +432,63 @@ export function parseDossierMarkdown(markdown: string): ParsedDossierResult {
     }
 
     if (currentSection === 'experience' && currentExp) {
-      const techEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement technique(?:\*\*)?\s*[:]\s*(.+)$/i);
-      if (techEnvMatch) {
-        currentExp.technicalEnvironment = stripMarkdownBold(techEnvMatch[1]);
+      const strippedLine = stripMarkdownBold(line.replace(/^#{1,4}\s+/, ''));
+      const isMissionHeading =
+        /^(?:[-*•]\s*)?\*\*mission\b/i.test(line) ||
+        /^####\s+/.test(line) ||
+        /^mission\s+(?:chez|à|au|en|pour|:|\(|[-–—])/i.test(strippedLine);
+
+      if (isMissionHeading) {
+        flushMission();
+        const parenMatch = strippedLine.match(/\(([^)]+)\)\s*$/);
+        const period = parenMatch ? parenMatch[1].trim() : undefined;
+        const title = (
+          parenMatch ? strippedLine.slice(0, parenMatch.index).trim() : strippedLine
+        ).replace(/^[-*•]\s*/, '');
+        currentMission = {
+          title,
+          period,
+          description: '',
+        };
         continue;
       }
-      const funcEnvMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?environnement fonctionnel(?:\*\*)?\s*[:]\s*(.+)$/i);
+
+      const techEnvMatch = line.match(
+        /^(?:[-*•]\s*)?(?:\*\*)?(?:environnement technique|outils\s*&\s*environnement)(?:\*\*)?\s*[:]\s*(.+)$/i
+      );
+      if (techEnvMatch) {
+        if (currentMission) {
+          currentMission.technicalEnvironment = stripMarkdownBold(techEnvMatch[1]);
+        } else {
+          currentExp.technicalEnvironment = stripMarkdownBold(techEnvMatch[1]);
+        }
+        continue;
+      }
+      const funcEnvMatch = line.match(
+        /^(?:[-*•]\s*)?(?:\*\*)?(?:environnement fonctionnel|contexte fonctionnel)(?:\*\*)?\s*[:]\s*(.+)$/i
+      );
       if (funcEnvMatch) {
-        currentExp.functionalEnvironment = stripMarkdownBold(funcEnvMatch[1]);
+        if (currentMission) {
+          currentMission.functionalEnvironment = stripMarkdownBold(funcEnvMatch[1]);
+        } else {
+          currentExp.functionalEnvironment = stripMarkdownBold(funcEnvMatch[1]);
+        }
         continue;
       }
       const datesMatch = line.match(/^(?:[-*•]\s*)?(?:\*\*)?(?:p[eé]riode|dates?)(?:\*\*)?\s*[:]\s*(.+)$/i);
-      if (datesMatch && !currentExp.startDate) {
+      if (datesMatch && !currentExp.startDate && !currentMission) {
         const parsedDates = parseDateRange(stripMarkdownBold(datesMatch[1]));
         currentExp.startDate = parsedDates.startDate;
         currentExp.endDate = parsedDates.endDate;
         currentExp.current = parsedDates.current;
         continue;
       }
-      currentExpBody.push(rawLine.trimEnd());
+
+      if (currentMission) {
+        currentMissionBody.push(rawLine.trimEnd());
+      } else {
+        currentExpBody.push(rawLine.trimEnd());
+      }
       continue;
     }
 
@@ -588,6 +654,28 @@ export function mergeDossierIntoResume(
         target.functionalEnvironment = parsedExp.functionalEnvironment;
         changed = true;
       }
+      if (parsedExp.missions && parsedExp.missions.length > 0) {
+        const existingMissions = target.missions || [];
+        const existingTitles = new Set(existingMissions.map((m) => normKey(m.title)));
+        const addedMissions: Mission[] = [];
+        for (const m of parsedExp.missions) {
+          if (!existingTitles.has(normKey(m.title))) {
+            existingTitles.add(normKey(m.title));
+            addedMissions.push({
+              id: `mission-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              title: m.title,
+              period: m.period,
+              description: m.description,
+              technicalEnvironment: m.technicalEnvironment,
+              functionalEnvironment: m.functionalEnvironment,
+            });
+          }
+        }
+        if (addedMissions.length > 0) {
+          target.missions = [...existingMissions, ...addedMissions];
+          changed = true;
+        }
+      }
       if (changed) stats.experiencesUpdated += 1;
     } else {
       nextExperiences.push({
@@ -602,6 +690,14 @@ export function mergeDossierIntoResume(
         detailedDescription: parsedExp.detailedDescription,
         technicalEnvironment: parsedExp.technicalEnvironment,
         functionalEnvironment: parsedExp.functionalEnvironment,
+        missions: parsedExp.missions?.map((m) => ({
+          id: `mission-dc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          title: m.title,
+          period: m.period,
+          description: m.description,
+          technicalEnvironment: m.technicalEnvironment,
+          functionalEnvironment: m.functionalEnvironment,
+        })),
       });
       stats.experiencesAdded += 1;
     }

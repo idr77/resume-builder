@@ -141,4 +141,28 @@ describe('dossierMarkdownParser', () => {
     ]);
     expect(parseTechnicalEnvironmentTags('')).toEqual([]);
   });
+
+  it('parses bold Mission sub-headings inside an experience and preserves existing CV description on merge', () => {
+    const md = `## Expériences Professionnelles
+### Senior Full Stack Engineer — Tech Solutions Inc. (02/2025 - 03/2026)
+**Mission à la Direction de l'innovation (Janv 2026 - Mar 2026)**
+- Refonte backend Python FastAPI
+- **Environnement technique :** Python 3.13, FastAPI
+**Mission chez Airbus Defence (Fév 2025 - Déc 2025)**
+- Développement Java Card
+- **Environnement technique :** Java 17, Eclipse
+`;
+    const parsed = parseDossierMarkdown(md);
+    expect(parsed.experiences).toHaveLength(1);
+    expect(parsed.experiences[0].missions).toHaveLength(2);
+    expect(parsed.experiences[0].missions?.[0].title).toBe("Mission à la Direction de l'innovation");
+    expect(parsed.experiences[0].missions?.[0].period).toBe('Janv 2026 - Mar 2026');
+    expect(parsed.experiences[0].missions?.[0].technicalEnvironment).toBe('Python 3.13, FastAPI');
+    expect(parsed.experiences[0].missions?.[1].title).toBe('Mission chez Airbus Defence');
+
+    const { next } = mergeDossierIntoResume(initialResumeState, parsed);
+    // Existing CV description must NOT be overwritten
+    expect(next.experience[0].description).toBe(initialResumeState.experience[0].description);
+    expect(next.experience[0].missions).toHaveLength(2);
+  });
 });
