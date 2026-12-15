@@ -28,6 +28,7 @@ import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
   data: ResumeData;
@@ -38,6 +39,7 @@ interface Props {
   onOpenVersions?: () => void;
   requestedSection?: { section: string; nonce: number } | null;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
+  uiMode?: UiMode;
 }
 
 const SECTION_CARD_CLASS =
@@ -95,6 +97,7 @@ export default function ResumeForm({
   onOpenVersions,
   requestedSection,
   onNavigateWorkflow,
+  uiMode = 'advanced',
 }: Props) {
   const [openSection, setOpenSection] = useState<string | null>('personal');
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
@@ -120,6 +123,9 @@ export default function ResumeForm({
   const [skillInput, setSkillInput] = useState('');
   const [functionalSkillInput, setFunctionalSkillInput] = useState('');
   const [interestInput, setInterestInput] = useState('');
+  const [openExpDc, setOpenExpDc] = useState<Record<string, boolean>>({});
+  const isSimpleMode = uiMode === 'simple';
+  const isDcProAllowed = canUseFeature('skills_dossier');
   const [isSkillFocused, setIsSkillFocused] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
 
@@ -370,19 +376,26 @@ export default function ResumeForm({
                 className={INPUT_CLASS}
               />
             </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label className={LABEL_CLASS}>
-                {isFr ? "Années d'expérience (DC)" : 'Years of experience (DC)'}
-              </label>
-              <input
-                type="text"
-                name="yearsOfExperience"
-                value={data.personalInfo.yearsOfExperience || ''}
-                onChange={handlePersonalInfoChange}
-                placeholder={isFr ? 'ex: 9 ans' : 'e.g. 9 years'}
-                className={INPUT_CLASS}
-              />
-            </div>
+            {!isSimpleMode && (
+              <div className="col-span-2 sm:col-span-1">
+                <label className={`${LABEL_CLASS} flex items-center gap-1.5`}>
+                  <span>{isFr ? "Années d'expérience (DC)" : 'Years of experience (DC)'}</span>
+                  {!isDcProAllowed && <ProBadge />}
+                </label>
+                <input
+                  type="text"
+                  name="yearsOfExperience"
+                  value={data.personalInfo.yearsOfExperience || ''}
+                  readOnly={!isDcProAllowed}
+                  onClick={() => {
+                    if (!isDcProAllowed) openUpgradeModal('skills_dossier');
+                  }}
+                  onChange={handlePersonalInfoChange}
+                  placeholder={isFr ? 'ex: 9 ans' : 'e.g. 9 years'}
+                  className={INPUT_CLASS}
+                />
+              </div>
+            )}
             <div className="col-span-2 sm:col-span-1">
               <label className={LABEL_CLASS}>
                 {t.email} <span className="text-status-danger">*</span>
@@ -679,61 +692,85 @@ export default function ResumeForm({
                       <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
                     </button>
 
-                    <div className="mt-3.5 pt-3 border-t border-border-subtle dark:border-gray-800 space-y-2.5">
-                      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted dark:text-gray-400">
-                        {isFr ? 'Dossier de compétences (optionnel)' : 'Skills Dossier (optional)'}
-                      </p>
-                      <div>
-                        <label className={LABEL_CLASS}>
-                          {isFr
-                            ? 'Description détaillée (remplace la description concise dans le DC)'
-                            : 'Detailed description (used in Skills Dossier)'}
-                        </label>
-                        <textarea
-                          value={exp.detailedDescription || ''}
-                          onChange={(e) =>
-                            updateArrayItem('experience', exp.id, { detailedDescription: e.target.value })
-                          }
-                          rows={3}
-                          placeholder={
-                            isFr
-                              ? 'Contexte, enjeux, réalisations détaillées...'
-                              : 'Context, challenges, detailed achievements...'
-                          }
-                          className={`${TEXTAREA_CLASS} resize-y`}
-                        />
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className={LABEL_CLASS}>
-                            {isFr ? 'Environnement technique' : 'Technical environment'}
-                          </label>
-                          <input
-                            type="text"
-                            value={exp.technicalEnvironment || ''}
-                            onChange={(e) =>
-                              updateArrayItem('experience', exp.id, { technicalEnvironment: e.target.value })
+                    {!isSimpleMode && (
+                      <div className="mt-3.5 pt-3 border-t border-border-subtle dark:border-gray-800 space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!isDcProAllowed) {
+                              openUpgradeModal('skills_dossier');
+                              return;
                             }
-                            placeholder={isFr ? 'Java 17, Spring Boot, Docker...' : 'Java 17, Spring Boot, Docker...'}
-                            className={INPUT_CLASS}
+                            setOpenExpDc((prev) => ({ ...prev, [exp.id]: !prev[exp.id] }));
+                          }}
+                          className="w-full flex items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-ink-muted dark:text-gray-400 hover:text-ink dark:hover:text-gray-200 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{isFr ? 'Dossier de compétences (optionnel)' : 'Skills Dossier (optional)'}</span>
+                            {!isDcProAllowed && <ProBadge />}
+                          </span>
+                          <AppIcon
+                            icon={openExpDc[exp.id] ? ChevronUp : ChevronDown}
+                            size={14}
                           />
-                        </div>
-                        <div>
-                          <label className={LABEL_CLASS}>
-                            {isFr ? 'Environnement fonctionnel' : 'Functional environment'}
-                          </label>
-                          <input
-                            type="text"
-                            value={exp.functionalEnvironment || ''}
-                            onChange={(e) =>
-                              updateArrayItem('experience', exp.id, { functionalEnvironment: e.target.value })
-                            }
-                            placeholder={isFr ? 'Défense aérienne, Agile...' : 'Aerospace, Agile...'}
-                            className={INPUT_CLASS}
-                          />
-                        </div>
+                        </button>
+
+                        {openExpDc[exp.id] && isDcProAllowed && (
+                          <div className="space-y-2.5 pt-1">
+                            <div>
+                              <label className={LABEL_CLASS}>
+                                {isFr
+                                  ? 'Description détaillée (remplace la description concise dans le DC)'
+                                  : 'Detailed description (used in Skills Dossier)'}
+                              </label>
+                              <textarea
+                                value={exp.detailedDescription || ''}
+                                onChange={(e) =>
+                                  updateArrayItem('experience', exp.id, { detailedDescription: e.target.value })
+                                }
+                                rows={3}
+                                placeholder={
+                                  isFr
+                                    ? 'Contexte, enjeux, réalisations détaillées...'
+                                    : 'Context, challenges, detailed achievements...'
+                                }
+                                className={`${TEXTAREA_CLASS} resize-y`}
+                              />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className={LABEL_CLASS}>
+                                  {isFr ? 'Environnement technique' : 'Technical environment'}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={exp.technicalEnvironment || ''}
+                                  onChange={(e) =>
+                                    updateArrayItem('experience', exp.id, { technicalEnvironment: e.target.value })
+                                  }
+                                  placeholder={isFr ? 'Java 17, Spring Boot, Docker...' : 'Java 17, Spring Boot, Docker...'}
+                                  className={INPUT_CLASS}
+                                />
+                              </div>
+                              <div>
+                                <label className={LABEL_CLASS}>
+                                  {isFr ? 'Environnement fonctionnel' : 'Functional environment'}
+                                </label>
+                                <input
+                                  type="text"
+                                  value={exp.functionalEnvironment || ''}
+                                  onChange={(e) =>
+                                    updateArrayItem('experience', exp.id, { functionalEnvironment: e.target.value })
+                                  }
+                                  placeholder={isFr ? 'Défense aérienne, Agile...' : 'Aerospace, Agile...'}
+                                  className={INPUT_CLASS}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1155,12 +1192,16 @@ export default function ResumeForm({
               )}
             </div>
 
-            <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
-              <label className={LABEL_CLASS}>
-                {isFr
-                  ? 'Compétences fonctionnelles (Dossier de compétences)'
-                  : 'Functional skills (Skills Dossier)'}
-              </label>
+            {!isSimpleMode && (
+              <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
+                <label className={`${LABEL_CLASS} flex items-center gap-1.5`}>
+                  <span>
+                    {isFr
+                      ? 'Compétences fonctionnelles (Dossier de compétences)'
+                      : 'Functional skills (Skills Dossier)'}
+                  </span>
+                  {!isDcProAllowed && <ProBadge />}
+                </label>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {(data.functionalSkills || []).map((fs, idx) => (
                   <span
@@ -1221,6 +1262,7 @@ export default function ResumeForm({
                 </button>
               </div>
             </div>
+            )}
 
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
               <label className={LABEL_CLASS}>{t.languages}</label>

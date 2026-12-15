@@ -1172,6 +1172,7 @@ function App({
                   onOpenVersions={() => setShowVersionModal(true)}
                   requestedSection={requestedEditorSection}
                   onNavigateWorkflow={handleSelectWorkflowTab}
+                  uiMode={uiMode}
                 />
               </div>
             </div>
