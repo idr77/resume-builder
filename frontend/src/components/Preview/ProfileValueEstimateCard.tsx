@@ -79,7 +79,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
   };
 
   return (
-    <div className="mx-3 mt-2 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/50 dark:bg-indigo-950/20 px-3 py-2">
+    <div className="mx-3 mt-2 mb-3 sm:mb-2 shrink-0 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/50 dark:bg-indigo-950/20 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1 rounded-md bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 shrink-0">
@@ -88,7 +88,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
           <span className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate">
             {isFrench ? 'Estimation de valeur (CDI / TJM)' : 'Profile Value Estimate (Salary / TJM)'}
           </span>
-          <ProBadge />
+          {!isProAllowed && <ProBadge />}
           <span
             className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
               hasAtsJob
