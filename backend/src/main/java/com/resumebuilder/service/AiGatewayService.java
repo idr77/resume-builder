@@ -49,6 +49,9 @@ public class AiGatewayService {
     @Value("${app.ai.server-provider:GEMINI}")
     private String serverProvider = "GEMINI";
 
+    @Value("${app.ai.gemini-free-server-model:gemini-3.5-flash-lite}")
+    private String geminiFreeServerModel = "gemini-3.5-flash-lite";
+
     private static String normalizeProvider(String provider) {
         if (provider == null || provider.isBlank()) {
             return "GEMINI";
@@ -102,6 +105,19 @@ public class AiGatewayService {
 
     public boolean isServerKeyConfigured() {
         return resolveServerTarget("GEMINI") != null;
+    }
+
+    /**
+     * Forces a low-cost Flash Lite model when the server-funded Gemini key is
+     * used for a Free account, regardless of the model selected client-side.
+     * Pro accounts and BYOK calls keep the requested model.
+     */
+    String resolveServerModel(String provider, String requestedModel, boolean isEffectivePro) {
+        if ("GEMINI".equals(provider) && !isEffectivePro) {
+            String configured = geminiFreeServerModel != null ? geminiFreeServerModel.trim() : "";
+            return configured.isEmpty() ? "gemini-3.5-flash-lite" : configured;
+        }
+        return requestedModel;
     }
 
     private record ServerTarget(String provider, String apiKey) {
@@ -213,11 +229,13 @@ public class AiGatewayService {
         int estimatedCost = Math.max(1, ((sysLen + usrLen) / 4) + attachmentCost);
 
         // Short DB transaction: verify global daily cap, verify user quota, and pre-deduct preventatively
+        boolean[] effectiveProHolder = {false};
         transactionTemplate.executeWithoutResult(status -> {
             User user = userRepository.findById(userId)
                     .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
             UserTokensQuota quota = entitlementsService.getOrCreateQuota(user);
             boolean isEffectivePro = quota.isEffectivePro(OffsetDateTime.now());
+            effectiveProHolder[0] = isEffectivePro;
 
             if (entitlementsService.isFreemiumEnabled() && !isEffectivePro && !entitlementsService.isFreeGlobalAiEnabled()) {
                 throw new QuotaLimitExceededException(
@@ -244,13 +262,18 @@ public class AiGatewayService {
 
         // External HTTP call strictly OUTSIDE any DB transaction
         LlmClient defaultClient = (LlmClient) context.getBean(serverTarget.provider());
+        String serverModel = resolveServerModel(
+                serverTarget.provider(),
+                model,
+                effectiveProHolder[0]
+        );
         String response;
         try {
             response = defaultClient.generateResponse(
                     systemPrompt,
                     userPrompt,
                     serverTarget.apiKey(),
-                    model,
+                    serverModel,
                     safeAttachments
             );
         } catch (RuntimeException ex) {

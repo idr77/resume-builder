@@ -46,6 +46,42 @@ class AiGatewayServerProviderTest {
     }
 
     @Test
+    void forcesFlashLiteModelForFreeAccountsUsingServerGeminiKey() {
+        AiGatewayService service = createService();
+        ReflectionTestUtils.setField(service, "geminiFreeServerModel", "gemini-3.5-flash-lite");
+
+        assertEquals(
+                "gemini-3.5-flash-lite",
+                service.resolveServerModel("GEMINI", "gemini-4-hydrogen", false)
+        );
+        assertEquals(
+                "gemini-3.5-flash-lite",
+                service.resolveServerModel("GEMINI", "gemini-4-argon", false)
+        );
+        // Pro accounts keep the requested model
+        assertEquals(
+                "gemini-4-hydrogen",
+                service.resolveServerModel("GEMINI", "gemini-4-hydrogen", true)
+        );
+        // Non-Gemini providers are handled by their own client model resolution
+        assertEquals(
+                "llama-3.3-70b-versatile",
+                service.resolveServerModel("GROQ", "llama-3.3-70b-versatile", false)
+        );
+    }
+
+    @Test
+    void fallsBackToFlashLiteWhenFreeServerModelIsBlank() {
+        AiGatewayService service = createService();
+        ReflectionTestUtils.setField(service, "geminiFreeServerModel", " ");
+
+        assertEquals(
+                "gemini-3.5-flash-lite",
+                service.resolveServerModel("GEMINI", "gemini-4-hydrogen", false)
+        );
+    }
+
+    @Test
     void reportsNoServerKeyWhenAllKeysAreEmpty() {
         AiGatewayService service = createService();
         ReflectionTestUtils.setField(service, "globalGeminiKey", "");
