@@ -37,8 +37,25 @@ public class PlanEntitlementsService {
     private static final List<String> FREE_COLORS = List.of("slate", "navy");
     private static final List<String> PRO_COLORS = List.of("slate", "navy", "emerald", "indigo", "burgundy");
 
-    private static final List<String> FREE_MODELS = List.of("gemini-3.5-flash-lite", "gemini-4-hydrogen");
-    private static final List<String> PRO_MODELS = List.of("gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-4-argon");
+    private static final List<String> FREE_MODELS = List.of(
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gpt-4o-mini",
+            "claude-haiku-4-5",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant"
+    );
+    private static final List<String> PRO_MODELS = List.of(
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-4-argon",
+            "gpt-4o-mini",
+            "gpt-4o",
+            "claude-haiku-4-5",
+            "claude-sonnet-4-5",
+            "llama-3.3-70b-versatile",
+            "llama-3.1-8b-instant"
+    );
 
     private final UserRepository userRepository;
     private final UserTokensQuotaRepository quotaRepository;
@@ -376,7 +393,7 @@ public class PlanEntitlementsService {
                 throw new FeatureLockedException(
                         "FEATURE_REQUIRES_PRO",
                         "advanced_ai_models",
-                        "Le modèle IA sélectionné est réservé au plan Pro. Utilisez gemini-4-hydrogen ou gemini-3.5-flash-lite en mode Gratuit."
+                        "Le modèle IA sélectionné est réservé au plan Pro. Utilisez un modèle gratuit (gemini-4-hydrogen, gemini-3.5-flash-lite, gpt-4o-mini, claude-haiku-4-5 ou llama-3.3-70b-versatile) en mode Gratuit."
                 );
             }
         }

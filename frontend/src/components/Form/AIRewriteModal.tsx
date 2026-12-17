@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { Language } from '../../types/resume';
 import { rewriteExperienceWithGemini, rewriteSkillsWithGemini } from '../../utils/geminiApiService';
+import { getActiveApiKey } from '../../utils/llmApiService';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
 import { ErrorState } from '../Common/ErrorState';
@@ -60,8 +61,8 @@ export default function AIRewriteModal({
     setError('');
     setLoading(true);
     try {
-      const apiKey = localStorage.getItem('gemini_api_key');
-      if (!apiKey) throw new Error('Missing Gemini API Key. Please add it in Settings.');
+      const apiKey = getActiveApiKey();
+      if (!apiKey) throw new Error('Missing API Key. Please add it in Settings.');
 
       let newText = '';
       if (mode === 'skills') {

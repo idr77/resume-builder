@@ -7,6 +7,7 @@ import SettingsModal from './components/Form/SettingsModal';
 import OptimizationDashboard from './components/Preview/OptimizationDashboard';
 import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
+import { getActiveApiKey, getSelectedLlmProvider } from './utils/llmApiService';
 import { tryParseResumeJsonImport } from './utils/aiDocumentImportService';
 import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown, Shield, Eye } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
@@ -593,14 +594,14 @@ function App({
     }
     const online = await apiService.checkHealth();
     const isCloudConnected = online && apiService.isLoggedIn();
-    const apiKey = localStorage.getItem('gemini_api_key');
+    const apiKey = getActiveApiKey();
 
     if (!apiKey && !isCloudConnected) {
       pushToast({
         variant: 'warning',
         message: isFr
-          ? 'Clé API Gemini requise pour traduire le CV'
-          : 'Gemini API key required to translate CV',
+          ? 'Clé API IA requise pour traduire le CV'
+          : 'AI API key required to translate CV',
         action: {
           label: isFr ? 'Paramètres' : 'Settings',
           onClick: () => setShowSettings(true),
@@ -623,7 +624,7 @@ function App({
         translatedJson = await apiService.proxyLlm(
           systemInstruction,
           userPrompt,
-          'GEMINI',
+          getSelectedLlmProvider(),
           undefined,
           undefined,
           'TRANSLATE_CV'

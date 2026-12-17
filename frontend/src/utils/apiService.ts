@@ -1,6 +1,12 @@
 import type { ResumeData } from '../types/resume';
 import type { JobApplication } from '../types/tracker';
 import {
+  getLlmApiKey,
+  getLlmModel,
+  getSelectedLlmProvider,
+  normalizeLlmProvider,
+} from './llmApiService';
+import {
   BillingApiError,
   isEntitlementErrorCode,
   type AdminFreemiumSettings,
@@ -514,17 +520,20 @@ class ApiService {
   async proxyLlm(
     systemPrompt: string,
     userPrompt: string,
-    provider = 'GEMINI',
+    provider?: string,
     model?: string,
     attachments?: Array<{ mimeType: string; data: string; name?: string }>,
     featureUsed?: string
   ): Promise<string> {
-    const localApiKey = localStorage.getItem('gemini_api_key') || undefined;
-    const selectedModel = model || localStorage.getItem('gemini_model') || 'gemini-4-hydrogen';
+    const resolvedProvider = provider
+      ? normalizeLlmProvider(provider)
+      : getSelectedLlmProvider();
+    const localApiKey = getLlmApiKey(resolvedProvider) || undefined;
+    const selectedModel = model || getLlmModel(resolvedProvider);
     const payload: Record<string, unknown> = {
       systemPrompt,
       userPrompt,
-      provider,
+      provider: resolvedProvider,
       apiKey: localApiKey,
       model: selectedModel,
     };

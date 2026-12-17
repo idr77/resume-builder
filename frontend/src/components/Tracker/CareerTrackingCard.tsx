@@ -6,6 +6,7 @@ import { useEntitlements } from '../Billing/EntitlementsContext';
 import { buildCareerNegotiationPrompt } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
 import { generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
+import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
 import { AppIcon } from '../Common/AppIcon';
 import { ProBadge } from '../Billing/ProBadge';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
@@ -91,13 +92,13 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
       return;
     }
 
-    const apiKey = localStorage.getItem('gemini_api_key');
+    const apiKey = getActiveApiKey();
     const isCloudConnected = apiService.isLoggedIn();
     if (!isCloudConnected && !apiKey) {
       setErrorMsg(
         isFrench
-          ? 'Clé API Gemini manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
-          : 'Missing Gemini API key. Configure it in Settings or sign in to Cloud.'
+          ? 'Clé API IA manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
+          : 'Missing AI API key. Configure it in Settings or sign in to Cloud.'
       );
       return;
     }
@@ -114,7 +115,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
         ? await apiService.proxyLlm(
             systemPrompt,
             userPrompt,
-            'GEMINI',
+            getSelectedLlmProvider(),
             undefined,
             undefined,
             'SALARY_ESTIMATE'

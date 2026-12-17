@@ -8,6 +8,7 @@ import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { buildProfileValueEstimatePrompt } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
 import { generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
+import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
 
 interface ProfileValueEstimateCardProps {
   resumeData: ResumeData;
@@ -32,13 +33,13 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
       return;
     }
 
-    const apiKey = localStorage.getItem('gemini_api_key');
+    const apiKey = getActiveApiKey();
     const isCloudConnected = apiService.isLoggedIn();
     if (!isCloudConnected && !apiKey) {
       setErrorMsg(
         isFrench
-          ? 'Clé API Gemini manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
-          : 'Missing Gemini API key. Configure it in Settings or sign in to Cloud.'
+          ? 'Clé API IA manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
+          : 'Missing AI API key. Configure it in Settings or sign in to Cloud.'
       );
       setIsExpanded(true);
       return;
@@ -57,7 +58,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
         ? await apiService.proxyLlm(
             systemPrompt,
             userPrompt,
-            'GEMINI',
+            getSelectedLlmProvider(),
             undefined,
             undefined,
             'SALARY_ESTIMATE'

@@ -14,7 +14,14 @@ import {
 import { apiService } from './apiService';
 import { BillingApiError } from '../types/billing';
 import { formatFileSize, type ProcessedChatAttachment } from './chatAttachmentService';
-import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
+import {
+  callLlmDirect,
+  getLlmApiKey,
+  getLlmModel,
+  getLlmProviderInfo,
+  getSelectedLlmProvider,
+  type LlmProviderId,
+} from './llmApiService';
 import {
   buildActionModeSystemInstructions,
   type ChatActionResultMeta,
@@ -66,6 +73,7 @@ export interface ChatRequestOptions {
   attachments?: ProcessedChatAttachment[];
   apiKey?: string;
   model?: string;
+  provider?: LlmProviderId;
   isCloudConnected?: boolean;
   ecoMode?: boolean;
   actionMode?: boolean;
@@ -670,11 +678,13 @@ export const sendAiChatMessage = async ({
   attachments = [],
   apiKey,
   model,
+  provider,
   isCloudConnected = false,
   ecoMode,
   actionMode = false,
 }: ChatRequestOptions): Promise<string> => {
-  const activeModel = model || getSelectedGeminiModel();
+  const activeProvider = provider ?? getSelectedLlmProvider();
+  const activeModel = model || getLlmModel(activeProvider);
   const isEcoMode = ecoMode ?? getAiEcoMode();
   const language: 'fr' | 'en' = resumeData.language === 'en' ? 'en' : 'fr';
   const systemPrompt = buildAiChatSystemPrompt(resumeData, application, {
@@ -696,14 +706,14 @@ export const sendAiChatMessage = async ({
       name: att.name,
     }));
 
-  // If connected to Cloud backend, use proxyLlm with selected model
+  // If connected to Cloud backend, use proxyLlm with selected provider & model
   if (isCloudConnected && apiService.isLoggedIn()) {
     try {
       const featureUsed = inlineImages.length > 0 ? 'CHAT_MULTIMODAL' : 'CHAT_BASIC';
       const response = await apiService.proxyLlm(
         systemPrompt,
         userPrompt,
-        'GEMINI',
+        activeProvider,
         activeModel,
         inlineImages.length > 0 ? inlineImages : undefined,
         featureUsed
@@ -715,63 +725,36 @@ export const sendAiChatMessage = async ({
       if (cloudErr instanceof BillingApiError) {
         throw cloudErr;
       }
-      console.warn('Cloud proxy failed, attempting direct Gemini fallback if key exists:', cloudErr);
+      console.warn('Cloud proxy failed, attempting direct LLM fallback if key exists:', cloudErr);
       // If we have an apiKey locally, fall through to direct call
-      if (!apiKey) {
+      if (!apiKey && !getLlmApiKey(activeProvider)) {
         throw cloudErr;
       }
     }
   }
 
-  // Fallback to direct Gemini API call
-  const activeKey = apiKey || localStorage.getItem('gemini_api_key');
+  // Fallback to direct provider API call (BYOK / local mode)
+  const activeKey = (apiKey || getLlmApiKey(activeProvider)).trim();
   if (!activeKey) {
+    const providerName = getLlmProviderInfo(activeProvider).shortName;
     throw new Error(
       resumeData.language === 'fr'
-        ? 'Clé API Gemini introuvable. Veuillez renseigner votre clé API dans les Paramètres.'
-        : 'Gemini API Key missing. Please provide it in Settings.'
+        ? `Clé API ${providerName} introuvable. Veuillez renseigner votre clé API dans les Paramètres.`
+        : `${providerName} API Key missing. Please provide it in Settings.`
     );
   }
 
-  const endpoint = getGeminiApiEndpoint(activeKey.trim(), activeModel);
-  const parts: Array<Record<string, unknown>> = [
-    { text: `${systemPrompt}\n\n---\n\n${userPrompt}` },
-    ...inlineImages.map((img) => ({
-      inlineData: {
-        mimeType: img.mimeType,
-        data: img.data,
-      },
-    })),
-  ];
-
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts,
-        },
-      ],
-      generationConfig: {
-        temperature: actionMode ? 0.3 : 0.7,
-      },
-    }),
+  const text = await callLlmDirect({
+    systemPrompt,
+    userPrompt,
+    attachments: inlineImages,
+    temperature: actionMode ? 0.3 : 0.7,
+    provider: activeProvider,
+    model: activeModel,
+    apiKey: activeKey,
   });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error?.message ||
-        `Erreur Gemini API (${response.status}: ${response.statusText})`
-    );
-  }
-
-  const data = await response.json();
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) {
-    throw new Error('Aucune réponse générée par Gemini.');
+  if (!text || !text.trim()) {
+    throw new Error('Aucune réponse générée par le fournisseur IA.');
   }
 
   return text.trim();

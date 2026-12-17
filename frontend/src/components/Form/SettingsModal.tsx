@@ -3,10 +3,19 @@ import { getTranslation } from '../../i18n/translations';
 import type { Language } from '../../types/resume';
 import { apiService } from '../../utils/apiService';
 import {
-  AVAILABLE_GEMINI_MODELS,
-  getSelectedGeminiModel,
-  setSelectedGeminiModel,
-} from '../../utils/geminiApiService';
+  LLM_PROVIDER_IDS,
+  clearLlmProviderSettings,
+  getLlmApiKey,
+  getLlmBaseUrl,
+  getLlmModel,
+  getLlmProviderInfo,
+  getSelectedLlmProvider,
+  setLlmApiKey,
+  setLlmBaseUrl,
+  setLlmModel,
+  setSelectedLlmProvider,
+  type LlmProviderId,
+} from '../../utils/llmApiService';
 import {
   Cloud,
   CloudOff,
@@ -51,11 +60,48 @@ interface Props {
   language: Language;
 }
 
+interface LlmProviderDraft {
+  apiKey: string;
+  selectedModel: string;
+  isCustomModel: boolean;
+  customModelInput: string;
+  baseUrl: string;
+}
+
+const buildProviderDraft = (provider: LlmProviderId): LlmProviderDraft => {
+  const info = getLlmProviderInfo(provider);
+  const curModel = getLlmModel(provider);
+  const isPredefined = info.models.some((m) => m.id === curModel);
+  return {
+    apiKey: getLlmApiKey(provider),
+    selectedModel: curModel,
+    isCustomModel: !isPredefined,
+    customModelInput: !isPredefined ? curModel : '',
+    baseUrl: info.configurableBaseUrl ? getLlmBaseUrl(provider) : '',
+  };
+};
+
+const buildAllProviderDrafts = (): Record<LlmProviderId, LlmProviderDraft> => {
+  const drafts = {} as Record<LlmProviderId, LlmProviderDraft>;
+  LLM_PROVIDER_IDS.forEach((provider) => {
+    drafts[provider] = buildProviderDraft(provider);
+  });
+  return drafts;
+};
+
 export default function SettingsModal({ isOpen, onClose, language }: Props) {
-  const [apiKey, setApiKey] = useState('');
-  const [selectedModel, setSelectedModel] = useState<string>(() => getSelectedGeminiModel());
-  const [isCustomModel, setIsCustomModel] = useState(false);
-  const [customModelInput, setCustomModelInput] = useState('');
+  const [llmProvider, setLlmProvider] = useState<LlmProviderId>(() => getSelectedLlmProvider());
+  const [providerDrafts, setProviderDrafts] = useState<Record<LlmProviderId, LlmProviderDraft>>(
+    () => buildAllProviderDrafts()
+  );
+  const currentDraft = providerDrafts[llmProvider];
+  const providerInfo = getLlmProviderInfo(llmProvider);
+  const updateCurrentDraft = (patch: Partial<LlmProviderDraft>) => {
+    setProviderDrafts((prev) => ({
+      ...prev,
+      [llmProvider]: { ...prev[llmProvider], ...patch },
+    }));
+  };
   const [storageSize, setStorageSize] = useState(0); // KB
   const [historySize, setHistorySize] = useState(0); // KB
   const [trackerSize, setTrackerSize] = useState(0); // KB
@@ -135,12 +181,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
 
   useEffect(() => {
     if (isOpen) {
-      setApiKey(localStorage.getItem('gemini_api_key') || '');
-      const curModel = getSelectedGeminiModel();
-      setSelectedModel(curModel);
-      const isPredefined = AVAILABLE_GEMINI_MODELS.some(m => m.id === curModel);
-      setIsCustomModel(!isPredefined);
-      if (!isPredefined) setCustomModelInput(curModel);
+      setLlmProvider(getSelectedLlmProvider());
+      setProviderDrafts(buildAllProviderDrafts());
       setUiMode(getUiMode());
       calculateStorageSizes();
       checkBackendHealthAndAuth();
@@ -154,18 +196,30 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const t = getTranslation(language).modal;
 
   const handleSave = async () => {
-    const trimmedKey = apiKey.trim();
-    localStorage.setItem('gemini_api_key', trimmedKey);
-
-    const finalModel = isCustomModel ? (customModelInput.trim() || 'gemini-4-hydrogen') : selectedModel;
-    setSelectedGeminiModel(finalModel);
+    LLM_PROVIDER_IDS.forEach((provider) => {
+      const draft = providerDrafts[provider];
+      const info = getLlmProviderInfo(provider);
+      setLlmApiKey(provider, draft.apiKey);
+      const finalModel = draft.isCustomModel
+        ? draft.customModelInput.trim() || info.defaultModel
+        : draft.selectedModel;
+      setLlmModel(provider, finalModel);
+      if (info.configurableBaseUrl) {
+        setLlmBaseUrl(provider, draft.baseUrl);
+      }
+    });
+    setSelectedLlmProvider(llmProvider);
     persistUiMode(uiMode);
 
-    if (isServerOnline && isLoggedIn && trimmedKey) {
-      try {
-        await apiService.saveApiKey(trimmedKey);
-      } catch (e) {
-        console.warn('Could not sync API key to cloud:', e);
+    if (isServerOnline && isLoggedIn) {
+      for (const provider of LLM_PROVIDER_IDS) {
+        const trimmedKey = providerDrafts[provider].apiKey.trim();
+        if (!trimmedKey) continue;
+        try {
+          await apiService.saveApiKey(trimmedKey, provider);
+        } catch (e) {
+          console.warn(`Could not sync ${provider} API key to cloud:`, e);
+        }
       }
     }
     pushToast({
@@ -226,9 +280,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         }
       }
 
-      const localKey = localStorage.getItem('gemini_api_key') || apiKey.trim();
-      if (localKey) {
-        await apiService.saveApiKey(localKey);
+      for (const provider of LLM_PROVIDER_IDS) {
+        const localKey = getLlmApiKey(provider) || providerDrafts[provider].apiKey.trim();
+        if (localKey) {
+          await apiService.saveApiKey(localKey, provider);
+        }
       }
 
       pushToast({
@@ -255,7 +311,15 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       ats_resumes_history: JSON.parse(localStorage.getItem('ats_resumes_history') || '[]'),
       ats_applications_tracker: JSON.parse(localStorage.getItem('ats_applications_tracker') || '[]'),
       ats_default_cv_version_id: localStorage.getItem('ats_default_cv_version_id') || null,
-      gemini_api_key: localStorage.getItem('gemini_api_key') || '',
+      gemini_api_key: getLlmApiKey('GEMINI'),
+      llm_provider: getSelectedLlmProvider(),
+      openai_api_key: getLlmApiKey('OPENAI'),
+      openai_model: getLlmModel('OPENAI'),
+      openai_base_url: getLlmBaseUrl('OPENAI'),
+      groq_api_key: getLlmApiKey('GROQ'),
+      groq_model: getLlmModel('GROQ'),
+      anthropic_api_key: getLlmApiKey('ANTHROPIC'),
+      anthropic_model: getLlmModel('ANTHROPIC'),
       app_theme: localStorage.getItem('app_theme') || 'light',
       ats_ai_eco_mode: localStorage.getItem('ats_ai_eco_mode') ?? 'true',
       ats_ui_mode: localStorage.getItem(UI_MODE_STORAGE_KEY) || 'advanced',
@@ -302,7 +366,30 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         }
         if (parsed.gemini_api_key) {
           localStorage.setItem('gemini_api_key', parsed.gemini_api_key);
-          setApiKey(parsed.gemini_api_key);
+        }
+        if (typeof parsed.openai_api_key === 'string') {
+          localStorage.setItem('openai_api_key', parsed.openai_api_key);
+        }
+        if (typeof parsed.openai_model === 'string') {
+          localStorage.setItem('openai_model', parsed.openai_model);
+        }
+        if (typeof parsed.openai_base_url === 'string') {
+          localStorage.setItem('openai_base_url', parsed.openai_base_url);
+        }
+        if (typeof parsed.groq_api_key === 'string') {
+          localStorage.setItem('groq_api_key', parsed.groq_api_key);
+        }
+        if (typeof parsed.groq_model === 'string') {
+          localStorage.setItem('groq_model', parsed.groq_model);
+        }
+        if (typeof parsed.anthropic_api_key === 'string') {
+          localStorage.setItem('anthropic_api_key', parsed.anthropic_api_key);
+        }
+        if (typeof parsed.anthropic_model === 'string') {
+          localStorage.setItem('anthropic_model', parsed.anthropic_model);
+        }
+        if (typeof parsed.llm_provider === 'string') {
+          localStorage.setItem('llm_provider', parsed.llm_provider.toUpperCase());
         }
         if (parsed.app_theme) {
           localStorage.setItem('app_theme', parsed.app_theme);
@@ -322,7 +409,16 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             await apiService.syncApplications(parsed.ats_applications_tracker);
           }
           if (parsed.gemini_api_key) {
-            await apiService.saveApiKey(parsed.gemini_api_key);
+            await apiService.saveApiKey(parsed.gemini_api_key, 'GEMINI');
+          }
+          if (parsed.openai_api_key) {
+            await apiService.saveApiKey(parsed.openai_api_key, 'OPENAI');
+          }
+          if (parsed.groq_api_key) {
+            await apiService.saveApiKey(parsed.groq_api_key, 'GROQ');
+          }
+          if (parsed.anthropic_api_key) {
+            await apiService.saveApiKey(parsed.anthropic_api_key, 'ANTHROPIC');
           }
         }
 
@@ -356,7 +452,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const handleConfirmClearAllData = () => {
     localStorage.removeItem('ats_resumes_history');
     localStorage.removeItem('ats_applications_tracker');
-    localStorage.removeItem('gemini_api_key');
+    clearLlmProviderSettings();
     localStorage.removeItem('app_theme');
     localStorage.removeItem('ats_ai_eco_mode');
     localStorage.removeItem(UI_MODE_STORAGE_KEY);
@@ -729,46 +825,106 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         />
       )}
 
-      {/* Section: Gemini API Key */}
+      {/* Section: AI Provider Selection */}
       <div>
-        <label className={MODAL_LABEL_CLASS}>Gemini API Key</label>
+        <label className={MODAL_LABEL_CLASS}>
+          {language === 'fr' ? 'Fournisseur IA' : 'AI Provider'}
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {LLM_PROVIDER_IDS.map((providerId) => {
+            const info = getLlmProviderInfo(providerId);
+            const isSelected = llmProvider === providerId;
+            const hasKey = Boolean(providerDrafts[providerId]?.apiKey.trim());
+            return (
+              <button
+                key={providerId}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setLlmProvider(providerId)}
+                className={`text-left p-3 rounded-[var(--radius-card)] border text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                  isSelected
+                    ? 'border-accent bg-accent-subtle/60 dark:bg-indigo-950/40 text-ink-primary dark:text-indigo-100 ring-1 ring-accent/40'
+                    : 'border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-950 text-ink-secondary dark:text-gray-300 hover:border-border-default dark:hover:border-gray-700'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink-primary dark:text-gray-100">{info.name}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      hasKey ? 'bg-status-success' : 'bg-border-strong dark:bg-gray-600'
+                    }`}
+                  />
+                </div>
+                <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
+                  {info.shortName}
+                  {hasKey
+                    ? language === 'fr'
+                      ? ' · clé configurée'
+                      : ' · key configured'
+                    : ''}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Section: Provider API Key */}
+      <div>
+        <label className={MODAL_LABEL_CLASS}>{providerInfo.name} API Key</label>
         <input
           type="password"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
+          value={currentDraft.apiKey}
+          onChange={(e) => updateCurrentDraft({ apiKey: e.target.value })}
           className={MODAL_INPUT_CLASS}
-          placeholder="AIzaSy..."
+          placeholder={providerInfo.keyPlaceholder}
         />
+        {providerInfo.configurableBaseUrl && (
+          <div className="mt-3">
+            <label className={MODAL_LABEL_CLASS}>
+              {language === 'fr' ? 'URL de base (compatible OpenAI)' : 'Base URL (OpenAI-compatible)'}
+            </label>
+            <input
+              type="text"
+              value={currentDraft.baseUrl}
+              onChange={(e) => updateCurrentDraft({ baseUrl: e.target.value })}
+              className={`${MODAL_INPUT_CLASS} font-mono`}
+              placeholder={providerInfo.defaultBaseUrl || 'https://api.openai.com/v1'}
+            />
+          </div>
+        )}
         <p className="text-caption text-ink-muted dark:text-gray-400 mt-2 leading-relaxed">
           {language === 'fr'
-            ? 'Votre clé est stockée localement dans votre navigateur. En mode Cloud, vous pouvez également utiliser votre clé personnelle ou consommer le crédit de jetons du serveur.'
-            : 'Your key is stored locally in your browser. In Cloud mode, you can use your own key or consume token credits on the server.'}
+            ? 'Votre clé est stockée localement dans votre navigateur. En mode Cloud, vous pouvez également enregistrer une clé personnelle chiffrée par fournisseur ou consommer le crédit de jetons du serveur.'
+            : 'Your key is stored locally in your browser. In Cloud mode, you can also save an encrypted personal key per provider or consume token credits on the server.'}
         </p>
       </div>
 
-      {/* Section: Gemini Model Selection */}
+      {/* Section: Provider Model Selection */}
       <div className="border-t border-border-subtle dark:border-gray-800 pt-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <label className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
             <AppIcon icon={Cpu} size={14} className="text-accent" />
-            <span>{language === 'fr' ? 'Modèle IA (Google Gemini)' : 'AI Model (Google Gemini)'}</span>
+            <span>{language === 'fr' ? `Modèle IA (${providerInfo.name})` : `AI Model (${providerInfo.name})`}</span>
           </label>
           <span className="text-[11px] font-mono text-ink-muted dark:text-gray-400">
-            {isCustomModel ? (language === 'fr' ? 'Modèle libre' : 'Custom model') : selectedModel}
+            {currentDraft.isCustomModel
+              ? language === 'fr'
+                ? 'Modèle libre'
+                : 'Custom model'
+              : currentDraft.selectedModel}
           </span>
         </div>
 
         <div className="space-y-2">
-          {AVAILABLE_GEMINI_MODELS.map((model) => {
-            const isSelected = !isCustomModel && selectedModel === model.id;
+          {providerInfo.models.map((model) => {
+            const isSelected = !currentDraft.isCustomModel && currentDraft.selectedModel === model.id;
             return (
               <button
                 key={model.id}
                 type="button"
-                onClick={() => {
-                  setSelectedModel(model.id);
-                  setIsCustomModel(false);
-                }}
+                onClick={() => updateCurrentDraft({ selectedModel: model.id, isCustomModel: false })}
                 className={`w-full text-left p-3 rounded-[var(--radius-card)] border text-xs transition-colors duration-[var(--duration-fast)] flex items-start justify-between gap-3 cursor-pointer ${
                   isSelected
                     ? 'border-accent bg-accent-subtle/60 dark:bg-indigo-950/40 text-ink-primary dark:text-indigo-100 ring-1 ring-accent/40'
@@ -811,7 +967,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           <div className="pt-1">
             <button
               type="button"
-              onClick={() => setIsCustomModel((prev) => !prev)}
+              onClick={() => updateCurrentDraft({ isCustomModel: !currentDraft.isCustomModel })}
               className="text-[11px] font-medium text-accent dark:text-indigo-400 hover:underline cursor-pointer inline-flex items-center gap-1.5"
             >
               <AppIcon icon={Sparkles} size={12} />
@@ -821,12 +977,12 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                   : 'Specify custom model ID'}
               </span>
             </button>
-            {isCustomModel && (
+            {currentDraft.isCustomModel && (
               <input
                 type="text"
-                value={customModelInput}
-                onChange={(e) => setCustomModelInput(e.target.value)}
-                placeholder="ex: gemini-4-hydrogen, gemini-4-argon, etc."
+                value={currentDraft.customModelInput}
+                onChange={(e) => updateCurrentDraft({ customModelInput: e.target.value })}
+                placeholder={`ex: ${providerInfo.models.map((m) => m.id).join(', ')}`}
                 className={`${MODAL_INPUT_CLASS} mt-2 font-mono`}
               />
             )}

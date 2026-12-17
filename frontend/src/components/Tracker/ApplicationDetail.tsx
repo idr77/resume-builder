@@ -14,6 +14,7 @@ import {
   mergeLiveStepNotes,
 } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
+import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
@@ -1072,13 +1073,13 @@ export default function ApplicationDetail({
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
           isFrench
-            ? 'Clé API Gemini manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing Gemini API Key. Configure a key or connect to Cloud.'
+            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
+            : 'Missing AI API Key. Configure a key or connect to Cloud.'
         );
       }
 
@@ -1107,7 +1108,7 @@ export default function ApplicationDetail({
         letter = await apiService.proxyLlm(
           systemPrompt,
           userPrompt,
-          'GEMINI',
+          getSelectedLlmProvider(),
           undefined,
           undefined,
           'COVER_LETTER'
@@ -1183,13 +1184,13 @@ export default function ApplicationDetail({
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
           isFrench
-            ? 'Clé API Gemini manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing Gemini API Key. Configure a key or connect to Cloud.'
+            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
+            : 'Missing AI API Key. Configure a key or connect to Cloud.'
         );
       }
 
@@ -1221,7 +1222,7 @@ export default function ApplicationDetail({
         prepGuide = await apiService.proxyLlm(
           systemPrompt,
           userPrompt,
-          'GEMINI',
+          getSelectedLlmProvider(),
           undefined,
           undefined,
           'INTERVIEW_PREP'
@@ -1278,13 +1279,13 @@ export default function ApplicationDetail({
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
           isFrench
-            ? 'Clé API Gemini manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing Gemini API Key. Configure a key or connect to Cloud.'
+            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
+            : 'Missing AI API Key. Configure a key or connect to Cloud.'
         );
       }
 
@@ -1317,7 +1318,7 @@ export default function ApplicationDetail({
         resultText = await apiService.proxyLlm(
           systemPrompt,
           userPrompt,
-          'GEMINI',
+          getSelectedLlmProvider(),
           undefined,
           undefined,
           'SALARY_ESTIMATE'

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ResumeData } from '../../types/resume';
 import { globalOptimizeResumeWithGemini } from '../../utils/geminiApiService';
+import { getActiveApiKey } from '../../utils/llmApiService';
 import { Sparkles, Loader2, Upload, FileText } from 'lucide-react';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { AppIcon } from '../Common/AppIcon';
@@ -53,8 +54,8 @@ export default function AIGlobalOptimizeModal({
     setError('');
 
     try {
-      const apiKey = localStorage.getItem('gemini_api_key');
-      if (!apiKey) throw new Error('Missing Gemini API Key. Please add it in Settings.');
+      const apiKey = getActiveApiKey();
+      if (!apiKey) throw new Error('Missing API Key. Please add it in Settings.');
 
       // Extract parts we want to optimize to keep payload focused
       const payloadObj = {

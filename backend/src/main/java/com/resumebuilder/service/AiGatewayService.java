@@ -30,8 +30,82 @@ public class AiGatewayService {
     private final RateLimitService rateLimitService;
     private final TransactionTemplate transactionTemplate;
 
+    private static final java.util.Set<String> SUPPORTED_PROVIDERS = java.util.Set.of(
+            "GEMINI", "OPENAI", "ANTHROPIC", "GROQ"
+    );
+
     @Value("${app.security.global-gemini-key:}")
     private String globalGeminiKey;
+
+    @Value("${app.security.global-openai-key:}")
+    private String globalOpenAiKey;
+
+    @Value("${app.security.global-anthropic-key:}")
+    private String globalAnthropicKey;
+
+    @Value("${app.security.global-groq-key:}")
+    private String globalGroqKey;
+
+    @Value("${app.ai.server-provider:GEMINI}")
+    private String serverProvider = "GEMINI";
+
+    private static String normalizeProvider(String provider) {
+        if (provider == null || provider.isBlank()) {
+            return "GEMINI";
+        }
+        String normalized = provider.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!SUPPORTED_PROVIDERS.contains(normalized)) {
+            throw new IllegalArgumentException("Fournisseur IA non supporté : " + provider);
+        }
+        return normalized;
+    }
+
+    private String serverKeyFor(String provider) {
+        return switch (provider) {
+            case "OPENAI" -> globalOpenAiKey;
+            case "ANTHROPIC" -> globalAnthropicKey;
+            case "GROQ" -> globalGroqKey;
+            default -> globalGeminiKey;
+        };
+    }
+
+    private ServerTarget resolveServerTarget(String requestedProvider) {
+        String configuredProvider;
+        try {
+            configuredProvider = normalizeProvider(serverProvider);
+        } catch (IllegalArgumentException ex) {
+            configuredProvider = "GEMINI";
+        }
+        String configuredKey = serverKeyFor(configuredProvider);
+        if (configuredKey != null && !configuredKey.trim().isEmpty()) {
+            return new ServerTarget(configuredProvider, configuredKey.trim());
+        }
+
+        String requestedKey = serverKeyFor(requestedProvider);
+        if (requestedKey != null && !requestedKey.trim().isEmpty()) {
+            return new ServerTarget(requestedProvider, requestedKey.trim());
+        }
+
+        for (String candidate : new String[]{"GEMINI", "GROQ", "OPENAI", "ANTHROPIC"}) {
+            String candidateKey = serverKeyFor(candidate);
+            if (candidateKey != null && !candidateKey.trim().isEmpty()) {
+                return new ServerTarget(candidate, candidateKey.trim());
+            }
+        }
+        return null;
+    }
+
+    public String getActiveServerProvider() {
+        ServerTarget target = resolveServerTarget("GEMINI");
+        return target != null ? target.provider() : "GEMINI";
+    }
+
+    public boolean isServerKeyConfigured() {
+        return resolveServerTarget("GEMINI") != null;
+    }
+
+    private record ServerTarget(String provider, String apiKey) {
+    }
 
     public AiGatewayService(ApplicationContext context,
                             UserApiKeyRepository apiKeyRepository,
@@ -60,7 +134,7 @@ public class AiGatewayService {
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Utilisateur introuvable."));
-        String normProvider = (provider != null && !provider.isBlank()) ? provider.trim().toUpperCase() : "GEMINI";
+        String normProvider = normalizeProvider(provider);
         try {
             EncryptionService.EncryptionResult enc = encryptionService.encrypt(plainApiKey.trim());
             UserApiKey entity = apiKeyRepository.findByUserIdAndProvider(userId, normProvider)
@@ -112,21 +186,25 @@ public class AiGatewayService {
     ) {
         List<LlmAttachment> safeAttachments = attachments != null ? attachments : Collections.emptyList();
         String normalizedFeature = PlanEntitlementsService.normalizeFeature(featureUsed);
+        String requestedProvider = normalizeProvider(preferredProvider);
 
         // 1. Per-user rate limit & Option A feature/model/attachment entitlement check
         rateLimitService.checkLlmRateLimit(userId);
         entitlementsService.assertCanUseAiFeature(userId, normalizedFeature, model, !safeAttachments.isEmpty());
 
         // 2. Check if user has a personal API key (BYOK) for this provider
-        Optional<String> decryptedUserKey = resolveUserPersonalKey(userId, preferredProvider);
+        Optional<String> decryptedUserKey = resolveUserPersonalKey(userId, requestedProvider);
         if (decryptedUserKey.isPresent()) {
-            LlmClient client = (LlmClient) context.getBean(preferredProvider);
+            LlmClient client = (LlmClient) context.getBean(requestedProvider);
             return client.generateResponse(systemPrompt, userPrompt, decryptedUserKey.get(), model, safeAttachments);
         }
 
         // 3. Otherwise use global server key with strict budget & quota safeguards
-        if (globalGeminiKey == null || globalGeminiKey.trim().isEmpty()) {
-            throw new IllegalArgumentException("Aucune clé API personnelle configurée, et le serveur ne possède pas de clé globale active.");
+        ServerTarget serverTarget = resolveServerTarget(requestedProvider);
+        if (serverTarget == null) {
+            throw new IllegalArgumentException(
+                    "Aucune clé API personnelle configurée, et le serveur ne possède pas de clé globale active."
+            );
         }
 
         int sysLen = systemPrompt != null ? systemPrompt.length() : 0;
@@ -144,7 +222,7 @@ public class AiGatewayService {
             if (entitlementsService.isFreemiumEnabled() && !isEffectivePro && !entitlementsService.isFreeGlobalAiEnabled()) {
                 throw new QuotaLimitExceededException(
                         "FREE_AI_KEY_REQUIRED",
-                        "L'IA financée par le serveur est désactivée pour le plan Gratuit. Ajoutez votre clé API Gemini personnelle dans les paramètres ou passez à Pro."
+                        "L'IA financée par le serveur est désactivée pour le plan Gratuit. Ajoutez votre clé API personnelle (Gemini, OpenAI, Anthropic ou Groq) dans les paramètres ou passez à Pro."
                 );
             }
 
@@ -165,10 +243,16 @@ public class AiGatewayService {
         });
 
         // External HTTP call strictly OUTSIDE any DB transaction
-        LlmClient defaultClient = (LlmClient) context.getBean("GEMINI");
+        LlmClient defaultClient = (LlmClient) context.getBean(serverTarget.provider());
         String response;
         try {
-            response = defaultClient.generateResponse(systemPrompt, userPrompt, globalGeminiKey, model, safeAttachments);
+            response = defaultClient.generateResponse(
+                    systemPrompt,
+                    userPrompt,
+                    serverTarget.apiKey(),
+                    model,
+                    safeAttachments
+            );
         } catch (RuntimeException ex) {
             // Refund pre-deducted tokens if the upstream LLM call failed
             transactionTemplate.executeWithoutResult(status -> quotaRepository.findByUserId(userId).ifPresent(q -> {
@@ -196,7 +280,7 @@ public class AiGatewayService {
                 quota.setUpdatedAt(OffsetDateTime.now());
                 quotaRepository.save(quota);
             });
-            logRepository.save(new TokenUsageLog(user, normalizedFeature, "SYSTEM_GEMINI", realCost));
+            logRepository.save(new TokenUsageLog(user, normalizedFeature, "SYSTEM_" + serverTarget.provider(), realCost));
         });
 
         return response;

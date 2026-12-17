@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import java.util.*;
+import java.util.Locale;
 
 @Component("GEMINI")
 public class GeminiLlmClient implements LlmClient {
@@ -29,7 +30,7 @@ public class GeminiLlmClient implements LlmClient {
             String model,
             List<LlmAttachment> attachments
     ) {
-        String activeModel = (model != null && !model.isBlank()) ? model.trim() : "gemini-4-hydrogen";
+        String activeModel = resolveModel(model);
         String url = "https://generativelanguage.googleapis.com/v1beta/models/" + activeModel + ":generateContent?key=" + apiKey;
         
         try {
@@ -107,6 +108,27 @@ public class GeminiLlmClient implements LlmClient {
         }
 
         return objectMapper.writeValueAsString(requestBody);
+    }
+
+    String resolveModel(String requestedModel) {
+        if (requestedModel == null || requestedModel.isBlank()) {
+            return "gemini-4-hydrogen";
+        }
+        String trimmed = requestedModel.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        // Guard against an OpenAI/Groq/Anthropic model ID being forwarded to Gemini.
+        if (lower.startsWith("gpt-")
+                || lower.startsWith("o1")
+                || lower.startsWith("o3")
+                || lower.startsWith("claude-")
+                || lower.startsWith("llama-")) {
+            return "gemini-4-hydrogen";
+        }
+        return trimmed;
+    }
+
+    public String getDefaultModel() {
+        return "gemini-4-hydrogen";
     }
 
     @Override

@@ -25,6 +25,7 @@ import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
 import VersionManager from './VersionManager';
 import { generateSkillsFromExperienceWithGemini } from '../../utils/geminiApiService';
+import { getActiveApiKey } from '../../utils/llmApiService';
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
@@ -229,14 +230,14 @@ export default function ResumeForm({
 
   const handleGenerateSkillsFromExperience = async () => {
     try {
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
       if (!apiKey) {
         pushToast({
           variant: 'warning',
           message:
             data.language === 'fr'
-              ? 'Clé API Gemini manquante. Allez dans les paramètres.'
-              : 'Missing Gemini API Key. Go to Settings.',
+              ? 'Clé API IA manquante. Allez dans les paramètres.'
+              : 'Missing AI API Key. Go to Settings.',
         });
         return;
       }

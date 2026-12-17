@@ -53,7 +53,7 @@ const FEATURE_LABELS: Record<FeatureKey, { fr: string; en: string }> = {
   skills_dossier: { fr: 'Dossier de compétences', en: 'Master Skills Dossier' },
   onenote_export: { fr: 'Export formaté OneNote', en: 'Formatted OneNote export' },
   chat_multimodal: { fr: 'Coach IA : pièces jointes PDF/Images', en: 'AI Coach multimodal attachments' },
-  advanced_ai_models: { fr: 'Modèles IA avancés (Gemini 4 Argon)', en: 'Advanced AI models (Gemini 4 Argon)' },
+  advanced_ai_models: { fr: 'Modèles IA avancés (Gemini 4 Argon, GPT-4o, Claude Sonnet)', en: 'Advanced AI models (Gemini 4 Argon, GPT-4o, Claude Sonnet)' },
 };
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
@@ -536,7 +536,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     { label: 'Freemium', ok: summary.freemiumEnabled },
                     { label: 'Stripe', ok: summary.stripeConfigured },
                     { label: 'IA Free', ok: summary.freeGlobalAiEnabled },
-                    { label: 'Clé Gemini Serveur', ok: Boolean(summary.globalGeminiKeyConfigured) },
+                    {
+                      label: `Clé serveur (${summary.serverLlmProvider || 'GEMINI'})`,
+                      ok: Boolean(summary.serverKeyConfigured || summary.globalGeminiKeyConfigured),
+                    },
                   ].map((item) => (
                     <div
                       key={item.label}

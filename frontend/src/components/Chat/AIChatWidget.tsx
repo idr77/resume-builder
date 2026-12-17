@@ -52,10 +52,17 @@ import {
   type ProcessedChatAttachment,
 } from '../../utils/chatAttachmentService';
 import {
-  AVAILABLE_GEMINI_MODELS,
-  getSelectedGeminiModel,
-  setSelectedGeminiModel,
-} from '../../utils/geminiApiService';
+  LLM_PROVIDER_IDS,
+  LLM_SETTINGS_CHANGED_EVENT,
+  getLlmApiKey,
+  getLlmModel,
+  getLlmProviderInfo,
+  getSelectedLlmProvider,
+  setLlmApiKey,
+  setLlmModel,
+  setSelectedLlmProvider,
+  type LlmProviderId,
+} from '../../utils/llmApiService';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon } from '../Common/AppIcon';
 import { BillingApiError } from '../../types/billing';
@@ -114,8 +121,9 @@ export default function AIChatWidget({
   const [loadingSessions, setLoadingSessions] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(initialError);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem('gemini_api_key') || '');
-  const [currentModel, setCurrentModel] = useState<string>(() => getSelectedGeminiModel());
+  const [llmProvider, setCurrentProvider] = useState<LlmProviderId>(() => getSelectedLlmProvider());
+  const [apiKey, setApiKey] = useState<string>(() => getLlmApiKey(getSelectedLlmProvider()));
+  const [currentModel, setCurrentModel] = useState<string>(() => getLlmModel(getSelectedLlmProvider()));
   const [ecoMode, setEcoMode] = useState<boolean>(() => getAiEcoMode());
   const [chatMode, setChatMode] = useState<AiChatMode>(() => getAiChatMode());
   const [showKeyInput, setShowKeyInput] = useState(false);
@@ -139,19 +147,23 @@ export default function AIChatWidget({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync API Key, Model & Eco Mode from localStorage / events
+  // Sync API Key, Provider, Model & Eco Mode from localStorage / events
   useEffect(() => {
     const syncSettings = () => {
-      setApiKey(localStorage.getItem('gemini_api_key') || '');
-      setCurrentModel(getSelectedGeminiModel());
+      const selectedProvider = getSelectedLlmProvider();
+      setCurrentProvider(selectedProvider);
+      setApiKey(getLlmApiKey(selectedProvider));
+      setCurrentModel(getLlmModel(selectedProvider));
       setEcoMode(getAiEcoMode());
     };
     window.addEventListener('storage', syncSettings);
     window.addEventListener('gemini_model_changed', syncSettings);
+    window.addEventListener(LLM_SETTINGS_CHANGED_EVENT, syncSettings);
     window.addEventListener(AI_ECO_MODE_CHANGED_EVENT, syncSettings);
     return () => {
       window.removeEventListener('storage', syncSettings);
       window.removeEventListener('gemini_model_changed', syncSettings);
+      window.removeEventListener(LLM_SETTINGS_CHANGED_EVENT, syncSettings);
       window.removeEventListener(AI_ECO_MODE_CHANGED_EVENT, syncSettings);
     };
   }, []);
@@ -427,6 +439,7 @@ export default function AIChatWidget({
         attachments: attachmentsToSend,
         apiKey: apiKey.trim(),
         model: currentModel,
+        provider: llmProvider,
         isCloudConnected: isCloud,
         ecoMode,
         actionMode: isActionMode,
@@ -698,14 +711,14 @@ export default function AIChatWidget({
   const handleSaveInlineApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     if (!keyDraft.trim()) return;
-    localStorage.setItem('gemini_api_key', keyDraft.trim());
+    setLlmApiKey(llmProvider, keyDraft.trim());
     setApiKey(keyDraft.trim());
     setShowKeyInput(false);
     setKeyDraft('');
     setError(null);
     pushToast({
       variant: 'success',
-      message: isFr ? 'Clé API Gemini enregistrée' : 'Gemini API key saved',
+      message: isFr ? "Clé API enregistrée" : 'API key saved',
     });
   };
 
@@ -886,8 +899,8 @@ export default function AIChatWidget({
                     if (onOpenSettings) onOpenSettings();
                     else setShowKeyInput((prev) => !prev);
                   }}
-                  title={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
-                  aria-label={isFr ? 'Clé API Gemini' : 'Gemini API Key'}
+                  title={isFr ? 'Clé API IA' : 'AI API Key'}
+                  aria-label={isFr ? 'Clé API IA' : 'AI API Key'}
                   className={`h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                     hasApiKey
                       ? 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -1011,8 +1024,8 @@ export default function AIChatWidget({
                     {isFr ? 'Clé API requise :' : 'API Key required:'}
                   </span>{' '}
                   {isFr
-                    ? "Pour discuter avec l'assistant, renseignez votre clé Google Gemini."
-                    : 'Enter your Google Gemini API key to chat with the assistant.'}
+                    ? `Pour discuter avec l'assistant, renseignez votre clé API ${getLlmProviderInfo(llmProvider).shortName}.`
+                    : `Enter your ${getLlmProviderInfo(llmProvider).shortName} API key to chat with the assistant.`}
                 </div>
               </div>
               <form onSubmit={handleSaveInlineApiKey} className="flex gap-2">
@@ -1020,8 +1033,8 @@ export default function AIChatWidget({
                   type="password"
                   placeholder={
                     isFr
-                      ? 'Collez votre clé API Gemini (AIzaSy...)'
-                      : 'Paste your Gemini API key (AIzaSy...)'
+                      ? `Collez votre clé API ${getLlmProviderInfo(llmProvider).shortName} (${getLlmProviderInfo(llmProvider).keyPlaceholder})`
+                      : `Paste your ${getLlmProviderInfo(llmProvider).shortName} API key (${getLlmProviderInfo(llmProvider).keyPlaceholder})`
                   }
                   value={keyDraft}
                   onChange={(e) => setKeyDraft(e.target.value)}
@@ -1481,11 +1494,26 @@ export default function AIChatWidget({
                 </span>
               </div>
               <div className="flex items-center gap-1.5 ml-auto shrink-0">
-                <span className="text-[9px] text-ink-muted dark:text-gray-500 uppercase tracking-wider font-semibold">
-                  {isFr ? 'Modèle :' : 'Model:'}
-                </span>
                 <select
-                  aria-label={isFr ? 'Modèle Gemini' : 'Gemini model'}
+                  aria-label={isFr ? 'Fournisseur IA' : 'AI provider'}
+                  value={llmProvider}
+                  onChange={(e) => {
+                    const nextProvider = e.target.value as LlmProviderId;
+                    setSelectedLlmProvider(nextProvider);
+                    setCurrentProvider(nextProvider);
+                    setApiKey(getLlmApiKey(nextProvider));
+                    setCurrentModel(getLlmModel(nextProvider));
+                  }}
+                  className="bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-200 text-[10px] rounded-[var(--radius-control)] px-1.5 py-0.5 border border-border-subtle dark:border-gray-700 focus:outline-none focus:border-accent cursor-pointer font-medium"
+                >
+                  {LLM_PROVIDER_IDS.map((providerId) => (
+                    <option key={providerId} value={providerId}>
+                      {getLlmProviderInfo(providerId).shortName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={isFr ? 'Modèle IA' : 'AI model'}
                   value={currentModel}
                   onChange={(e) => {
                     const nextModel = e.target.value;
@@ -1494,16 +1522,16 @@ export default function AIChatWidget({
                       return;
                     }
                     setCurrentModel(nextModel);
-                    setSelectedGeminiModel(nextModel);
+                    setLlmModel(llmProvider, nextModel);
                   }}
-                  className="bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-200 text-[10px] rounded-[var(--radius-control)] px-2 py-0.5 border border-border-subtle dark:border-gray-700 focus:outline-none focus:border-accent cursor-pointer font-medium"
+                  className="bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-200 text-[10px] rounded-[var(--radius-control)] px-2 py-0.5 border border-border-subtle dark:border-gray-700 focus:outline-none focus:border-accent cursor-pointer font-medium max-w-[140px]"
                 >
-                  {AVAILABLE_GEMINI_MODELS.map((m) => (
+                  {getLlmProviderInfo(llmProvider).models.map((m) => (
                     <option key={m.id} value={m.id}>
                       {canUseModel(m.id) ? m.name : `${m.name} (Pro)`}
                     </option>
                   ))}
-                  {!AVAILABLE_GEMINI_MODELS.some((m) => m.id === currentModel) && (
+                  {!getLlmProviderInfo(llmProvider).models.some((m) => m.id === currentModel) && (
                     <option value={currentModel}>{currentModel}</option>
                   )}
                 </select>

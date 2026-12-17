@@ -17,7 +17,13 @@ import {
   extractTextFromPdfBuffer,
   getFileExtension,
 } from './chatAttachmentService';
-import { getGeminiApiEndpoint, getSelectedGeminiModel } from './geminiApiService';
+import {
+  callLlmDirect,
+  getLlmApiKey,
+  getLlmModel,
+  getLlmProviderInfo,
+  getSelectedLlmProvider,
+} from './llmApiService';
 import { compressImage } from './imageCompressor';
 
 export const IMPORT_FILE_ACCEPT = '.pdf,.docx,.md,.txt,.json,application/pdf,text/markdown,text/plain,application/json';
@@ -492,8 +498,9 @@ export async function parseDocumentWithAi(
   }
 
   const { systemPrompt, userPrompt } = buildDocumentImportPrompts(rawText, language);
-  const activeModel = getSelectedGeminiModel();
-  const localApiKey = localStorage.getItem('gemini_api_key')?.trim() || '';
+  const activeProvider = getSelectedLlmProvider();
+  const activeModel = getLlmModel(activeProvider);
+  const localApiKey = getLlmApiKey(activeProvider).trim();
 
   let isCloudConnected = false;
   try {
@@ -509,7 +516,7 @@ export async function parseDocumentWithAi(
       responseText = await apiService.proxyLlm(
         systemPrompt,
         userPrompt,
-        'GEMINI',
+        activeProvider,
         activeModel,
         undefined,
         'CV_IMPORT'
@@ -526,43 +533,32 @@ export async function parseDocumentWithAi(
 
   if (!responseText) {
     if (!localApiKey) {
+      const providerName = getLlmProviderInfo(activeProvider).shortName;
       throw new Error(
         isFr
-          ? 'Clé API Gemini introuvable. Renseignez votre clé API dans les Paramètres ou connectez-vous au Cloud.'
-          : 'Gemini API Key missing. Please add it in Settings or sign in to Cloud.'
+          ? `Clé API ${providerName} introuvable. Renseignez votre clé API dans les Paramètres ou connectez-vous au Cloud.`
+          : `${providerName} API Key missing. Please add it in Settings or sign in to Cloud.`
       );
     }
 
-    const endpoint = getGeminiApiEndpoint(localApiKey, activeModel);
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemPrompt}\n\n---\n\n${userPrompt}` }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      const msg = errorData?.error?.message || `HTTP ${response.status}`;
+    try {
+      responseText = await callLlmDirect({
+        systemPrompt,
+        userPrompt,
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        provider: activeProvider,
+        model: activeModel,
+        apiKey: localApiKey,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
       throw new Error(
         isFr
           ? `Erreur lors de l'analyse IA : ${msg}`
           : `AI extraction failed: ${msg}`
       );
     }
-
-    const data = await response.json();
-    responseText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   }
 
   if (!responseText.trim()) {

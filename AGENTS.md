@@ -39,7 +39,7 @@ Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 * **Stack :** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@react-pdf/renderer`, `lucide-react`, Vitest 4.
 * **Workspace unifié :** 4 modes de travail (`editor`, `ats`, `preview`, `tracker`) cohérents sur desktop et mobile.
 * **Mode hybride Local / Cloud :** l'application doit rester utilisable hors ligne (`localStorage`) et se synchroniser de façon transparente avec le back-end PostgreSQL lorsqu'il est détecté (`apiService.checkHealth()`).
-* **Modèles IA (Google Gemini) :** modèle par défaut **`gemini-4-hydrogen`** (`DEFAULT_GEMINI_MODEL`), sélectionnable dynamiquement entre `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-4-argon` ou un ID personnalisé.
+* **Modèles IA multi-fournisseurs :** Google Gemini (modèle par défaut **`gemini-4-hydrogen`**, `DEFAULT_GEMINI_MODEL`), OpenAI-compatible (URL de base configurable), Groq et Anthropic Claude ; sélection dynamique par fournisseur via `frontend/src/utils/llmApiService.ts` (les fonctions historiques de `geminiApiService.ts` restent rétrocompatibles) ou un ID personnalisé. Le fournisseur de la clé serveur est configurable via `APP_SERVER_LLM_PROVIDER` (ex. `GROQ` avec `GROQ_API_KEY` pour les comptes Free).
 * **JSDoc :** documenter les fonctions complexes (parsing, scoring ATS, construction de prompts IA).
 
 ### Conventions UI/UX Premium & Refontes Visuelles

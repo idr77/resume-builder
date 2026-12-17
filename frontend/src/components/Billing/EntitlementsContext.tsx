@@ -130,8 +130,25 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
         allowedTemplates: templatesUnlocked ? ['classic', 'modern', 'executive'] : ['classic'],
         allowedColors: colorsUnlocked ? ['slate', 'navy', 'emerald', 'indigo', 'burgundy'] : ['slate', 'navy'],
         allowedModels: modelsUnlocked
-          ? ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-argon']
-          : ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'],
+          ? [
+              'gemini-3.5-flash-lite',
+              'gemini-4-hydrogen',
+              'gemini-4-argon',
+              'gpt-4o-mini',
+              'gpt-4o',
+              'claude-haiku-4-5',
+              'claude-sonnet-4-5',
+              'llama-3.3-70b-versatile',
+              'llama-3.1-8b-instant',
+            ]
+          : [
+              'gemini-3.5-flash-lite',
+              'gemini-4-hydrogen',
+              'gpt-4o-mini',
+              'claude-haiku-4-5',
+              'llama-3.3-70b-versatile',
+              'llama-3.1-8b-instant',
+            ],
         features,
       };
     }

@@ -12,8 +12,8 @@ flowchart LR
     RP -->|"ats_network (DNS dynamique)"| FE["ats_frontend (Nginx :80 / :3081)<br/>React 19 + Vite + @react-pdf"]
     FE -->|"/resume-builder/api/* → /api/*"| BE["ats_backend (Spring Boot 4.1.2 :8080)<br/>Java 25 + Virtual Threads + JWT"]
     BE -->|"JDBC (Hibernate ORM 7)"| DB[("ats_postgres<br/>PostgreSQL 17")]
-    BE -->|"HTTPS (Proxy LLM / clé chiffrée AES-256-GCM)"| GEM["Google Gemini API<br/>(gemini-4-hydrogen / 4-argon / 3.5-flash-lite)"]
-    User -.->|"Mode hors-ligne / appel direct (optionnel)"| GEM
+    BE -->|"HTTPS (Proxy LLM multi-fournisseurs / clés chiffrées AES-256-GCM)"| LLM["Fournisseurs IA<br/>Google Gemini · OpenAI-compatible · Groq · Anthropic"]
+    User -.->|"Mode hors-ligne / appel direct BYOK (optionnel)"| LLM
 ```
 
 ### Couches applicatives
@@ -22,7 +22,7 @@ flowchart LR
   * `config/` : `SecurityConfig` (JWT stateless, CORS), `JwtFilter`, `JwtUtils`.
   * `controller/` : `HealthController`, `AuthController`, `ResumeController`, `ApplicationController`, `LlmController`.
   * `entity/` & `repository/` : `User`, `PasswordResetToken`, `Resume`, `ResumeVersion`, `JobApplication`, `InterviewStep`, `UserApiKey`, `UserTokensQuota`, `TokenUsageLog`.
-  * `service/` & `service/llm/` : `PasswordResetService`, `AiGatewayService`, `EncryptionService` (AES-256-GCM), `LlmClient` (`GeminiLlmClient`, `OpenAiLlmClient`).
+  * `service/` & `service/llm/` : `PasswordResetService`, `AiGatewayService`, `EncryptionService` (AES-256-GCM), `LlmClient` (`GeminiLlmClient`, `OpenAiCompatibleLlmClient` → `OpenAiLlmClient` / `GroqLlmClient`, `AnthropicLlmClient`).
 
 ---
 
@@ -49,11 +49,14 @@ flowchart LR
 * **Décision :** Java 25 (`eclipse-temurin:25`) avec Virtual Threads (`spring.threads.virtual.enabled=true`), Spring Boot `4.1.2`, Hibernate ORM `7.4.x`, **Flyway** (`V1__init_schema.sql`, `V2__password_reset_tokens.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`), PostgreSQL 17, `spring.jpa.open-in-view: false`, sans déclaration manuelle de `hibernate.dialect`.
 * **Tests & CI :** Suite de 16 tests back-end (unitaires `EncryptionServiceTest`, `PasswordResetServiceTest`, `JwtUtilsTest`, `@WebMvcTest` sur `/api/health` & `/api/auth/*`, et `@SpringBootTest` Flyway + H2 `MODE=PostgreSQL` validant le schéma), exécutée en CI GitHub Actions (`.github/workflows/ci.yml`).
 
-### ADR-05 — Passerelle IA Multi-Modèles & Sélection Dynamique Gemini
-* **Besoin fonctionnel :** Éviter les modèles dépréciés et permettre à l'utilisateur de choisir le compromis vitesse/qualité par tâche (`EPIC-F2`, `EPIC-F4`).
-* **Décision :** Registre centralisé `AVAILABLE_GEMINI_MODELS` dans `frontend/src/utils/geminiApiService.ts` avec **`gemini-4-hydrogen`** par défaut (`gemini-3.5-flash-lite`, `gemini-4-argon`, ou ID libre), transmis dynamiquement au proxy back-end (`LlmController` → `AiGatewayService` → `GeminiLlmClient`).
-* **Sécurité :** Les clés API personnelles enregistrées côté serveur sont chiffrées en **AES-256-GCM** (`EncryptionService`).
-* **Faiblesses & Compromis :** Dépendance aux identifiants de modèles de l'API Google Generative Language (`v1beta`).
+### ADR-05 — Passerelle IA Multi-Fournisseurs & Sélection Dynamique des Modèles
+* **Besoin fonctionnel :** Éviter les modèles dépréciés, permettre à l'utilisateur de choisir son fournisseur/modèle (Gemini, OpenAI-compatible, Groq, Anthropic) et réduire le coût de l'IA financée par le serveur pour les comptes Free (`EPIC-F2`, `EPIC-F4`, `US-F41`).
+* **Décision :**
+  * **Front-end :** registre centralisé `LLM_PROVIDERS` / `callLlmDirect` dans `frontend/src/utils/llmApiService.ts` (Gemini `gemini-4-hydrogen` par défaut, OpenAI-compatible avec URL de base configurable, Groq, Anthropic). `geminiApiService.ts` conserve ses fonctions historiques mais route désormais tous les appels vers l'adaptateur multi-fournisseurs. Les clés/modèles sont stockés par fournisseur dans `localStorage` (`gemini_api_key`/`gemini_model` restent rétrocompatibles) et synchronisés chiffrés côté Cloud.
+  * **Back-end :** registre de beans `LlmClient` (`GEMINI`, `OPENAI`, `GROQ`, `ANTHROPIC`) via `LlmController` → `AiGatewayService`. Le proxy accepte `provider`, `model` et transmet les pièces jointes image au format natif de chaque fournisseur (`inlineData` Gemini, `image_url` OpenAI-compatible, bloc `image` base64 Anthropic). Les identifiants de modèles incompatibles avec le fournisseur cible sont remappés sur son modèle par défaut.
+  * **Clé serveur (sans BYOK) :** `AiGatewayService` résout la clé serveur selon `APP_SERVER_LLM_PROVIDER` (`GEMINI` par défaut, ou `OPENAI` / `ANTHROPIC` / `GROQ`) avec repli automatique sur la première clé serveur configurée (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`). Les modèles par défaut et URLs de base sont configurables via `OPENAI_BASE_URL`/`OPENAI_MODEL`, `GROQ_BASE_URL`/`GROQ_MODEL`, `ANTHROPIC_BASE_URL`/`ANTHROPIC_MODEL`.
+* **Sécurité :** Les clés API personnelles enregistrées côté serveur sont chiffrées en **AES-256-GCM** (`EncryptionService`) et indexées par fournisseur (`user_api_keys(user_id, provider)`).
+* **Faiblesses & Compromis :** La compatibilité dépend des formats d'API respectifs (Chat Completions pour OpenAI/Groq, Messages pour Anthropic, `v1beta` pour Gemini) ; l'URL de base personnalisée OpenAI-compatible est utilisée en appel direct navigateur, tandis que le mode Cloud s'appuie sur `OPENAI_BASE_URL` côté serveur (pas d'URL arbitraire envoyée au backend).
 
 ### ADR-06 — Isolation Réseau & Reverse Proxy Indépendant sur la VM
 * **Besoin fonctionnel :** Éviter qu'une mise à jour d'une autre application hébergée sur la même VM ne provoque un `502 Bad Gateway` sur `/resume-builder/`, et garantir le redémarrage automatique après reboot (`EPIC-T3`).
@@ -83,11 +86,12 @@ flowchart LR
 * **Condition de révision :** Ajouter une procédure de rotation AES transactionnelle avant de remplacer la clé d'un déploiement qui possède des clés API enregistrées.
 
 ### ADR-10 — Modèle Freemium (Option A BYOK), Admin Pro Offert & Protection IA Freebox
-* **Besoin fonctionnel :** Permettre la monétisation SaaS (Free vs Pro) tout en préservant le mode auto-hébergé/hors-ligne (`ADR-01`), en offrant un accès Admin Pro gratuit au propriétaire de l'instance et en protégeant une clé Gemini payante hébergée sur une Freebox exposée publiquement.
+* **Besoin fonctionnel :** Permettre la monétisation SaaS (Free vs Pro) tout en préservant le mode auto-hébergé/hors-ligne (`ADR-01`), en offrant un accès Admin Pro gratuit au propriétaire de l'instance et en protégeant la clé serveur hébergée sur une Freebox exposée publiquement.
 * **Décision :**
   * **Feature Flag `APP_FREEMIUM_ENABLED`** (`false` par défaut pour ne pas casser le self-host, `true` en SaaS).
   * **Migration Flyway `V4__freemium_billing.sql` :** enrichissement de `user_tokens_quota` (`plan_tier`, `billing_cycle`, `monthly_token_limit`, `quota_reset_at`, `stripe_customer_id`, `stripe_subscription_id`, `cancel_at_period_end`, `granted_by_admin`) + table `stripe_webhook_events` pour l'idempotence des webhooks Stripe.
-  * **Politique Option A BYOK (`PlanEntitlementsService`) :** une clé API personnelle évite la consommation du quota serveur sur les fonctionnalités Free, mais les fonctionnalités Pro (`Modern`/`Executive`, versions/candidatures illimitées, Optimisation globale, Traduction, Lettre PDF, Prépa entretien IA, Simulateur salarial, Conseiller ATS, Chat multimodal, `gemini-4-argon`) restent réservées au plan Pro.
+  * **Politique Option A BYOK (`PlanEntitlementsService`) :** une clé API personnelle (par fournisseur : Gemini, OpenAI, Groq ou Anthropic) évite la consommation du quota serveur sur les fonctionnalités Free, mais les fonctionnalités Pro (`Modern`/`Executive`, versions/candidatures illimitées, Optimisation globale, Traduction, Lettre PDF, Prépa entretien IA, Simulateur salarial, Conseiller ATS, Chat multimodal, modèles avancés `gemini-4-argon`/`gpt-4o`/`claude-sonnet-4-5`) restent réservées au plan Pro.
+  * **Clé serveur pour les comptes sans BYOK (dont Free) :** `AiGatewayService` utilise la clé du fournisseur configuré par `APP_SERVER_LLM_PROVIDER` (par défaut `GEMINI` ; recommandé `GROQ` avec `GROQ_API_KEY` pour un palier gratuit). Cette clé serveur est en réalité partagée par tout utilisateur authentifié sans clé personnelle (Free comme Pro), dans la limite de son quota de jetons et du plafond quotidien global. En cas d'absence de clé pour le fournisseur configuré, le serveur bascule sur la première clé disponible (`GEMINI`, `GROQ`, `OPENAI`, `ANTHROPIC`).
   * **Garde-fous IA & Transactions (`AiGatewayService`, `RateLimitService`) :** appel HTTP LLM strictement sorti de toute transaction BDD (`TransactionTemplate`), plafond quotidien global `APP_GLOBAL_DAILY_TOKEN_CAP`, rate-limiting inscription/LLM en mémoire, et interrupteur `APP_FREE_GLOBAL_AI_ENABLED`.
   * **Admin Bootstrap (`APP_ADMIN_EMAILS`) & Stripe Progressif :** promotion automatique `ROLE_ADMIN` + `PRO` offert (`COMPLIMENTARY`) via variable d'environnement, endpoints `/api/admin/**` protégés par `hasRole("ADMIN")`, et intégration Stripe (`BillingController`, `StripeWebhookController`) qui se désactive proprement si `STRIPE_SECRET_KEY` est vide.
 * **Faiblesses & Compromis :** Le rate-limiting en mémoire convient parfaitement à un déploiement mono-instance (Freebox / VPS) ; une montée en charge multi-réplicas nécessiterait un store partagé (Redis).

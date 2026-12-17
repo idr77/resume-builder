@@ -6,44 +6,26 @@ import {
   buildExtractKeywordsPrompt,
   buildInterviewPrepPrompt,
 } from './aiContextBuilder';
+import {
+  LLM_PROVIDERS,
+  callLlmDirect,
+  getLlmModel,
+  setLlmModel,
+  type LlmModelOption,
+} from './llmApiService';
 
-export interface GeminiModelOption {
-  id: string;
-  name: string;
-  badge: string;
-  description: string;
-}
+export type GeminiModelOption = LlmModelOption;
 
-export const AVAILABLE_GEMINI_MODELS: GeminiModelOption[] = [
-  {
-    id: 'gemini-4-hydrogen',
-    name: 'Gemini 4 Hydrogen',
-    badge: 'Recommandé',
-    description: 'Modèle de nouvelle génération, ultra performant, rapide et optimisé pour le texte de CV et l’ATS.',
-  },
-  {
-    id: 'gemini-3.5-flash-lite',
-    name: 'Gemini 3.5 Flash Lite',
-    badge: 'Ultra rapide',
-    description: 'Modèle ultra rapide, économique et réactif.',
-  },
-  {
-    id: 'gemini-4-argon',
-    name: 'Gemini 4 Argon',
-    badge: 'Avancé',
-    description: 'Raisonnement supérieur pour analyses de poste pointues.',
-  },
-];
+export const AVAILABLE_GEMINI_MODELS: GeminiModelOption[] = LLM_PROVIDERS.GEMINI.models;
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_MODEL = LLM_PROVIDERS.GEMINI.defaultModel;
 
 export const getSelectedGeminiModel = (): string => {
-  return localStorage.getItem('gemini_model') || DEFAULT_GEMINI_MODEL;
+  return getLlmModel('GEMINI');
 };
 
 export const setSelectedGeminiModel = (modelId: string): void => {
-  localStorage.setItem('gemini_model', modelId.trim());
-  window.dispatchEvent(new Event('gemini_model_changed'));
+  setLlmModel('GEMINI', modelId);
 };
 
 export const getGeminiApiEndpoint = (apiKey: string, modelOverride?: string): string => {
@@ -115,11 +97,8 @@ export const rewriteExperienceWithGemini = async (
   }
 ): Promise<string> => {
   if (!apiKey) {
-    throw new Error('Gemini API Key is missing. Please add it in settings.');
+    throw new Error('AI API Key is missing. Please add it in settings.');
   }
-
-  // Using configured dynamic model
-  const endpoint = getGeminiApiEndpoint(apiKey);
 
   const langInstruction = language === 'fr' 
     ? 'Write the response entirely in French.' 
@@ -155,34 +134,14 @@ ${originalText}
   `;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: prompt
-          }]
-        }],
-        generationConfig: {
-          temperature: 0.7,
-        }
-      })
+    const generatedText = await callLlmDirect({
+      userPrompt: prompt,
+      temperature: 0.7,
+      apiKey,
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error?.message || 'Failed to generate content from Gemini API');
-    }
-
-    const data = await response.json();
-    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    
     return generatedText.trim();
   } catch (error: any) {
-    console.error("Gemini API Error:", error);
+    console.error('LLM API Error:', error);
     throw error;
   }
 };
@@ -203,10 +162,8 @@ export const rewriteSkillsWithGemini = async (
   }
 ): Promise<string> => {
   if (!apiKey) {
-    throw new Error('Gemini API Key is missing. Please add it in settings.');
+    throw new Error('AI API Key is missing. Please add it in settings.');
   }
-
-  const endpoint = getGeminiApiEndpoint(apiKey);
 
   const langInstruction = language === 'fr' 
     ? 'Write the response entirely in French.' 
@@ -238,34 +195,14 @@ ${originalSkills}
   `;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: prompt
-          }]
-        }],
-        generationConfig: {
-          temperature: 0.7,
-        }
-      })
+    const generatedText = await callLlmDirect({
+      userPrompt: prompt,
+      temperature: 0.7,
+      apiKey,
     });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error?.message || 'Failed to generate content from Gemini API');
-    }
-
-    const data = await response.json();
-    const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    
     return generatedText.trim();
   } catch (error: any) {
-    console.error("Gemini API Error:", error);
+    console.error('LLM API Error:', error);
     throw error;
   }
 };
@@ -276,11 +213,8 @@ export const translateResumeWithGemini = async (
   targetLanguage: 'en' | 'fr'
 ): Promise<string> => {
   if (!apiKey) {
-    throw new Error('Gemini API Key is missing. Please add it in settings.');
+    throw new Error('AI API Key is missing. Please add it in settings.');
   }
-
-  // Using a stable fast model
-  const endpoint = getGeminiApiEndpoint(apiKey);
 
   const langInstruction = targetLanguage === 'fr' 
     ? 'Translate ALL content into rigorous professional French.' 
@@ -303,37 +237,18 @@ ${resumeDataJson}
   `;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [{
-          parts: [{
-            text: prompt
-          }]
-        }],
-        generationConfig: {
-          temperature: 0.1, // Low temperature for deterministic precise translation
-        }
-      })
+    let generatedText = await callLlmDirect({
+      userPrompt: prompt,
+      temperature: 0.1, // Low temperature for deterministic precise translation
+      apiKey,
     });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error?.message || 'Failed to generate translation from Gemini API');
-    }
-
-    const data = await response.json();
-    let generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    
     // Safety cleanup for markdown JSON blocks if the AI includes them anyway
     generatedText = generatedText.replace(/^```json\n?/i, '').replace(/\n?```$/i, '').trim();
-    
+
     return generatedText;
   } catch (error: any) {
-    console.error("Gemini Translation Error:", error);
+    console.error('LLM Translation Error:', error);
     throw error;
   }
 };
@@ -343,10 +258,9 @@ export const generateSkillsFromExperienceWithGemini = async (
   experiences: { role: string; company: string; description: string }[],
   language: 'en' | 'fr'
 ): Promise<string> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing. Please add it in settings.');
+  if (!apiKey) throw new Error('AI API Key is missing. Please add it in settings.');
   if (experiences.length === 0) return '';
-  
-  const endpoint = getGeminiApiEndpoint(apiKey);
+
   const langInstruction = language === 'fr' ? 'French' : 'English';
   
   const expText = experiences.map(e => `Role: ${e.role}\nCompany: ${e.company}\nDescription: ${e.description}`).join('\n\n');
@@ -376,21 +290,21 @@ ${expText}
   `;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } })
-    });
-    if (!response.ok) throw new Error('Failed to generate skills');
-    const rawText = (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+    const rawText = (
+      await callLlmDirect({
+        userPrompt: prompt,
+        temperature: 0.7,
+        apiKey,
+      })
+    ).trim();
     if (!rawText) return '';
-    
+
     // Split by comma, deduplicate using our synonym group engine, and rejoin
     const skillsArray = rawText.split(',').map((s: string) => s.trim()).filter(Boolean);
     const dedupedArray = deduplicateSynonyms(skillsArray);
     return dedupedArray.join(', ');
   } catch (error: any) {
-    console.error("Gemini API Error in generateSkills:", error);
+    console.error('LLM API Error in generateSkills:', error);
     throw error;
   }
 };
@@ -400,25 +314,19 @@ export const extractKeywordsWithGemini = async (
   jobDescription: string,
   language: 'en' | 'fr'
 ): Promise<string[]> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing.');
+  if (!apiKey) throw new Error('AI API Key is missing.');
   if (!jobDescription) return [];
 
-  const endpoint = getGeminiApiEndpoint(apiKey);
   const { systemPrompt, userPrompt } = buildExtractKeywordsPrompt(jobDescription, language);
   const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1 },
-      }),
-    });
-    if (!response.ok) throw new Error('Failed to extract keywords');
-    const responseData = await response.json();
-    const text = responseData.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const text =
+      (await callLlmDirect({
+        userPrompt: prompt,
+        temperature: 0.1,
+        apiKey,
+      })) || '[]';
 
     // Robust parsing: Find the first '[' and last ']' to extract the JSON array safely
     const startIdx = text.indexOf('[');
@@ -451,9 +359,8 @@ export const globalOptimizeResumeWithGemini = async (
   missingKeywords?: string[],
   currentSkills?: string[]
 ): Promise<string> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing.');
+  if (!apiKey) throw new Error('AI API Key is missing.');
 
-  const endpoint = getGeminiApiEndpoint(apiKey);
   const langInstruction = language === 'fr' ? 'French' : 'English';
 
   const cleanCurrentSkills = (currentSkills || []).map((s) => s.trim()).filter(Boolean);
@@ -495,17 +402,16 @@ ${resumeJson}
   `;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.7 } })
+    let text = await callLlmDirect({
+      userPrompt: prompt,
+      temperature: 0.7,
+      responseMimeType: 'application/json',
+      apiKey,
     });
-    if (!response.ok) throw new Error('Failed to generate optimized resume');
-    let text = (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text || '';
     text = text.replace(/^```json\n?/i, '').replace(/\n?```$/i, '').trim();
     return text;
   } catch (error: unknown) {
-    console.error("Gemini API Error:", error);
+    console.error('LLM API Error:', error);
     throw error;
   }
 };
@@ -617,9 +523,8 @@ export const generateCoverLetterWithGemini = async (
     atsResult?: OptimizationResult | null;
   }
 ): Promise<string> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing.');
+  if (!apiKey) throw new Error('AI API Key is missing.');
 
-  const endpoint = getGeminiApiEndpoint(apiKey);
   const resumeData = parseResumeJsonSafely(resumeJson, language);
 
   const { systemPrompt, userPrompt } = buildCoverLetterPrompt({
@@ -640,18 +545,15 @@ export const generateCoverLetterWithGemini = async (
   const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7 },
-      }),
-    });
-    if (!response.ok) throw new Error('Failed to generate cover letter');
-    return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+    return (
+      await callLlmDirect({
+        userPrompt: prompt,
+        temperature: 0.7,
+        apiKey,
+      })
+    ).trim();
   } catch (error: unknown) {
-    console.error('Gemini API Error:', error);
+    console.error('LLM API Error:', error);
     throw error;
   }
 };
@@ -675,9 +577,8 @@ export const generateInterviewPrepWithGemini = async (
     interviewSteps?: InterviewStep[];
   }
 ): Promise<string> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing.');
+  if (!apiKey) throw new Error('AI API Key is missing.');
 
-  const endpoint = getGeminiApiEndpoint(apiKey);
   const resumeData = parseResumeJsonSafely(resumeJson, extraContext?.language);
 
   const { systemPrompt, userPrompt } = buildInterviewPrepPrompt({
@@ -700,18 +601,15 @@ export const generateInterviewPrepWithGemini = async (
   const prompt = `${systemPrompt}\n\n${userPrompt}`;
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.7 },
-      }),
-    });
-    if (!response.ok) throw new Error('Failed to generate interview prep from Gemini API');
-    return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+    return (
+      await callLlmDirect({
+        userPrompt: prompt,
+        temperature: 0.7,
+        apiKey,
+      })
+    ).trim();
   } catch (error: unknown) {
-    console.error('Gemini Interview Prep Error:', error);
+    console.error('LLM Interview Prep Error:', error);
     throw error;
   }
 };
@@ -721,24 +619,18 @@ export const generateAtsAdviceWithGemini = async (
   systemPrompt: string,
   userPrompt: string
 ): Promise<string> => {
-  if (!apiKey) throw new Error('Gemini API Key is missing.');
-  const endpoint = getGeminiApiEndpoint(apiKey);
+  if (!apiKey) throw new Error('AI API Key is missing.');
 
   try {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          { role: 'user', parts: [{ text: systemPrompt + "\n\n" + userPrompt }] }
-        ],
-        generationConfig: { temperature: 0.5 }
+    return (
+      await callLlmDirect({
+        userPrompt: `${systemPrompt}\n\n${userPrompt}`,
+        temperature: 0.5,
+        apiKey,
       })
-    });
-    if (!response.ok) throw new Error('Failed to generate ATS advice from Gemini API');
-    return (await response.json()).candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+    ).trim();
   } catch (error: any) {
-    console.error("Gemini ATS Advice Error:", error);
+    console.error('LLM ATS Advice Error:', error);
     throw error;
   }
 };

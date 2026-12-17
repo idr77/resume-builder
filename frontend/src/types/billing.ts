@@ -65,6 +65,11 @@ export interface AdminUsageSummary {
   freeGlobalAiEnabled: boolean;
   stripeConfigured: boolean;
   globalGeminiKeyConfigured?: boolean;
+  globalOpenAiKeyConfigured?: boolean;
+  globalAnthropicKeyConfigured?: boolean;
+  globalGroqKeyConfigured?: boolean;
+  serverLlmProvider?: string;
+  serverKeyConfigured?: boolean;
   totalUsers: number;
 }
 
@@ -101,7 +106,17 @@ export const DEFAULT_OFFLINE_ENTITLEMENTS: EntitlementsResponse = {
   maxApplications: -1,
   allowedTemplates: ['classic', 'modern', 'executive'],
   allowedColors: ['slate', 'navy', 'emerald', 'indigo', 'burgundy'],
-  allowedModels: ['gemini-3.5-flash-lite', 'gemini-4-hydrogen', 'gemini-4-argon'],
+  allowedModels: [
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-4-argon',
+    'gpt-4o-mini',
+    'gpt-4o',
+    'claude-haiku-4-5',
+    'claude-sonnet-4-5',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+  ],
   features: {
     templates_premium: true,
     colors_premium: true,
@@ -146,7 +161,14 @@ export const DEFAULT_FREE_GUEST_ENTITLEMENTS: EntitlementsResponse = {
   maxApplications: 5,
   allowedTemplates: ['classic'],
   allowedColors: ['slate', 'navy'],
-  allowedModels: ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'],
+  allowedModels: [
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gpt-4o-mini',
+    'claude-haiku-4-5',
+    'llama-3.3-70b-versatile',
+    'llama-3.1-8b-instant',
+  ],
   features: {
     templates_premium: false,
     colors_premium: false,

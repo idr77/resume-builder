@@ -30,6 +30,18 @@ public class AdminController {
     @Value("${app.security.global-gemini-key:}")
     private String globalGeminiKey;
 
+    @Value("${app.security.global-openai-key:}")
+    private String globalOpenAiKey;
+
+    @Value("${app.security.global-anthropic-key:}")
+    private String globalAnthropicKey;
+
+    @Value("${app.security.global-groq-key:}")
+    private String globalGroqKey;
+
+    @Value("${app.ai.server-provider:GEMINI}")
+    private String serverLlmProvider;
+
     public AdminController(UserRepository userRepository,
                            UserTokensQuotaRepository quotaRepository,
                            TokenUsageLogRepository tokenUsageLogRepository,
@@ -144,8 +156,20 @@ public class AdminController {
         summary.put("freeGlobalAiEnabled", entitlementsService.isFreeGlobalAiEnabled());
         summary.put("stripeConfigured", entitlementsService.isStripeConfigured());
         summary.put("globalGeminiKeyConfigured", globalGeminiKey != null && !globalGeminiKey.isBlank());
+        summary.put("globalOpenAiKeyConfigured", globalOpenAiKey != null && !globalOpenAiKey.isBlank());
+        summary.put("globalAnthropicKeyConfigured", globalAnthropicKey != null && !globalAnthropicKey.isBlank());
+        summary.put("globalGroqKeyConfigured", globalGroqKey != null && !globalGroqKey.isBlank());
+        summary.put("serverLlmProvider", serverLlmProvider != null ? serverLlmProvider.trim().toUpperCase(Locale.ROOT) : "GEMINI");
+        summary.put("serverKeyConfigured", hasAnyServerKey());
         summary.put("totalUsers", totalUsers);
         return ResponseEntity.ok(summary);
+    }
+
+    private boolean hasAnyServerKey() {
+        return (globalGeminiKey != null && !globalGeminiKey.isBlank())
+                || (globalOpenAiKey != null && !globalOpenAiKey.isBlank())
+                || (globalAnthropicKey != null && !globalAnthropicKey.isBlank())
+                || (globalGroqKey != null && !globalGroqKey.isBlank());
     }
 
     @GetMapping("/settings")

@@ -16,6 +16,7 @@ import {
   resolveMatchingApplicationForJob,
 } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
+import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { ProBadge } from '../Billing/ProBadge';
@@ -129,13 +130,13 @@ export default function OptimizationDashboard({
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
           isFrench
-            ? 'Clé API Gemini manquante. Veuillez configurer votre clé dans les paramètres ou vous connecter.'
-            : 'Missing Gemini API Key. Please configure your key in Settings or log in.'
+            ? 'Clé API IA manquante. Veuillez configurer votre clé dans les paramètres ou vous connecter.'
+            : 'Missing AI API Key. Please configure your key in Settings or log in.'
         );
       }
 
@@ -153,7 +154,7 @@ export default function OptimizationDashboard({
 
       let response = '';
       if (isCloudConnected) {
-        response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', undefined, undefined, 'ATS_ADVISOR');
+        response = await apiService.proxyLlm(systemPrompt, userPrompt, getSelectedLlmProvider(), undefined, undefined, 'ATS_ADVISOR');
       } else {
         response = await generateAtsAdviceWithGemini(apiKey!, systemPrompt, userPrompt);
       }
@@ -185,13 +186,13 @@ export default function OptimizationDashboard({
     try {
       const online = await apiService.checkHealth();
       const isCloudConnected = online && apiService.isLoggedIn();
-      const apiKey = localStorage.getItem('gemini_api_key');
+      const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
         setExtractError(
           lang === 'fr'
-            ? 'Clé API Gemini manquante. Ajoutez votre clé dans les Paramètres ou connectez-vous au Cloud.'
-            : 'Missing Gemini API Key. Configure your key in Settings or connect to Cloud.'
+            ? 'Clé API IA manquante. Ajoutez votre clé dans les Paramètres ou connectez-vous au Cloud.'
+            : 'Missing AI API Key. Configure your key in Settings or connect to Cloud.'
         );
         return;
       }
@@ -205,7 +206,7 @@ export default function OptimizationDashboard({
           lang
         );
 
-        let response = await apiService.proxyLlm(systemPrompt, userPrompt, 'GEMINI', undefined, undefined, 'ATS_EXTRACT');
+        let response = await apiService.proxyLlm(systemPrompt, userPrompt, getSelectedLlmProvider(), undefined, undefined, 'ATS_EXTRACT');
 
         const startIdx = response.indexOf('[');
         const endIdx = response.lastIndexOf(']');
@@ -992,13 +993,13 @@ export default function OptimizationDashboard({
                     setIsGeneratingCoverLetter(true);
                     const online = await apiService.checkHealth();
                     const isCloudConnected = online && apiService.isLoggedIn();
-                    const apiKey = localStorage.getItem('gemini_api_key');
+                    const apiKey = getActiveApiKey();
                     if (!apiKey && !isCloudConnected) {
                       pushToast({
                         variant: 'warning',
                         message: isFrench
-                          ? 'Veuillez configurer votre clé API Gemini dans les paramètres.'
-                          : 'Please configure your Gemini API key in Settings.',
+                          ? 'Veuillez configurer votre clé API IA dans les paramètres.'
+                          : 'Please configure your AI API key in Settings.',
                       });
                       return;
                     }
@@ -1024,7 +1025,7 @@ export default function OptimizationDashboard({
                       letter = await apiService.proxyLlm(
                         systemPrompt,
                         userPrompt,
-                        'GEMINI',
+                        getSelectedLlmProvider(),
                         undefined,
                         undefined,
                         'COVER_LETTER'
