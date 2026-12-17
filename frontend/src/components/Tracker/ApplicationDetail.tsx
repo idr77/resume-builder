@@ -28,6 +28,7 @@ import { CareerTrackingCard } from './CareerTrackingCard';
 import {
   AlertTriangle,
   ArrowLeft,
+  Briefcase,
   Calculator,
   Calendar,
   Check,
@@ -50,6 +51,7 @@ import {
   Sparkles,
   StickyNote,
   Trash2,
+  TrendingUp,
   X,
   XCircle,
 } from 'lucide-react';
@@ -196,6 +198,9 @@ export default function ApplicationDetail({
   const isSimpleMode = uiMode === 'simple';
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
+  const [acceptedTab, setAcceptedTab] = useState<'career' | 'application'>(
+    application.status === 'accepted' ? 'career' : 'application'
+  );
   const [jdText, setJdText] = useState(application.jobDescription);
   const [nextFollowUpDate, setNextFollowUpDate] = useState(application.nextFollowUpDate || '');
   const [lastContactDate, setLastContactDate] = useState(application.lastContactDate || '');
@@ -662,6 +667,7 @@ export default function ApplicationDetail({
     setDossierText(application.skillsDossierText || '');
     setFileName(application.skillsDossierFileName || '');
     setAppStatus(application.status);
+    setAcceptedTab(application.status === 'accepted' ? 'career' : 'application');
     setCoverLetterText(application.coverLetterText || '');
     setNextFollowUpDate(application.nextFollowUpDate || '');
     setLastContactDate(application.lastContactDate || '');
@@ -914,6 +920,7 @@ export default function ApplicationDetail({
   const handleStatusChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextStatus = e.target.value as ApplicationStatus;
     setAppStatus(nextStatus);
+    setAcceptedTab(nextStatus === 'accepted' ? 'career' : 'application');
     saveAllPendingChanges(notesText, dossierText, jdText, nextStatus);
     const meta = getApplicationStatusMeta(nextStatus, language);
     pushToast({
@@ -1368,6 +1375,7 @@ export default function ApplicationDetail({
   const currentSteps = application.interviewSteps || [];
   const activeStep = currentSteps.find((s) => s.id === activeStepId);
   const statusMeta = getApplicationStatusMeta(appStatus, language);
+  const isAccepted = appStatus === 'accepted';
   const followUpStatus = getFollowUpStatus(
     { status: appStatus, nextFollowUpDate },
     new Date(),
@@ -1684,6 +1692,66 @@ export default function ApplicationDetail({
       </div>
 
       {/* Main Two-Column Workspace */}
+      {/* Accepted application: career tracking is the primary view */}
+      {isAccepted && (
+        <div
+          role="tablist"
+          aria-label={isFrench ? 'Vue de la candidature' : 'Application view'}
+          className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={acceptedTab === 'career'}
+            onClick={() => setAcceptedTab('career')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              acceptedTab === 'career'
+                ? 'bg-emerald-600 text-white'
+                : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+            }`}
+          >
+            <AppIcon icon={TrendingUp} size={13} />
+            <span>{isFrench ? 'Suivi de carrière' : 'Career tracking'}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={acceptedTab === 'application'}
+            onClick={() => setAcceptedTab('application')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              acceptedTab === 'application'
+                ? 'bg-accent text-accent-foreground'
+                : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+            }`}
+          >
+            <AppIcon icon={Briefcase} size={13} />
+            <span>{isFrench ? 'Candidature' : 'Application'}</span>
+          </button>
+        </div>
+      )}
+
+      {isAccepted && acceptedTab === 'career' && (
+        <div data-testid="detail-career-view">
+          <CareerTrackingCard
+            application={application}
+            resumeData={
+              application.resumeDataUsed && Object.keys(application.resumeDataUsed).length > 0
+                ? application.resumeDataUsed
+                : activeResumeData
+            }
+            isFrench={isFrench}
+            onUpdateCareerTracking={(careerTracking) =>
+              onUpdate({
+                ...application,
+                status: appStatus,
+                careerTracking,
+              })
+            }
+          />
+        </div>
+      )}
+
+      {(!isAccepted || acceptedTab === 'application') && (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Sidebar: Associated CV, Recruitment Timeline & Skills Dossier */}
         <div className="lg:col-span-4 space-y-4">
@@ -2336,22 +2404,6 @@ export default function ApplicationDetail({
             )}
           </section>
 
-          {/* Post-hire Career Tracking (Pro feature for accepted applications) */}
-          {appStatus === 'accepted' && (
-            <CareerTrackingCard
-              application={application}
-              resumeData={application.resumeDataUsed || ({} as ResumeData)}
-              isFrench={isFrench}
-              onUpdateCareerTracking={(careerTracking) =>
-                onUpdate({
-                  ...application,
-                  status: appStatus,
-                  careerTracking,
-                })
-              }
-            />
-          )}
-
           {/* 3. Compensation Simulator & AI Estimator (Advanced Mode) */}
           {!isSimpleMode && (
           <section
@@ -2690,6 +2742,7 @@ export default function ApplicationDetail({
           </div>
         </div>
       </div>
+      )}
 
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </div>
