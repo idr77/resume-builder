@@ -539,13 +539,15 @@ export const buildAiChatSystemPrompt = (
     maxApplications: isEcoMode ? 10 : PORTFOLIO_MAX_APPLICATIONS,
   });
 
+  // Portfolio and career tracking blocks are placed before the offer blocks so the targeted
+  // offer and interview timeline remain the final context sections (eco-mode capping relies on it).
   const contextSections = [
-    offerContext,
-    atsDiagnosticBlock,
-    matchedContextBlock,
     portfolioBlock,
     careerTrackingBlock,
     standaloneCareerBlock,
+    offerContext,
+    atsDiagnosticBlock,
+    matchedContextBlock,
   ]
     .filter(Boolean)
     .join('\n\n');
