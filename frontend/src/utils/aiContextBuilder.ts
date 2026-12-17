@@ -2,8 +2,16 @@ import type { Experience, ResumeData } from '../types/resume';
 import type { ApplicationStatus, InterviewStep, JobApplication } from '../types/tracker';
 import type { OptimizationResult } from './atsOptimizer';
 import { apiService } from './apiService';
+import {
+  getApplicationStatusMeta,
+  getFollowUpStatus,
+  getInterviewStepSummary,
+} from './trackerHelpers';
 
 export const TRACKER_LOCAL_STORAGE_KEY = 'ats_applications_tracker';
+export const STANDALONE_CAREER_TRACKING_STORAGE_KEY = 'ats_standalone_career_tracking';
+export const STANDALONE_CAREER_TRACKING_ID = 'standalone-career-tracking';
+export const PORTFOLIO_MAX_APPLICATIONS = 30;
 const MIN_SUBSTRING_MATCH_LENGTH = 40;
 
 /**
@@ -1507,17 +1515,36 @@ export const buildCareerTrackingContext = (
   const ct = application.careerTracking;
   const hasDeveloped = Array.isArray(ct.developedSkills) && ct.developedSkills.length > 0;
   const hasToDevelop = Array.isArray(ct.skillsToDevelop) && ct.skillsToDevelop.length > 0;
+  const hasGoals = Array.isArray(ct.goals) && ct.goals.length > 0;
   const hasAchievements = Boolean(ct.achievements?.trim());
   const hasNegNotes = Boolean(ct.salaryNegotiationNotes?.trim());
   const hasReviewDate = Boolean(ct.nextReviewDate?.trim());
+  const hasLastReviewDate = Boolean(ct.lastReviewDate?.trim());
+  const hasReviewSummary = Boolean(ct.aiReviewSummary?.trim());
+  const hasAdvice = Boolean(ct.aiNegotiationAdvice?.trim());
 
-  if (!hasDeveloped && !hasToDevelop && !hasAchievements && !hasNegNotes && !hasReviewDate) {
+  if (
+    !hasDeveloped &&
+    !hasToDevelop &&
+    !hasGoals &&
+    !hasAchievements &&
+    !hasNegNotes &&
+    !hasReviewDate &&
+    !hasLastReviewDate &&
+    !hasReviewSummary &&
+    !hasAdvice
+  ) {
     return '';
   }
 
   const isFr = language === 'fr';
+  const isStandalone = application.id === STANDALONE_CAREER_TRACKING_ID;
   const lines: string[] = [
-    isFr
+    isStandalone
+      ? isFr
+        ? '[SUIVI DE CARRIÈRE GÉNÉRAL - SANS CANDIDATURE LIÉE]'
+        : '[GENERAL CAREER TRACKING - NOT LINKED TO AN APPLICATION]'
+      : isFr
       ? `[SUIVI DE CARRIÈRE - POSTE ACCEPTÉ : ${application.roleTitle || 'Poste'} chez ${application.companyName || 'Entreprise'}]`
       : `[CAREER TRACKING - ACCEPTED ROLE: ${application.roleTitle || 'Role'} at ${application.companyName || 'Company'}]`,
   ];
@@ -1530,6 +1557,16 @@ export const buildCareerTrackingContext = (
 
   if (hasReviewDate) {
     lines.push(isFr ? `- Prochaine échéance / bilan : ${ct.nextReviewDate}` : `- Next review date: ${ct.nextReviewDate}`);
+  }
+  if (hasLastReviewDate) {
+    lines.push(isFr ? `- Dernier bilan effectué : ${ct.lastReviewDate}` : `- Last review completed: ${ct.lastReviewDate}`);
+  }
+  if (hasGoals) {
+    lines.push(
+      isFr
+        ? `- Objectifs de carrière : ${ct.goals!.join(', ')}`
+        : `- Career goals: ${ct.goals!.join(', ')}`
+    );
   }
   if (hasDeveloped) {
     lines.push(
@@ -1557,6 +1594,137 @@ export const buildCareerTrackingContext = (
       isFr
         ? `- Notes & arguments de renégociation salariale :\n${ct.salaryNegotiationNotes!.trim()}`
         : `- Salary renegotiation notes & arguments:\n${ct.salaryNegotiationNotes!.trim()}`
+    );
+  }
+  if (hasReviewSummary) {
+    lines.push(
+      isFr
+        ? `- Dernier bilan de carrière IA :\n${ct.aiReviewSummary!.trim()}`
+        : `- Latest AI career review:\n${ct.aiReviewSummary!.trim()}`
+    );
+  }
+  if (hasAdvice) {
+    lines.push(
+      isFr
+        ? `- Plan de renégociation IA existant :\n${ct.aiNegotiationAdvice!.trim()}`
+        : `- Existing AI renegotiation plan:\n${ct.aiNegotiationAdvice!.trim()}`
+    );
+  }
+
+  return lines.join('\n');
+};
+
+/**
+ * Lit le suivi de carrière général (non lié à une candidature) depuis `localStorage`
+ * et le formate en pseudo-candidature utilisable par `buildCareerTrackingContext`.
+ */
+export const readStandaloneCareerTrackingApplication = (): JobApplication | null => {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(STANDALONE_CAREER_TRACKING_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const ct = parsed as JobApplication['careerTracking'];
+    const hasContent =
+      Array.isArray(ct?.developedSkills) && ct!.developedSkills.length > 0 ||
+      Array.isArray(ct?.skillsToDevelop) && ct!.skillsToDevelop!.length > 0 ||
+      Array.isArray(ct?.goals) && ct!.goals!.length > 0 ||
+      Boolean(ct?.achievements?.trim()) ||
+      Boolean(ct?.salaryNegotiationNotes?.trim()) ||
+      Boolean(ct?.nextReviewDate?.trim()) ||
+      Boolean(ct?.lastReviewDate?.trim()) ||
+      Boolean(ct?.aiReviewSummary?.trim()) ||
+      Boolean(ct?.aiNegotiationAdvice?.trim());
+    if (!hasContent || !ct) return null;
+    return {
+      id: STANDALONE_CAREER_TRACKING_ID,
+      companyName: '',
+      roleTitle: '',
+      jobDescription: '',
+      appliedDate: '',
+      status: 'accepted',
+      interviewSteps: [],
+      careerTracking: ct,
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Construit un bloc compact « portefeuille de candidatures » (statut, dates, relances,
+ * avancement des étapes) pour permettre à l'assistant de répondre aux questions globales
+ * (« où j'en suis », « quelles relances », « où concentrer mon énergie »). Les statuts
+ * terminaux sont placés après les candidatures actives et la liste est tronquée.
+ */
+export const buildPortfolioContext = (
+  applications: JobApplication[],
+  language: 'en' | 'fr' = 'fr',
+  now: Date = new Date(),
+  options?: { maxApplications?: number }
+): string => {
+  if (!Array.isArray(applications) || applications.length === 0) {
+    return '';
+  }
+  const maxApps = options?.maxApplications ?? PORTFOLIO_MAX_APPLICATIONS;
+  const isFr = language === 'fr';
+  const statusRank = (status: JobApplication['status']): number => {
+    if (status === 'interviewing' || status === 'offer') return 0;
+    if (status === 'applied' || status === 'draft') return 1;
+    return 2;
+  };
+  const sorted = [...applications].sort((a, b) => {
+    const rankDiff = statusRank(a.status) - statusRank(b.status);
+    if (rankDiff !== 0) return rankDiff;
+    return (b.appliedDate || '').localeCompare(a.appliedDate || '');
+  });
+  const shown = sorted.slice(0, maxApps);
+
+  const lines: string[] = [
+    isFr
+      ? `=== PORTEFEUILLE DE CANDIDATURES (${applications.length}) ===`
+      : `=== APPLICATIONS PORTFOLIO (${applications.length}) ===`,
+  ];
+
+  for (const app of shown) {
+    const statusLabel = getApplicationStatusMeta(app.status, language).localizedLabel;
+    const parts: string[] = [
+      `${app.companyName || (isFr ? 'Entreprise non renseignée' : 'Unnamed company')} — ${
+        app.roleTitle || (isFr ? 'Poste non renseigné' : 'Unnamed role')
+      }`,
+      isFr ? `statut : ${statusLabel}` : `status: ${statusLabel}`,
+    ];
+    if (app.appliedDate?.trim()) {
+      parts.push(isFr ? `candidaté le : ${app.appliedDate.trim()}` : `applied: ${app.appliedDate.trim()}`);
+    }
+    const followUp = getFollowUpStatus(app, now, language);
+    if (followUp.date) {
+      parts.push(
+        isFr
+          ? `prochaine relance : ${followUp.date} (${followUp.label})`
+          : `next follow-up: ${followUp.date} (${followUp.label})`
+      );
+    }
+    if (app.lastContactDate?.trim()) {
+      parts.push(isFr ? `dernier contact : ${app.lastContactDate.trim()}` : `last contact: ${app.lastContactDate.trim()}`);
+    }
+    const stepSummary = getInterviewStepSummary(app.interviewSteps || []);
+    if (stepSummary.total > 0) {
+      parts.push(
+        isFr
+          ? `étapes : ${stepSummary.completed}/${stepSummary.total} terminées`
+          : `steps: ${stepSummary.completed}/${stepSummary.total} completed`
+      );
+    }
+    lines.push(`- ${parts.join(' | ')}`);
+  }
+
+  if (sorted.length > shown.length) {
+    lines.push(
+      isFr
+        ? `- … et ${sorted.length - shown.length} autre(s) candidature(s) non listée(s).`
+        : `- … and ${sorted.length - shown.length} more application(s) not listed.`
     );
   }
 
@@ -1648,6 +1816,144 @@ Expected concise Markdown format:
 - **Annual Gross Salary (CDI)**: Low / Median / High range (in k€)
 - **Freelance Daily Rate (TJM)**: Low / Median / High range (in €/day)
 ${jobDesc ? '- **ATS Job Alignment**: Adjustment or premium based on the specific job requirements\n' : ''}- **3 Levers to Increase Value**: concrete actionable advice`;
+
+  return { systemPrompt, userPrompt };
+};
+
+
+/**
+ * Construit un prompt de « bilan de carrière IA » (progression depuis la prise de poste,
+ * réalisations à formaliser, feuille de route et arguments pour le prochain bilan).
+ * Fonctionne pour une candidature acceptée comme pour le suivi de carrière général.
+ */
+export const buildCareerReviewPrompt = (
+  application: JobApplication,
+  resumeData: ResumeData,
+  language: 'en' | 'fr' = 'fr'
+): AiPromptPair => {
+  const isFr = language === 'fr';
+  const cleanedResume = cleanResumeForAiPrompt(resumeData);
+  const careerCtx = buildCareerTrackingContext(application, language);
+  const isStandalone = application.id === STANDALONE_CAREER_TRACKING_ID;
+
+  const systemPrompt = isFr
+    ? "Vous êtes un coach de carrière senior. Vous produisez des bilans de carrière structurés, lucides, concrets et strictement fondés sur les faits fournis par le candidat."
+    : 'You are a senior career coach. You produce structured, lucid, concrete career reviews strictly grounded in the facts provided by the candidate.';
+
+  const subject = isStandalone
+    ? isFr
+      ? 'le suivi de carrière général du candidat'
+      : "the candidate's general career tracking"
+    : isFr
+    ? `le poste accepté : ${application.roleTitle || 'Poste'} chez ${application.companyName || 'Entreprise'}`
+    : `the accepted role: ${application.roleTitle || 'Role'} at ${application.companyName || 'Company'}`;
+
+  const userPrompt = isFr
+    ? `Réalise un bilan de carrière pour ${subject}.
+
+${careerCtx || 'Aucune donnée de suivi de carrière renseignée : appuie-toi uniquement sur le profil CV.'}
+
+Profil résumé (JSON) :
+${JSON.stringify(cleanedResume)}
+
+Structure attendue en Markdown :
+1. **Bilan de progression** — acquis depuis la prise de poste (uniquement à partir des compétences développées et réalisations fournies)
+2. **Impact à formaliser** — comment transformer les réalisations en résultats chiffrés et exemples STAR exploitables
+3. **Feuille de route 6-12 mois** — 3 à 5 priorités concrètes pour les compétences à développer et les objectifs
+4. **Arguments pour le prochain bilan / la rémunération** — éléments factuels à présenter
+5. **Points de vigilance** — risques ou angles morts à surveiller
+
+Règles : ne rien inventer (aucun chiffre, entreprise ou réalisation non fournis), ne jamais injecter de statuts artificiels ni de placeholders entre crochets, rester concis et actionnable.`
+    : `Produce a career review for ${subject}.
+
+${careerCtx || 'No career tracking data provided: rely only on the resume profile.'}
+
+Candidate Resume (JSON):
+${JSON.stringify(cleanedResume)}
+
+Expected Markdown structure:
+1. **Progress Review** — what has been achieved since taking the role (only from the provided developed skills and achievements)
+2. **Impact to Formalize** — how to turn achievements into quantified results and reusable STAR stories
+3. **6-12 Month Roadmap** — 3 to 5 concrete priorities for skills to develop and goals
+4. **Arguments for the Next Review / Compensation** — factual elements to present
+5. **Watch-outs** — risks or blind spots to monitor
+
+Rules: invent nothing (no figures, companies or achievements not provided), never inject artificial statuses or bracketed placeholders, stay concise and actionable.`;
+
+  return { systemPrompt, userPrompt };
+};
+
+/**
+ * Construit un prompt pour rédiger un message de relance (objet + corps d'e-mail) après
+ * une candidature restée sans réponse, ou pour réactiver un échange.
+ */
+export const buildFollowUpMessagePrompt = (
+  application: JobApplication,
+  resumeData: ResumeData,
+  language: 'en' | 'fr' = 'fr'
+): AiPromptPair => {
+  const isFr = language === 'fr';
+  const cleanedResume = cleanResumeForAiPrompt(resumeData);
+  const stepsTimeline = formatInterviewStepsTimeline(application.interviewSteps, { language });
+
+  const appLines: string[] = [
+    `${isFr ? 'Entreprise' : 'Company'} : ${application.companyName || (isFr ? 'Non spécifiée' : 'Not specified')}`,
+    `${isFr ? 'Poste' : 'Role'} : ${application.roleTitle || (isFr ? 'Non spécifié' : 'Not specified')}`,
+    `${isFr ? 'Statut actuel' : 'Current status'} : ${application.status}`,
+  ];
+  if (application.appliedDate?.trim()) {
+    appLines.push(`${isFr ? 'Date de candidature' : 'Applied on'} : ${application.appliedDate.trim()}`);
+  }
+  if (application.lastContactDate?.trim()) {
+    appLines.push(`${isFr ? 'Dernier contact' : 'Last contact'} : ${application.lastContactDate.trim()}`);
+  }
+  if (application.notes?.trim()) {
+    appLines.push(`${isFr ? 'Notes personnelles' : 'Personal notes'} :\n${application.notes.trim()}`);
+  }
+  if (stepsTimeline) {
+    appLines.push(`${isFr ? 'Étapes & échanges' : 'Steps & exchanges'} :\n${stepsTimeline}`);
+  }
+  if (application.jobDescription?.trim()) {
+    appLines.push(
+      `${isFr ? 'Offre' : 'Job description'} :\n"""\n${application.jobDescription.trim().slice(0, 2500)}\n"""`
+    );
+  }
+
+  const systemPrompt = isFr
+    ? "Vous êtes un expert en communication professionnelle. Vous rédigez des messages de relance de candidature courts, naturels et courtois, sans pression ni formules creuses."
+    : 'You are a professional communication expert. You write short, natural, courteous application follow-up messages without pressure or filler.';
+
+  const userPrompt = isFr
+    ? `Rédige un message de relance pour la candidature suivante.
+
+${appLines.join('\n')}
+
+Profil résumé (JSON) :
+${JSON.stringify(cleanedResume)}
+
+Format attendu :
+- **Objet :** une ligne d'objet précise
+- **Corps :** un e-mail prêt à envoyer (6 à 10 lignes maximum), au ton professionnel et humain, qui :
+  1. rappelle brièvement le poste et la date de candidature/d'échange,
+  2. réaffirme l'intérêt avec un argument concret tiré du profil fourni,
+  3. propose une suite concrète (disponibilité pour un échange, questions) sans exigence déguisée.
+
+Règles : n'invente aucun fait (ni nom de recruteur, ni date, ni réalisation non fournis) ; si une info manque, reste générique sans placeholder entre crochets ; rédige dans la langue du message (${isFr ? 'français' : 'anglais'}).`
+    : `Write a follow-up message for the following application.
+
+${appLines.join('\n')}
+
+Candidate Resume (JSON):
+${JSON.stringify(cleanedResume)}
+
+Expected format:
+- **Subject:** one precise subject line
+- **Body:** a ready-to-send email (6 to 10 lines max), professional and human, which:
+  1. briefly recalls the role and the application/exchange date,
+  2. reaffirms interest with a concrete argument from the provided profile,
+  3. proposes a concrete next step (availability for a chat, questions) without disguised pressure.
+
+Rules: invent no facts (no recruiter name, date or achievement not provided); if information is missing, stay generic without bracketed placeholders; write in ${isFr ? 'French' : 'English'}.`;
 
   return { systemPrompt, userPrompt };
 };

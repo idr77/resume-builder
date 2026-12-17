@@ -3,6 +3,7 @@ import type { JobApplication } from '../types/tracker';
 import type { OptimizationResult } from './atsOptimizer';
 import {
   buildCareerTrackingContext,
+  buildPortfolioContext,
   findCachedMatchingApplication,
   formatAtsDiagnosticSummary,
   formatCandidateProfileBlock,
@@ -10,6 +11,9 @@ import {
   formatContractTypeLabel,
   formatInterviewStepsTimeline,
   matchJobDescriptionToApplication,
+  PORTFOLIO_MAX_APPLICATIONS,
+  readStandaloneCareerTrackingApplication,
+  TRACKER_LOCAL_STORAGE_KEY,
 } from './aiContextBuilder';
 import { apiService } from './apiService';
 import { BillingApiError } from '../types/billing';
@@ -499,8 +503,50 @@ export const buildAiChatSystemPrompt = (
   }
 
   const careerTrackingBlock = buildCareerTrackingContext(application, lang);
+  const standaloneCareerBlock = buildCareerTrackingContext(
+    readStandaloneCareerTrackingApplication(),
+    lang
+  );
 
-  const contextSections = [offerContext, atsDiagnosticBlock, matchedContextBlock, careerTrackingBlock]
+  // Portfolio of all tracked applications (cloud cache + local storage + open application)
+  const portfolioById = new Map<string, JobApplication>();
+  const cachedApps = apiService.getCachedApplicationsSummary() || [];
+  for (const cachedApp of cachedApps) {
+    if (cachedApp?.id) portfolioById.set(cachedApp.id, cachedApp);
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const rawTracker = localStorage.getItem(TRACKER_LOCAL_STORAGE_KEY);
+      const parsedTracker = rawTracker ? (JSON.parse(rawTracker) as JobApplication[]) : [];
+      if (Array.isArray(parsedTracker)) {
+        for (const localApp of parsedTracker) {
+          if (localApp?.id && !portfolioById.has(localApp.id)) {
+            portfolioById.set(localApp.id, localApp);
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed local tracker data
+  }
+  if (application?.id) {
+    portfolioById.set(application.id, {
+      ...(portfolioById.get(application.id) || ({} as JobApplication)),
+      ...application,
+    });
+  }
+  const portfolioBlock = buildPortfolioContext(Array.from(portfolioById.values()), lang, new Date(), {
+    maxApplications: isEcoMode ? 10 : PORTFOLIO_MAX_APPLICATIONS,
+  });
+
+  const contextSections = [
+    offerContext,
+    atsDiagnosticBlock,
+    matchedContextBlock,
+    portfolioBlock,
+    careerTrackingBlock,
+    standaloneCareerBlock,
+  ]
     .filter(Boolean)
     .join('\n\n');
 
@@ -529,6 +575,11 @@ ${contextSections}
    - Réponses directes, percutantes, sans tournures creuses ni formules de politesse superflues.
    - Structuration claire en Markdown (titres ###, puces -, gras pour les termes importants).
    - Langue : Répondez en ${isFrench ? 'Français' : 'Anglais'} sauf si le message de l'utilisateur est dans une autre langue.
+
+4. 🧭 PILOTAGE DE LA RECHERCHE & SUIVI DE CARRIÈRE :
+   - S'appuyer sur le PORTEFEUILLE DE CANDIDATURES pour faire le point sur la recherche, prioriser les actions, repérer les relances en retard ou à venir, et rédiger un message de relance.
+   - S'appuyer sur le SUIVI DE CARRIÈRE (poste accepté ou suivi général) pour les bilans de progression, objectifs de carrière, montée en compétences et renégociation.
+   - Toujours citer les dates, statuts et éléments exacts présents dans le contexte ; ne jamais inventer une relance, un échange ou une réalisation.
 `.trim();
 
   if (options?.actionMode) {

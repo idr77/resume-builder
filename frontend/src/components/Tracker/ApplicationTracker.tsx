@@ -29,6 +29,8 @@ import {
   computeTrackerStatusCounts,
   filterApplications,
   getApplicationStatusMeta,
+  getDueFollowUpApplications,
+  getFollowUpStatus,
   getInterviewStepSummary,
   resolveEffectiveTrackerFilter,
   type TrackerFilter,
@@ -496,6 +498,11 @@ export default function ApplicationTracker({
     [applications, effectiveFilter, searchQuery]
   );
 
+  const dueFollowUps = useMemo(
+    () => getDueFollowUpApplications(applications, new Date(), language),
+    [applications, language]
+  );
+
   const counterItems: Array<{
     id: TrackerFilter;
     label: string;
@@ -878,6 +885,47 @@ export default function ApplicationTracker({
         )}
       </div>
 
+      {/* Due Follow-ups ("À faire") */}
+      {!isSimpleMode && dueFollowUps.length > 0 && (
+        <section
+          data-testid="tracker-due-follow-ups"
+          className={`${CARD_SURFACE_CLASS} p-4 space-y-2.5 border-l-[3px] border-l-amber-500`}
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-status-warning dark:text-amber-300">
+            <AppIcon icon={Calendar} size={14} />
+            <span>
+              {isFrench
+                ? `Relances à faire (${dueFollowUps.length})`
+                : `Follow-ups due (${dueFollowUps.length})`}
+            </span>
+          </div>
+          <ul className="space-y-1.5">
+            {dueFollowUps.map(({ application: app, status }) => (
+              <li key={app.id}>
+                <button
+                  type="button"
+                  onClick={() => handleOpenApplication(app)}
+                  className="w-full flex flex-wrap items-center justify-between gap-2 text-left text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                >
+                  <span className="font-medium text-ink-primary dark:text-gray-100 truncate">
+                    {app.companyName} — {app.roleTitle}
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                      status.state === 'overdue'
+                        ? 'bg-status-danger-subtle text-status-danger border-rose-200 dark:border-rose-900/60'
+                        : 'bg-status-warning-subtle text-status-warning border-amber-200 dark:border-amber-900/60'
+                    }`}
+                  >
+                    {status.label}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {/* Applications Responsive Grid */}
       {isLoading && applications.length === 0 ? (
         <div
@@ -946,6 +994,9 @@ export default function ApplicationTracker({
         >
           {filteredApps.map((app) => {
             const statusMeta = getApplicationStatusMeta(app.status, language);
+            const followUp = getFollowUpStatus(app, new Date(), language);
+            const showFollowUpBadge =
+              !isSimpleMode && (followUp.state === 'overdue' || followUp.state === 'due_soon');
             const steps = app.interviewSteps || [];
             const stepSummary = getInterviewStepSummary(steps);
             const isMenuOpen = openMenuAppId === app.id;
@@ -1061,6 +1112,19 @@ export default function ApplicationTracker({
                       <AppIcon icon={Calendar} size={12} />
                       <span>{app.appliedDate}</span>
                     </span>
+
+                    {showFollowUpBadge && (
+                      <span
+                        data-testid={`tracker-follow-up-badge-${app.id}`}
+                        className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${
+                          followUp.state === 'overdue'
+                            ? 'bg-status-danger-subtle text-status-danger border-rose-200 dark:border-rose-900/60'
+                            : 'bg-status-warning-subtle text-status-warning border-amber-200 dark:border-amber-900/60'
+                        }`}
+                      >
+                        {followUp.label}
+                      </span>
+                    )}
 
                     {!isSimpleMode && hasSavedResume && (
                       <span

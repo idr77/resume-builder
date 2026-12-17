@@ -19,6 +19,7 @@ import {
   Undo2,
   RotateCcw,
   MessageSquare,
+  TrendingUp,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
@@ -43,6 +44,7 @@ import {
   type AppliedActionSummaryItem,
   type ChatActionResultMeta,
 } from '../../utils/aiChatActionService';
+import { getChatSuggestions } from '../../utils/aiChatSuggestions';
 import {
   AttachmentProcessingError,
   CHAT_ATTACHMENT_ACCEPT,
@@ -722,69 +724,30 @@ export default function AIChatWidget({
     });
   };
 
-  // Quick suggestion prompts (adapted to Coach vs Action mode)
-  const suggestions =
-    chatMode === 'action'
-      ? [
-          {
-            icon: Wand2,
-            label: isFr ? 'Améliorer le résumé' : 'Improve summary',
-            prompt: isFr
-              ? 'Réécris et améliore mon résumé professionnel pour qu’il soit plus percutant et orienté résultats.'
-              : 'Rewrite and improve my professional summary to be more impactful and results-oriented.',
-          },
-          {
-            icon: Target,
-            label: isFr ? 'Ajouter mots-clés ATS' : 'Add ATS keywords',
-            prompt: isFr
-              ? 'Ajoute à mes compétences CV et DC les mots-clés pertinents de l’offre ciblée qui me manquent.'
-              : 'Add the relevant missing keywords from the target job offer to my CV and Dossier skills.',
-          },
-          {
-            icon: Sparkles,
-            label: isFr ? 'Enrichir dernière expérience' : 'Enrich latest experience',
-            prompt: isFr
-              ? 'Enrichis la description CV et le contexte DC de ma dernière expérience avec des réalisations concrètes.'
-              : 'Enrich the CV description and Dossier context of my latest experience with concrete achievements.',
-          },
-          ...(selectedApplication
-            ? [
-                {
-                  icon: Briefcase,
-                  label: isFr ? 'Enrichir notes candidature' : 'Update application notes',
-                  prompt: isFr
-                    ? 'Ajoute dans les notes de la candidature ouverte une synthèse structurée de mes 3 meilleurs arguments pour ce poste.'
-                    : 'Append a structured summary of my top 3 talking points for this role to the open application notes.',
-                },
-              ]
-            : []),
-        ]
-      : [
-          {
-            icon: Target,
-            label: isFr ? 'Compétences à ajouter' : 'Skills to add',
-            prompt:
-              'Quelles compétences clés me manquent ou devrais-je valoriser davantage pour correspondre à cette offre ou ce poste ?',
-          },
-          {
-            icon: Coins,
-            label: isFr ? 'Estimer salaire / TJM' : 'Salary / Rate estimate',
-            prompt:
-              'Peux-tu estimer mon salaire de marché réaliste (en CDI brut/net) et mon TJM freelance pour ce profil et cette offre en 2026, avec des arguments de négociation ?',
-          },
-          {
-            icon: Sparkles,
-            label: isFr ? 'Forces & Faiblesses' : 'Strengths & Gaps',
-            prompt:
-              'Fais une analyse rapide de mes points forts et axes d’amélioration par rapport à cette offre/ce rôle.',
-          },
-          {
-            icon: Briefcase,
-            label: isFr ? 'Arguments d’entretien' : 'Interview talking points',
-            prompt:
-              'Quels sont les 3 meilleurs arguments concrets (réalisations chiffrées de mon CV) à préparer pour l’entretien d’embauche ?',
-          },
-        ];
+  // Quick suggestion prompts (contextual to mode + open application status)
+  const SUGGESTION_ICONS: Record<string, typeof Sparkles> = {
+    'improve-summary': Wand2,
+    'add-ats-keywords': Target,
+    'enrich-experience': Sparkles,
+    'application-notes': Briefcase,
+    'career-tracking-goals': TrendingUp,
+    'portfolio-review': Briefcase,
+    priorities: Target,
+    'skills-gaps': Target,
+    'salary-estimate': Coins,
+    'strengths-gaps': Sparkles,
+    'follow-up-message': MessageSquare,
+    'interview-pitch': Briefcase,
+    'interview-questions': MessageSquare,
+    'negotiate-offer': Coins,
+    'rejection-debrief': MessageSquare,
+    'career-review': TrendingUp,
+    renegotiation: Coins,
+  };
+  const suggestions = getChatSuggestions(chatMode, isFr, selectedApplication).map((spec) => ({
+    ...spec,
+    icon: SUGGESTION_ICONS[spec.id] ?? Sparkles,
+  }));
 
   // Context subtitle
   const contextBadge = selectedApplication

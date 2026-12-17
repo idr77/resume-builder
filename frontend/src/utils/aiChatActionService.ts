@@ -158,6 +158,8 @@ export interface ApplicationActionPatch {
   roleTitle?: string;
   status?: ApplicationStatus;
   appliedDate?: string;
+  nextFollowUpDate?: string;
+  lastContactDate?: string;
   companyType?: 'startup' | 'scaleup' | 'pme' | 'esn' | 'grand_groupe' | '';
   location?: string;
   contractType?: 'cdi' | 'freelance' | '';
@@ -175,9 +177,14 @@ export interface ApplicationActionPatch {
   careerTracking?: {
     addDevelopedSkills?: string[];
     addSkillsToDevelop?: string[];
+    addGoals?: string[];
+    removeGoals?: string[];
+    goals?: string[];
     achievements?: string;
     salaryNegotiationNotes?: string;
     nextReviewDate?: string;
+    lastReviewDate?: string;
+    aiReviewSummary?: string;
   };
 }
 
@@ -202,6 +209,7 @@ export interface ChatActionResultMeta {
   applicationSnapshotAfter?: JobApplication | null;
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_APPLICATION_STATUSES = new Set<ApplicationStatus>([
   'draft',
   'applied',
@@ -334,6 +342,8 @@ Tu DOIS répondre EXCLUSIVEMENT avec un objet JSON valide (sans texte avant ni a
     "roleTitle": "...",
     "status": "draft" | "applied" | "interviewing" | "offer" | "accepted" | "rejected",
     "appliedDate": "YYYY-MM-DD",
+    "nextFollowUpDate": "YYYY-MM-DD (prochaine relance planifiée, ou \"\" pour effacer)",
+    "lastContactDate": "YYYY-MM-DD (date du dernier échange avec l'entreprise)",
     "companyType": "startup" | "scaleup" | "pme" | "esn" | "grand_groupe" | "",
     "location": "...",
     "contractType": "cdi" | "freelance" | "",
@@ -351,9 +361,13 @@ Tu DOIS répondre EXCLUSIVEMENT avec un objet JSON valide (sans texte avant ni a
     "careerTracking": {
       "addDevelopedSkills": ["..."],
       "addSkillsToDevelop": ["..."],
+      "addGoals": ["..."],
+      "removeGoals": ["..."],
+      "goals": ["Remplace la liste complète des objectifs si explicitement demandé"],
       "achievements": "...",
       "salaryNegotiationNotes": "...",
-      "nextReviewDate": "YYYY-MM-DD"
+      "nextReviewDate": "YYYY-MM-DD",
+      "lastReviewDate": "YYYY-MM-DD"
     }
   }
 }
@@ -361,6 +375,7 @@ Tu DOIS répondre EXCLUSIVEMENT avec un objet JSON valide (sans texte avant ni a
 RÈGLES IMPÉRATIVES :
 1. N'inclus dans "resumePatch" et "applicationPatch" QUE les champs explicitement demandés ou nécessaires à la demande. Omets les clés non modifiées (ou omets "resumePatch" / "applicationPatch" entièrement s'il n'y a rien à modifier).
 2. Ne modifie JAMAIS "photoUrl" et n'invente jamais de statuts artificiels ou de placeholders entre crochets ([Nom], [Date]).
+2bis. Les dates (appliedDate, nextFollowUpDate, lastContactDate, nextReviewDate, lastReviewDate) doivent être au format strict YYYY-MM-DD et correspondre à une date explicitement demandée par l'utilisateur ou à aujourd'hui. Ne planifie jamais une relance sans date précise demandée. Pour effacer nextFollowUpDate ou lastContactDate, envoie une chaîne vide "".
 3. Si aucune candidature n'est ouverte (${application ? `Candidature ouverte : ${application.companyName} — ${application.roleTitle}` : 'AUCUNE candidature ouverte actuellement'}), n'inclus pas "applicationPatch" sauf si tu dois expliquer à l'utilisateur d'ouvrir une candidature d'abord.
 4. Références existantes pour cibler précisément les éléments :
 Expériences du CV :
@@ -920,6 +935,7 @@ export const applyApplicationActionPatch = (
           ...current.careerTracking,
           developedSkills: [...current.careerTracking.developedSkills],
           skillsToDevelop: [...current.careerTracking.skillsToDevelop],
+          ...(current.careerTracking.goals ? { goals: [...current.careerTracking.goals] } : {}),
         }
       : undefined,
   };
@@ -954,6 +970,32 @@ export const applyApplicationActionPatch = (
       scope: 'application',
       label: isFr ? `Date → ${next.appliedDate}` : `Date → ${next.appliedDate}`,
     });
+  }
+
+  if (typeof patch.nextFollowUpDate === 'string') {
+    const followUpValue = patch.nextFollowUpDate.trim();
+    if (followUpValue === '' || ISO_DATE_PATTERN.test(followUpValue)) {
+      next.nextFollowUpDate = followUpValue;
+      changes.push({
+        scope: 'application',
+        label: isFr
+          ? `Prochaine relance → ${followUpValue || 'aucune'}`
+          : `Next follow-up → ${followUpValue || 'none'}`,
+      });
+    }
+  }
+
+  if (typeof patch.lastContactDate === 'string') {
+    const contactValue = patch.lastContactDate.trim();
+    if (contactValue === '' || ISO_DATE_PATTERN.test(contactValue)) {
+      next.lastContactDate = contactValue;
+      changes.push({
+        scope: 'application',
+        label: isFr
+          ? `Dernier contact → ${contactValue || 'aucun'}`
+          : `Last contact → ${contactValue || 'none'}`,
+      });
+    }
   }
 
   if (typeof patch.companyType === 'string' && VALID_COMPANY_TYPES.has(patch.companyType)) {
@@ -1144,6 +1186,17 @@ export const applyApplicationActionPatch = (
         patch.careerTracking.addSkillsToDevelop
       ).next;
     }
+    const currentGoals = Array.isArray(ct.goals) ? ct.goals : [];
+    ct.goals = Array.isArray(patch.careerTracking.goals)
+      ? patch.careerTracking.goals.map((g) => g.trim()).filter(Boolean)
+      : currentGoals;
+    if (patch.careerTracking.addGoals?.length) {
+      ct.goals = mergeStringList(ct.goals, patch.careerTracking.addGoals).next;
+    }
+    if (patch.careerTracking.removeGoals?.length) {
+      const toRemove = new Set(patch.careerTracking.removeGoals);
+      ct.goals = ct.goals.filter((g) => !toRemove.has(g));
+    }
     if (typeof patch.careerTracking.achievements === 'string') {
       ct.achievements = patch.careerTracking.achievements.trim();
     }
@@ -1152,6 +1205,15 @@ export const applyApplicationActionPatch = (
     }
     if (typeof patch.careerTracking.nextReviewDate === 'string') {
       ct.nextReviewDate = patch.careerTracking.nextReviewDate.trim();
+    }
+    if (
+      typeof patch.careerTracking.lastReviewDate === 'string' &&
+      ISO_DATE_PATTERN.test(patch.careerTracking.lastReviewDate.trim())
+    ) {
+      ct.lastReviewDate = patch.careerTracking.lastReviewDate.trim();
+    }
+    if (typeof patch.careerTracking.aiReviewSummary === 'string') {
+      ct.aiReviewSummary = patch.careerTracking.aiReviewSummary.trim();
     }
     next.careerTracking = ct;
     changes.push({

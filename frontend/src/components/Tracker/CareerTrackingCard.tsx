@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase, Loader2, Plus, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Briefcase, Calendar, Loader2, Plus, Sparkles, TrendingUp, X } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import type { CareerTrackingData, JobApplication } from '../../types/tracker';
 import { useEntitlements } from '../Billing/EntitlementsContext';
-import { buildCareerNegotiationPrompt } from '../../utils/aiContextBuilder';
+import {
+  buildCareerNegotiationPrompt,
+  buildCareerReviewPrompt,
+} from '../../utils/aiContextBuilder';
+import { getCareerReviewStatus } from '../../utils/trackerHelpers';
 import { apiService } from '../../utils/apiService';
 import { generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
 import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
@@ -52,7 +56,9 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
 
   const [newDevelopedSkill, setNewDevelopedSkill] = useState('');
   const [newSkillToDevelop, setNewSkillToDevelop] = useState('');
+  const [newGoal, setNewGoal] = useState('');
   const [isGeneratingAdvice, setIsGeneratingAdvice] = useState(false);
+  const [isGeneratingReview, setIsGeneratingReview] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const updateField = <K extends keyof CareerTrackingData>(
@@ -84,6 +90,92 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
       field,
       existing.filter((s) => s !== skill)
     );
+  };
+
+  const handleAddGoal = (rawValue: string) => {
+    const trimmed = rawValue.trim();
+    if (!trimmed) return;
+    const existing = Array.isArray(current.goals) ? current.goals : [];
+    if (!existing.includes(trimmed)) {
+      updateField('goals', [...existing, trimmed]);
+    }
+    setNewGoal('');
+  };
+
+  const handleRemoveGoal = (goal: string) => {
+    const existing = Array.isArray(current.goals) ? current.goals : [];
+    updateField(
+      'goals',
+      existing.filter((g) => g !== goal)
+    );
+  };
+
+  const handleScheduleNextReview = () => {
+    const target = new Date();
+    target.setMonth(target.getMonth() + 6);
+    const iso = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(
+      target.getDate()
+    ).padStart(2, '0')}`;
+    updateField('nextReviewDate', iso);
+  };
+
+  const handleGenerateCareerReview = async () => {
+    if (!isProAllowed) {
+      openUpgradeModal('salary_estimate');
+      return;
+    }
+    const apiKey = getActiveApiKey();
+    const isCloudConnected = apiService.isLoggedIn();
+    if (!isCloudConnected && !apiKey) {
+      setErrorMsg(
+        isFrench
+          ? 'Clé API IA manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
+          : 'Missing AI API key. Configure it in Settings or sign in to Cloud.'
+      );
+      return;
+    }
+
+    setIsGeneratingReview(true);
+    setErrorMsg(null);
+    try {
+      const { systemPrompt, userPrompt } = buildCareerReviewPrompt(
+        application,
+        resumeData,
+        isFrench ? 'fr' : 'en'
+      );
+      const resultText = isCloudConnected
+        ? await apiService.proxyLlm(
+            systemPrompt,
+            userPrompt,
+            getSelectedLlmProvider(),
+            undefined,
+            undefined,
+            'SALARY_ESTIMATE'
+          )
+        : await generateAtsAdviceWithGemini(apiKey!, systemPrompt, userPrompt);
+
+      const today = new Date();
+      const isoToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+        2,
+        '0'
+      )}-${String(today.getDate()).padStart(2, '0')}`;
+      const next: CareerTrackingData = {
+        ...localData,
+        aiReviewSummary: resultText,
+        lastReviewDate: isoToday,
+      };
+      setLocalData(next);
+      onUpdateCareerTracking(next);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorMsg(
+        isFrench
+          ? `Impossible de générer le bilan de carrière : ${message}`
+          : `Failed to generate career review: ${message}`
+      );
+    } finally {
+      setIsGeneratingReview(false);
+    }
   };
 
   const handleGenerateNegotiationAdvice = async () => {
@@ -135,6 +227,13 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
     }
   };
 
+  const reviewStatus = getCareerReviewStatus(
+    current.nextReviewDate,
+    new Date(),
+    isFrench ? 'fr' : 'en'
+  );
+  const goals = Array.isArray(current.goals) ? current.goals : [];
+
   return (
     <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/20 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -157,28 +256,75 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleGenerateNegotiationAdvice}
-          disabled={isGeneratingAdvice}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 transition-colors"
-        >
-          <AppIcon
-            icon={isGeneratingAdvice ? Loader2 : Sparkles}
-            size={13}
-            className={isGeneratingAdvice ? 'animate-spin' : undefined}
-          />
-          <span>
-            {isGeneratingAdvice
-              ? isFrench
-                ? 'Préparation...'
-                : 'Preparing...'
-              : isFrench
-              ? 'Préparer la renégociation avec l’IA'
-              : 'Prepare renegotiation with AI'}
-          </span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleGenerateCareerReview}
+            disabled={isGeneratingReview}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-gray-800 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-60 transition-colors"
+          >
+            <AppIcon
+              icon={isGeneratingReview ? Loader2 : Sparkles}
+              size={13}
+              className={isGeneratingReview ? 'animate-spin' : undefined}
+            />
+            <span>
+              {isGeneratingReview
+                ? isFrench
+                  ? 'Bilan en cours...'
+                  : 'Reviewing...'
+                : isFrench
+                ? 'Bilan de carrière IA'
+                : 'AI career review'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleGenerateNegotiationAdvice}
+            disabled={isGeneratingAdvice}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 transition-colors"
+          >
+            <AppIcon
+              icon={isGeneratingAdvice ? Loader2 : Sparkles}
+              size={13}
+              className={isGeneratingAdvice ? 'animate-spin' : undefined}
+            />
+            <span>
+              {isGeneratingAdvice
+                ? isFrench
+                  ? 'Préparation...'
+                  : 'Preparing...'
+                : isFrench
+                ? 'Préparer la renégociation avec l’IA'
+                : 'Prepare renegotiation with AI'}
+            </span>
+          </button>
+        </div>
       </div>
+
+      {/* Review due-date banner */}
+      {(reviewStatus.state === 'overdue' || reviewStatus.state === 'due_soon') && (
+        <div
+          data-testid="career-review-due-banner"
+          className={`rounded-lg border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+            reviewStatus.state === 'overdue'
+              ? 'bg-status-danger-subtle border-rose-200 dark:border-rose-900/60 text-status-danger'
+              : 'bg-status-warning-subtle border-amber-200 dark:border-amber-900/60 text-status-warning'
+          }`}
+        >
+          <span className="font-medium">{reviewStatus.label}</span>
+          <button
+            type="button"
+            onClick={handleGenerateCareerReview}
+            disabled={isGeneratingReview}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-current/30 bg-white/70 dark:bg-gray-900/60 text-current font-medium hover:bg-white dark:hover:bg-gray-900 disabled:opacity-60 transition-colors"
+          >
+            <AppIcon icon={Sparkles} size={12} />
+            <span>{isFrench ? 'Faire le bilan maintenant' : 'Run the review now'}</span>
+          </button>
+        </div>
+      )}
 
       {!isProAllowed ? (
         <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-gray-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -304,6 +450,57 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
             </div>
           </div>
 
+          {/* Career goals */}
+          <div className="space-y-2">
+            <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              {isFrench ? 'Objectifs de carrière' : 'Career goals'}
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={newGoal}
+                onChange={(e) => setNewGoal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddGoal(newGoal);
+                  }
+                }}
+                placeholder={
+                  isFrench ? 'Ex: Devenir Tech Lead d’ici 18 mois...' : 'e.g. Become Tech Lead within 18 months...'
+                }
+                aria-label={isFrench ? 'Nouvel objectif de carrière' : 'New career goal'}
+                className="flex-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={() => handleAddGoal(newGoal)}
+                className="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs"
+                aria-label={isFrench ? 'Ajouter objectif de carrière' : 'Add career goal'}
+              >
+                <AppIcon icon={Plus} size={13} />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {goals.map((goal) => (
+                <span
+                  key={goal}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-sky-100 dark:bg-sky-900/50 text-sky-800 dark:text-sky-200"
+                >
+                  <span>{goal}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveGoal(goal)}
+                    className="hover:text-sky-950 dark:hover:text-white"
+                    aria-label={`Remove ${goal}`}
+                  >
+                    <AppIcon icon={X} size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -332,6 +529,14 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 onChange={(e) => updateField('nextReviewDate', e.target.value)}
                 className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
+              <button
+                type="button"
+                onClick={handleScheduleNextReview}
+                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+              >
+                <AppIcon icon={Calendar} size={12} />
+                <span>{isFrench ? 'Planifier dans 6 mois' : 'Schedule in 6 months'}</span>
+              </button>
             </div>
           </div>
 
@@ -361,6 +566,28 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               </div>
               <div className="text-xs text-gray-800 dark:text-gray-200">
                 <MarkdownRenderer content={current.aiNegotiationAdvice} />
+              </div>
+            </div>
+          )}
+
+          {current.aiReviewSummary && (
+            <div
+              data-testid="career-ai-review-summary"
+              className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-gray-800 p-3 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  {isFrench ? 'Bilan de carrière IA' : 'AI Career Review'}
+                </span>
+                {current.lastReviewDate && (
+                  <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                    {isFrench ? 'Réalisé le ' : 'Completed on '}
+                    {current.lastReviewDate}
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-gray-800 dark:text-gray-200">
+                <MarkdownRenderer content={current.aiReviewSummary} />
               </div>
             </div>
           )}

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCareerNegotiationPrompt,
+  buildCareerReviewPrompt,
   buildCareerTrackingContext,
+  buildFollowUpMessagePrompt,
+  buildPortfolioContext,
   buildProfileValueEstimatePrompt,
+  STANDALONE_CAREER_TRACKING_ID,
 } from '../aiContextBuilder';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
@@ -85,6 +89,120 @@ describe('US-F29: Career Tracking Context & Prompts', () => {
     expect(systemPrompt).toContain('négociation salariale');
     expect(userPrompt).toContain('ScaleUpX');
     expect(userPrompt).toContain('Kubernetes, FinOps');
+  });
+
+  it('includes career goals, last review and AI review summary in the context', () => {
+    const enriched: JobApplication = {
+      ...acceptedApplication,
+      careerTracking: {
+        ...acceptedApplication.careerTracking!,
+        goals: ['Devenir Tech Lead', 'Prendre la parole en conférence'],
+        lastReviewDate: '2026-06-15',
+        aiReviewSummary: 'Progression solide sur Kubernetes.',
+      },
+    };
+    const ctx = buildCareerTrackingContext(enriched, 'fr');
+    expect(ctx).toContain('Objectifs de carrière : Devenir Tech Lead, Prendre la parole en conférence');
+    expect(ctx).toContain('Dernier bilan effectué : 2026-06-15');
+    expect(ctx).toContain('Progression solide sur Kubernetes.');
+  });
+
+  it('formats standalone career tracking with a dedicated header', () => {
+    const standalone: JobApplication = {
+      ...acceptedApplication,
+      id: STANDALONE_CAREER_TRACKING_ID,
+      companyName: '',
+      roleTitle: '',
+      careerTracking: {
+        developedSkills: ['Négociation'],
+        skillsToDevelop: ['Anglais financier'],
+        goals: ['Évoluer vers un rôle de manager'],
+      },
+    };
+    const ctx = buildCareerTrackingContext(standalone, 'fr');
+    expect(ctx).toContain('[SUIVI DE CARRIÈRE GÉNÉRAL - SANS CANDIDATURE LIÉE]');
+    expect(ctx).toContain('Évoluer vers un rôle de manager');
+  });
+
+  it('builds a career review prompt grounded in tracking data', () => {
+    const { systemPrompt, userPrompt } = buildCareerReviewPrompt(
+      acceptedApplication,
+      sampleResume,
+      'fr'
+    );
+    expect(systemPrompt).toContain('bilan');
+    expect(userPrompt).toContain('ScaleUpX');
+    expect(userPrompt).toContain('Kubernetes, FinOps');
+    expect(userPrompt).toContain('Réalisations');
+    expect(userPrompt).not.toContain('[Nom]');
+  });
+
+  it('builds a follow-up message prompt with application context', () => {
+    const app: JobApplication = {
+      ...acceptedApplication,
+      status: 'applied',
+      appliedDate: '2026-11-20',
+      lastContactDate: '2026-11-25',
+      nextFollowUpDate: '2026-12-05',
+      notes: 'Échange avec la RH, retours positifs.',
+    };
+    const { systemPrompt, userPrompt } = buildFollowUpMessagePrompt(app, sampleResume, 'fr');
+    expect(systemPrompt).toContain('relance');
+    expect(userPrompt).toContain('2026-11-20');
+    expect(userPrompt).toContain('2026-11-25');
+    expect(userPrompt).toContain('Échange avec la RH');
+    expect(userPrompt).toContain('Objet');
+  });
+});
+
+describe('Portfolio context', () => {
+  const apps: JobApplication[] = [
+    {
+      ...acceptedApplication,
+      id: 'app-1',
+      status: 'interviewing',
+      companyName: 'ScaleUpX',
+      roleTitle: 'Staff Engineer',
+      nextFollowUpDate: '2026-12-15',
+      lastContactDate: '2026-12-10',
+      interviewSteps: [
+        { id: 's1', title: 'RH', status: 'completed', notes: '' },
+        { id: 's2', title: 'Tech', status: 'pending', notes: '' },
+      ],
+    },
+    {
+      ...acceptedApplication,
+      id: 'app-2',
+      status: 'rejected',
+      companyName: 'OldCo',
+      roleTitle: 'Developer',
+      nextFollowUpDate: '2026-12-01',
+    },
+  ];
+  const now = new Date(2026, 11, 17);
+
+  it('returns an empty string without applications', () => {
+    expect(buildPortfolioContext([], 'fr', now)).toBe('');
+  });
+
+  it('summarizes status, dates, follow-ups and step progress', () => {
+    const ctx = buildPortfolioContext(apps, 'fr', now);
+    expect(ctx).toContain('PORTEFEUILLE DE CANDIDATURES (2)');
+    expect(ctx).toContain('ScaleUpX — Staff Engineer');
+    expect(ctx).toContain('statut : Entretien');
+    expect(ctx).toContain('prochaine relance : 2026-12-15');
+    expect(ctx).toContain('dernier contact : 2026-12-10');
+    expect(ctx).toContain('étapes : 1/2 terminées');
+    // Rejected apps never surface a due follow-up
+    expect(ctx).toContain('OldCo — Developer');
+    expect(ctx).not.toContain('prochaine relance : 2026-12-01');
+  });
+
+  it('orders active applications before terminal ones and truncates', () => {
+    const ctx = buildPortfolioContext(apps, 'en', now, { maxApplications: 1 });
+    expect(ctx).toContain('ScaleUpX');
+    expect(ctx).not.toContain('OldCo');
+    expect(ctx).toContain('1 more application(s) not listed');
   });
 });
 

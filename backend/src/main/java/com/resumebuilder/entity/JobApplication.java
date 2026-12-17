@@ -35,6 +35,12 @@ public class JobApplication {
     @Column(name = "applied_date", nullable = false, length = 100)
     private String appliedDate;
 
+    @Column(name = "next_follow_up_date", length = 100)
+    private String nextFollowUpDate;
+
+    @Column(name = "last_contact_date", length = 100)
+    private String lastContactDate;
+
     @Column(nullable = false, length = 50)
     private String status = "draft";
 
@@ -144,6 +150,22 @@ public class JobApplication {
 
     public void setAppliedDate(String appliedDate) {
         this.appliedDate = appliedDate;
+    }
+
+    public String getNextFollowUpDate() {
+        return nextFollowUpDate;
+    }
+
+    public void setNextFollowUpDate(String nextFollowUpDate) {
+        this.nextFollowUpDate = nextFollowUpDate;
+    }
+
+    public String getLastContactDate() {
+        return lastContactDate;
+    }
+
+    public void setLastContactDate(String lastContactDate) {
+        this.lastContactDate = lastContactDate;
     }
 
     public String getStatus() {
