@@ -70,6 +70,8 @@ public class ApplicationController {
         map.put("companyName", app.getCompanyName());
         map.put("roleTitle", app.getRoleTitle());
         map.put("appliedDate", app.getAppliedDate());
+        map.put("nextFollowUpDate", app.getNextFollowUpDate());
+        map.put("lastContactDate", app.getLastContactDate());
         map.put("status", app.getStatus());
         map.put("skillsDossierFileName", app.getSkillsDossierFileName());
         map.put("resumeVersionId", app.getResumeVersionId());
@@ -174,6 +176,8 @@ public class ApplicationController {
         application.setJobDescription((String) payload.get("jobDescription"));
         application.setAppliedDate(appliedDate != null ? appliedDate : "");
         application.setStatus(status != null ? status : "draft");
+        application.setNextFollowUpDate((String) payload.get("nextFollowUpDate"));
+        application.setLastContactDate((String) payload.get("lastContactDate"));
         application.setSkillsDossierFileName((String) payload.get("skillsDossierFileName"));
         application.setSkillsDossierText((String) payload.get("skillsDossierText"));
         application.setResumeDataUsed((Map<String, Object>) payload.get("resumeDataUsed"));

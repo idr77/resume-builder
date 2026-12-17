@@ -33,6 +33,7 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 | 2026-10-28 | `3e5d4cd` | `BUG-06` | Correction du contraste Dark Mode des bulles de chat IA et du rendu Markdown (`@theme` dans `src/index.css`) |
 | 2026-10-29 | `8958ae0` | `EPIC-T4` | Migration du back-end vers **Spring Boot 4.1.2**, **Java 25** et **Hibernate ORM 7** (`open-in-view: false`) + mise à jour npm |
 | 2026-11-12 | `e6913b0` | `EPIC-F4` / `US-F10` | Remplacement de `Gemini 3.8 Flash` par **`Gemini 4 Hydrogen`** comme modèle par défaut (front & back) |
+| 2026-12-17 | `(pending)` | `EPIC-F3` / `EPIC-F4` / `US-F41` | Assistant carrière : contexte portefeuille de candidatures, suivi de carrière général, relances (`nextFollowUpDate` / `lastContactDate`), suggestions contextuelles et bilan de carrière IA |
 | 2026-12-15 | `(pending)` | `BUG-15` | Correction du responsive du header (`App.tsx`) pour éviter tout chevauchement ou débordement aux largeurs `sm` et `md` |
 | 2026-12-08 | *(Infra VM)* | `EPIC-T3` / `BUG-07` | Mise en place du reverse proxy Nginx indépendant (`~/reverse-proxy/`, port 80), découplage total des applications et vérification `unless-stopped` + auto-boot |
 | 2026-12-09 | `70e2442` | `EPIC-T5` / `US-T01` | Structuration documentaire (`AGENTS.md`, `README.md`, `docs/*`, `.env.example`, `.gitignore`) et suppression de `backend/target/` de l'index Git |

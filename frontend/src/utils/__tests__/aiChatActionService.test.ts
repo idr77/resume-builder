@@ -251,3 +251,65 @@ describe('aiChatActionService', () => {
     expect(changes.length).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe('aiChatActionService — follow-up dates & career goals', () => {
+  const baseApp: JobApplication = {
+    id: 'app-followup',
+    companyName: 'NovaTech',
+    roleTitle: 'Product Manager',
+    jobDescription: 'SaaS',
+    appliedDate: '2026-12-01',
+    status: 'applied',
+    interviewSteps: [],
+    careerTracking: {
+      developedSkills: [],
+      skillsToDevelop: [],
+      goals: ['Ancien objectif'],
+    },
+  };
+
+  it('applies valid follow-up dates and clears them with an empty string', () => {
+    const { nextApplication, changes } = applyApplicationActionPatch(
+      baseApp,
+      { nextFollowUpDate: '2026-12-20', lastContactDate: '2026-12-15' },
+      'fr'
+    );
+    expect(nextApplication.nextFollowUpDate).toBe('2026-12-20');
+    expect(nextApplication.lastContactDate).toBe('2026-12-15');
+    expect(changes.some((c) => c.label.includes('relance'))).toBe(true);
+
+    const cleared = applyApplicationActionPatch(nextApplication, { nextFollowUpDate: '' }, 'en');
+    expect(cleared.nextApplication.nextFollowUpDate).toBe('');
+  });
+
+  it('rejects malformed date values', () => {
+    const { nextApplication, changes } = applyApplicationActionPatch(
+      baseApp,
+      { nextFollowUpDate: '20/12/2026', lastContactDate: 'tomorrow' },
+      'fr'
+    );
+    expect(nextApplication.nextFollowUpDate).toBeUndefined();
+    expect(nextApplication.lastContactDate).toBeUndefined();
+    expect(changes).toHaveLength(0);
+  });
+
+  it('adds, replaces and removes career goals immutably', () => {
+    const added = applyApplicationActionPatch(
+      baseApp,
+      { careerTracking: { addGoals: ['Devenir Tech Lead', 'Ancien objectif'] } },
+      'fr'
+    );
+    expect(added.nextApplication.careerTracking?.goals).toEqual([
+      'Ancien objectif',
+      'Devenir Tech Lead',
+    ]);
+
+    const replaced = applyApplicationActionPatch(
+      baseApp,
+      { careerTracking: { goals: ['Nouvel objectif'], removeGoals: ['Ancien objectif'] } },
+      'en'
+    );
+    expect(replaced.nextApplication.careerTracking?.goals).toEqual(['Nouvel objectif']);
+    expect(baseApp.careerTracking?.goals).toEqual(['Ancien objectif']);
+  });
+});

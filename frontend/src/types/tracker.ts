@@ -37,6 +37,10 @@ export interface JobApplication {
   tjmOffer?: number;
   salaryEstimateAiResult?: string;
 
+  // Follow-up tracking (ISO YYYY-MM-DD dates, optional for backwards compatibility)
+  nextFollowUpDate?: string;
+  lastContactDate?: string;
+
   // Post-hire career tracking (Pro feature for 'accepted' applications)
   careerTracking?: CareerTrackingData;
 }
@@ -48,4 +52,10 @@ export interface CareerTrackingData {
   salaryNegotiationNotes?: string;
   nextReviewDate?: string;
   aiNegotiationAdvice?: string;
+  /** Long-term career goals used to steer the AI career review. */
+  goals?: string[];
+  /** ISO date (YYYY-MM-DD) of the last completed career review. */
+  lastReviewDate?: string;
+  /** AI-generated career review / progress summary. */
+  aiReviewSummary?: string;
 }
