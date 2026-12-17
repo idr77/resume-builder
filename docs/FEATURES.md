@@ -84,6 +84,11 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     * **Relances & échéances dans le Tracker** : champs `nextFollowUpDate` / `lastContactDate` (front + back, migration `V8__add_follow_up_dates.sql`), badges de retard/imminence sur les cartes, section **« Relances à faire »** et pastilles dans le détail de candidature.
     * **Suggestions rapides contextuelles** (`aiChatSuggestions.ts`) adaptées au mode et au statut de la candidature ouverte (relance, entretien, négociation d'offre, débrief de refus, bilan de carrière).
     * **Suivi de carrière enrichi** (`CareerTrackingCard.tsx`) : objectifs de carrière, alerte d'échéance de bilan, planification à 6 mois, bouton **« Bilan de carrière IA »** (`buildCareerReviewPrompt`) avec date de dernier bilan et synthèse persistée (`aiReviewSummary`), et prompt de rédaction de **message de relance** (`buildFollowUpMessagePrompt`).
+    * **UX carrière simplifiée (`US-F42`) :**
+      * Le tracker propose deux vues explicites `Candidatures | Carrière` (au lieu d'un bouton qui dépliait les cartes sous la liste).
+      * Une candidature `accepted` s'ouvre directement sur l'onglet **Suivi de carrière** de sa fiche (le reste de la fiche est dans l'onglet `Candidature`) ; plus aucune carte de suivi n'est dupliquée dans la liste.
+      * La vue `Carrière` liste les postes acceptés avec un lien vers leur fiche et ne contient que le **suivi général** (compétences, objectifs, bilan), désormais synchronisé dans le cloud (`career_tracking_profiles`, endpoints `/api/career-tracking`, migration `V9__career_tracking_profiles.sql`) en plus du cache local.
+      * `CareerTrackingCard` est repliée par défaut (résumé : compétences acquises, objectifs, prochain bilan + CTA unique « Bilan de carrière IA ») ; l'édition est regroupée en 3 blocs (**Où j'en suis**, **Où je vais**, **Bilan & négociation**).
 
 ---
 

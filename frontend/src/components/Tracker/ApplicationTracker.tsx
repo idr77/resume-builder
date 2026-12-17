@@ -29,6 +29,7 @@ import {
   computeTrackerStatusCounts,
   filterApplications,
   getApplicationStatusMeta,
+  getCareerReviewStatus,
   getDueFollowUpApplications,
   getFollowUpStatus,
   getInterviewStepSummary,
@@ -94,7 +95,7 @@ export default function ApplicationTracker({
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [showCareerSection, setShowCareerSection] = useState(false);
+  const [trackerView, setTrackerView] = useState<'applications' | 'career'>('applications');
   const [standaloneCareerData, setStandaloneCareerData] = useState<CareerTrackingData>(() => {
     try {
       const saved = localStorage.getItem('ats_standalone_career_tracking');
@@ -542,8 +543,70 @@ export default function ApplicationTracker({
     setFilter((prev) => (prev === targetFilter ? 'all' : targetFilter));
   };
 
+  const acceptedApplications = applications.filter((app) => app.status === 'accepted');
+
+  // Hydrate the standalone career tracking from the cloud when signed in
+  useEffect(() => {
+    if (!apiService.isLoggedIn()) return;
+    let cancelled = false;
+    apiService
+      .getCareerTrackingProfile()
+      .then((data) => {
+        if (!cancelled && data) {
+          setStandaloneCareerData({
+            developedSkills: [],
+            skillsToDevelop: [],
+            ...data,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-6">
+      {/* Applications / Career view switcher */}
+      <div
+        role="tablist"
+        aria-label={isFrench ? 'Vue du suivi' : 'Tracking view'}
+        className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={trackerView === 'applications'}
+          onClick={() => setTrackerView('applications')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+            trackerView === 'applications'
+              ? 'bg-accent text-accent-foreground'
+              : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+          }`}
+        >
+          <AppIcon icon={Briefcase} size={13} />
+          <span>{isFrench ? 'Candidatures' : 'Applications'}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={trackerView === 'career'}
+          onClick={() => setTrackerView('career')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+            trackerView === 'career'
+              ? 'bg-emerald-600 text-white'
+              : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+          }`}
+        >
+          <AppIcon icon={TrendingUp} size={13} />
+          <span>{isFrench ? 'Carrière' : 'Career'}</span>
+        </button>
+      </div>
+
+      {trackerView === 'applications' && (
+        <>
       {/* Tracker Top Controls */}
       <div className={`${CARD_SURFACE_CLASS} p-3.5 sm:px-4 flex flex-wrap justify-between items-center gap-3`}>
         {!isSimpleMode ? (
@@ -614,20 +677,6 @@ export default function ApplicationTracker({
 
           <button
             type="button"
-            onClick={() => setShowCareerSection((prev) => !prev)}
-            aria-expanded={showCareerSection}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold border transition-colors duration-[var(--duration-fast)] cursor-pointer ${
-              showCareerSection
-                ? 'bg-emerald-600 text-white border-emerald-600'
-                : 'bg-surface-card dark:bg-gray-850 text-ink-primary dark:text-gray-100 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
-            }`}
-          >
-            <AppIcon icon={TrendingUp} size={14} />
-            <span>{isFrench ? 'Suivi de Carrière' : 'Career Tracking'}</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setShowAddForm((prev) => !prev)}
             disabled={isLoading}
             aria-expanded={showAddForm}
@@ -638,93 +687,6 @@ export default function ApplicationTracker({
           </button>
         </div>
       </div>
-
-      {/* Distinct Career Tracking Section (Accepted applications + Standalone profile) */}
-      {showCareerSection && (
-        <section className="space-y-4">
-          {applications
-            .filter((app) => app.status === 'accepted')
-            .map((acceptedApp) => (
-              <div key={acceptedApp.id} className="space-y-1.5">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {acceptedApp.roleTitle} — {acceptedApp.companyName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenApplication(acceptedApp)}
-                    className="text-xs text-accent hover:underline cursor-pointer"
-                  >
-                    {isFrench ? 'Ouvrir la fiche complète' : 'Open full details'}
-                  </button>
-                </div>
-                <CareerTrackingCard
-                  application={acceptedApp}
-                  resumeData={activeResumeData}
-                  isFrench={isFrench}
-                  onUpdateCareerTracking={(careerTracking) => {
-                    const updated = { ...acceptedApp, careerTracking };
-                    setApplications((prev) => {
-                      const next = prev.map((a) => (a.id === updated.id ? updated : a));
-                      saveApplications(next);
-                      return next;
-                    });
-                    if (isCloud) {
-                      apiService.saveApplication(updated).catch(() => {});
-                    }
-                  }}
-                />
-              </div>
-            ))}
-
-          <div className="space-y-1.5">
-            <div className="px-1">
-              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                {isFrench
-                  ? 'Suivi de carrière général (sans candidature liée)'
-                  : 'General career tracking (no linked application)'}
-              </span>
-            </div>
-            <CareerTrackingCard
-              application={{
-                id: 'standalone-career-tracking',
-                companyName: isFrench ? 'Poste actuel' : 'Current Role',
-                roleTitle: activeResumeData.personalInfo?.jobTitle || (isFrench ? 'Mon Profil' : 'My Profile'),
-                jobDescription: '',
-                appliedDate: '',
-                status: 'accepted',
-                interviewSteps: [],
-                careerTracking: standaloneCareerData,
-              }}
-              resumeData={activeResumeData}
-              isFrench={isFrench}
-              onUpdateCareerTracking={(next) => {
-                setStandaloneCareerData(next);
-                try {
-                  localStorage.setItem('ats_standalone_career_tracking', JSON.stringify(next));
-                } catch {
-                  // Ignore storage quota errors
-                }
-              }}
-            />
-          </div>
-        </section>
-      )}
-
-      {trackerError && (() => {
-        const resolved = formatPedagogicalError(trackerError, language, isCloud ? 'sync' : 'storage');
-        return (
-          <ErrorState
-            compact
-            lang={language}
-            preset={resolved.preset}
-            title={resolved.title}
-            description={resolved.description}
-            onRetry={loadApplications}
-            onDismiss={() => setTrackerError('')}
-          />
-        );
-      })()}
 
       {/* Quick Add Application Form */}
       {showAddForm && (
@@ -1172,6 +1134,100 @@ export default function ApplicationTracker({
             );
           })}
         </div>
+      )}
+        </>
+      )}
+
+      {/* Career view: global tracking (accepted applications link to their detail page) */}
+      {trackerView === 'career' && (
+        <section className="space-y-4" data-testid="tracker-career-view">
+          {acceptedApplications.length > 0 && (
+            <div className={`${CARD_SURFACE_CLASS} p-4 space-y-2`}>
+              <h3 className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
+                {isFrench ? 'Postes acceptés' : 'Accepted roles'}
+              </h3>
+              <ul className="space-y-1.5">
+                {acceptedApplications.map((acceptedApp) => {
+                  const reviewStatus = getCareerReviewStatus(
+                    acceptedApp.careerTracking?.nextReviewDate,
+                    new Date(),
+                    language
+                  );
+                  return (
+                    <li key={acceptedApp.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenApplication(acceptedApp)}
+                        className="w-full flex flex-wrap items-center justify-between gap-2 text-left text-xs px-3 py-2 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                      >
+                        <span className="font-medium text-ink-primary dark:text-gray-100">
+                          {acceptedApp.roleTitle} — {acceptedApp.companyName}
+                        </span>
+                        <span className="inline-flex items-center gap-2">
+                          {reviewStatus.state !== 'none' && (
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                reviewStatus.state === 'overdue'
+                                  ? 'bg-status-danger-subtle text-status-danger border-rose-200 dark:border-rose-900/60'
+                                  : reviewStatus.state === 'due_soon'
+                                  ? 'bg-status-warning-subtle text-status-warning border-amber-200 dark:border-amber-900/60'
+                                  : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
+                              }`}
+                            >
+                              {reviewStatus.label}
+                            </span>
+                          )}
+                          <span className="text-accent dark:text-indigo-300 font-medium">
+                            {isFrench ? 'Ouvrir le suivi →' : 'Open tracking →'}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <div className="px-1">
+              <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                {isFrench ? 'Ma carrière (suivi général)' : 'My career (general tracking)'}
+              </span>
+              <p className="text-xs text-ink-muted dark:text-gray-400 mt-0.5">
+                {isFrench
+                  ? 'Compétences, objectifs et bilans, sans candidature liée.'
+                  : 'Skills, goals and reviews, not linked to any application.'}
+              </p>
+            </div>
+            <CareerTrackingCard
+              application={{
+                id: 'standalone-career-tracking',
+                companyName: isFrench ? 'Poste actuel' : 'Current Role',
+                roleTitle:
+                  activeResumeData.personalInfo?.jobTitle || (isFrench ? 'Mon Profil' : 'My Profile'),
+                jobDescription: '',
+                appliedDate: '',
+                status: 'accepted',
+                interviewSteps: [],
+                careerTracking: standaloneCareerData,
+              }}
+              resumeData={activeResumeData}
+              isFrench={isFrench}
+              onUpdateCareerTracking={(next) => {
+                setStandaloneCareerData(next);
+                try {
+                  localStorage.setItem('ats_standalone_career_tracking', JSON.stringify(next));
+                } catch {
+                  // Ignore storage quota errors
+                }
+                if (isCloud) {
+                  apiService.saveCareerTrackingProfile(next).catch(() => {});
+                }
+              }}
+            />
+          </div>
+        </section>
       )}
 
       {/* Import Overwrite Confirmation Modal */}

@@ -1,5 +1,5 @@
 import type { ResumeData } from '../types/resume';
-import type { JobApplication } from '../types/tracker';
+import type { CareerTrackingData, JobApplication } from '../types/tracker';
 import {
   getLlmApiKey,
   getLlmModel,
@@ -350,6 +350,35 @@ class ApiService {
     const saved: JobApplication = await response.json();
     this.setCachedApplicationDetail(saved);
     return saved;
+  }
+
+  // Standalone (general) career tracking profile — stored per user in the cloud
+  async getCareerTrackingProfile(): Promise<CareerTrackingData | null> {
+    const response = await fetch(`${API_BASE_URL}/career-tracking`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) return null;
+    const data = await this.parseJsonSafe(response);
+    if (!data || typeof data !== 'object' || !('careerTracking' in data)) {
+      return null;
+    }
+    return ((data as { careerTracking?: CareerTrackingData }).careerTracking ?? null) as
+      | CareerTrackingData
+      | null;
+  }
+
+  async saveCareerTrackingProfile(careerTracking: CareerTrackingData): Promise<boolean> {
+    const response = await fetch(`${API_BASE_URL}/career-tracking`, {
+      method: 'PUT',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ careerTracking }),
+    });
+    if (!response.ok) {
+      this.handleAuthFailure(response);
+      throw new Error('Impossible d\'enregistrer le suivi de carrière');
+    }
+    return true;
   }
 
   async deleteApplication(id: string): Promise<boolean> {
