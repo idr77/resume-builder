@@ -59,8 +59,8 @@ curl http://localhost:8080/api/health
 
 ### 3. Commandes de validation (CI locale)
 ```bash
-# Front-end (Vitest + TypeScript + Vite Build)
-cd frontend && npm test -- --run && npm run build
+# Front-end (ESLint + Vitest + TypeScript + Vite Build)
+cd frontend && npm run lint && npm test -- --run && npm run build
 
 # Back-end (Java 25 + JUnit 5 + WebMvcTest + Flyway)
 cd backend && mvn test

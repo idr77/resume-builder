@@ -265,7 +265,7 @@ export default function VersionManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chargement initial unique (données stables au montage)
   }, []);
 
-  const runBackgroundMigration = async (storedVersions: SavedVersion[]) => {
+  async function runBackgroundMigration(storedVersions: SavedVersion[]) {
     let hasChanges = false;
     const migrated = await Promise.all(
       storedVersions.map(async (v) => {
@@ -300,7 +300,7 @@ export default function VersionManager({
       safeSetLocalStorage('ats_resumes_history', JSON.stringify(migrated));
       setVersions(migrated);
     }
-  };
+  }
 
   const MAX_VERSIONS = 10;
 
@@ -316,17 +316,17 @@ export default function VersionManager({
   const filterVisibleCloudVersions = (list: SavedVersion[]): SavedVersion[] =>
     list.filter((v) => !pendingCloudDeletesRef.current.has(v.id));
 
-  const showNotification = (
+  function showNotification(
     msg: string,
     variant: ToastInput['variant'] = 'info',
     action?: ToastInput['action']
-  ) => {
+  ) {
     pushToast({
       variant,
       message: msg,
       action,
     });
-  };
+  }
 
   const handleManualUpdate = async () => {
     if (!activeVersion) return;

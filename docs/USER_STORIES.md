@@ -172,8 +172,9 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-T01** | Structurer la gouvernance du dépôt (`AGENTS.md`, `README.md`, `docs/README.md`, `ARCHITECTURE.md`, `FEATURES.md`, `USER_STORIES.md`, `BUGFIXES.md`, `COMMIT_LOG.md`, `.env.example`) et nettoyer les artefacts trackés (`backend/target/`) | `P0` | `S` | ✅ Livré |
 | **US-T02** | Ajouter des migrations SQL **Flyway** sur le back-end (`V1__init_schema.sql`, `baseline-on-migrate: true`, `ddl-auto: validate`) pour remplacer `ddl-auto: update` | `P1` | `M` | ✅ Livré |
 | **US-T03** | Ajouter une suite de tests back-end JUnit 5 / Mockito / `@WebMvcTest` / `@SpringBootTest` Flyway (`backend/src/test/`) | `P1` | `M` | ✅ Livré |
-| **US-T04** | Mettre en place une CI GitHub Actions (`.github/workflows/ci.yml`) : `npm test`, `npm run build`, `mvn test`, validation `docker-compose.yml` | `P1` | `S` | ✅ Livré |
+| **US-T04** | Mettre en place une CI GitHub Actions (`.github/workflows/ci.yml`) : `npm run lint`, `npm test`, `npm run build`, `mvn test`, validation `docker-compose.yml` | `P1` | `S` | ✅ Livré |
 | **US-T05** | Optimiser la taille du bundle front-end via *code-splitting* (`React.lazy` sur `PdfStudio` / `@react-pdf/renderer`) | `P2` | `S` | ✅ Livré |
+| **US-T14** | Lot 5 — CI : job ESLint dans le workflow GitHub Actions (`npm run lint` exécuté dans le job `frontend` après `npm ci` et avant les tests et le build) et correction de toutes les erreurs ESLint existantes (règles `js`/`typescript-eslint` recommended, `react-hooks` recommended, `react-refresh`) sans changement de comportement fonctionnel ni désactivation globale de règles | `P1` | `M` | ✅ Livré |
 
 ### Détail de `EPIC-T6` (Phase 1 — Fondations UI, Design Tokens & Primitives Transverses)
 
