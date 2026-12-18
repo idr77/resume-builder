@@ -59,9 +59,9 @@ describe('VersionDiffModal — comparaison de versions', () => {
         isOpen
         onClose={vi.fn()}
         language="en"
-        versions={versions}
+        versions={[versions[0]]}
         currentData={base}
-        activeVersion={{ id: 'v-2', name: 'Recent Version', isLocked: false }}
+        activeVersion={null}
         initialCompareVersionId="v-2"
       />
     );

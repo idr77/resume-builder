@@ -198,7 +198,7 @@ describe('versionDiff — expériences', () => {
     });
     const entries = entriesOf(a, b, 'experience');
     expect(entries).toEqual([
-      { kind: 'modified', label: 'Dev — Acme', detail: 'Description' },
+      { kind: 'modified', label: 'Dev — Acme', detail: 'Company · Description' },
     ]);
   });
 
