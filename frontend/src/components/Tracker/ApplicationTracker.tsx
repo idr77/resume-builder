@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CareerTrackingData, JobApplication } from '../../types/tracker';
 import type { ResumeData } from '../../types/resume';
 import {
+  Activity,
   Bell,
   Briefcase,
   Calendar,
@@ -22,6 +23,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { CareerTrackingCard } from './CareerTrackingCard';
+import { TrackerStats } from './TrackerStats';
 import { useFollowUpReminders } from './useFollowUpReminders';
 import {
   buildCalendarEvents,
@@ -94,6 +96,7 @@ export default function ApplicationTracker({
   uiMode = 'advanced',
 }: Props) {
   const t = getTranslation(language).tracker;
+  const statsT = getTranslation(language).trackerStats;
   const isSimpleMode = uiMode === 'simple';
   const { entitlements, freemiumEnabled, isPro, openUpgradeModal } = useEntitlements();
   const [applications, setApplications] = useState<JobApplication[]>(() => {
@@ -106,7 +109,7 @@ export default function ApplicationTracker({
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [trackerView, setTrackerView] = useState<'applications' | 'career'>('applications');
+  const [trackerView, setTrackerView] = useState<'applications' | 'career' | 'stats'>('applications');
   const [standaloneCareerData, setStandaloneCareerData] = useState<CareerTrackingData>(() => {
     try {
       const saved = localStorage.getItem('ats_standalone_career_tracking');
@@ -618,6 +621,20 @@ export default function ApplicationTracker({
         >
           <AppIcon icon={TrendingUp} size={13} />
           <span>{t.career}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={trackerView === 'stats'}
+          onClick={() => setTrackerView('stats')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+            trackerView === 'stats'
+              ? 'bg-accent text-accent-foreground'
+              : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+          }`}
+        >
+          <AppIcon icon={Activity} size={13} />
+          <span>{statsT.tabLabel}</span>
         </button>
       </div>
 
@@ -1288,6 +1305,19 @@ export default function ApplicationTracker({
             />
           </div>
         </section>
+      )}
+
+      {/* Statistics view: KPIs, funnel, breakdowns and monthly volume */}
+      {trackerView === 'stats' && (
+        <TrackerStats
+          applications={applications}
+          language={language}
+          uiMode={uiMode}
+          onAddApplication={() => {
+            setTrackerView('applications');
+            setShowAddForm(true);
+          }}
+        />
       )}
 
       {/* Import Overwrite Confirmation Modal */}
