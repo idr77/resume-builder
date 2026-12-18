@@ -32,6 +32,14 @@ public class ResumeVersion {
     @Column(name = "created_at")
     private OffsetDateTime createdAt = OffsetDateTime.now();
 
+    /** Monotonic revision used for optimistic concurrency checks (starts at 1). */
+    @Column(name = "revision", nullable = false)
+    private Integer revision = 1;
+
+    /** Last update timestamp (created_at is kept for backward compatibility). */
+    @Column(name = "updated_at")
+    private OffsetDateTime updatedAt = OffsetDateTime.now();
+
     public ResumeVersion() {}
 
     // Getters and Setters
@@ -81,5 +89,21 @@ public class ResumeVersion {
 
     public void setCreatedAt(OffsetDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Integer getRevision() {
+        return revision;
+    }
+
+    public void setRevision(Integer revision) {
+        this.revision = revision;
+    }
+
+    public OffsetDateTime getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(OffsetDateTime updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

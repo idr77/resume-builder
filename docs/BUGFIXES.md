@@ -26,6 +26,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-16** | 2026-12-15 | CI / Docker Compose | `.github/workflows/ci.yml` | Échec de `docker compose --env-file .env.example config --quiet` sur GitHub Actions (variables secrètes requises vides dans `.env.example`) |
 | **BUG-17** | 2026-12-15 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Séparateurs horizontaux (`---`) et italique (`*text*`) affichés en texte brut dans les réponses IA |
 | **BUG-22** | 2026-12-15 | Import IA / DC PDF | Frontend (`aiDocumentImportService.ts`, `ImportModal.tsx`, `ResumeForm.tsx`, `DossierCompetencesPDFTemplate.tsx`) | Remplacement de l'import MVP et du parsing DC regex par un import unifié CV/DC par IA, champ renommé en « Contexte », et pas de copie de `exp.description` dans le PDF DC si des missions existent |
+| **BUG-24** | 2026-12-18 | `__PR_NUMBER__` | Sync Cloud / Local | Perte silencieuse des modifications locales (versions et candidatures) à la connexion et écrasement sans contrôle de révision |
 
 ---
 
@@ -174,3 +175,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * Remplacement de `loading` global par `loadingSessions` indexé par session (`sessionId ?? '__local__'`).
   * Garde sur `handleSelectSession` pour ignorer les réponses réseau obsolètes.
 * **Garde-fou :** Toujours lier les opérations asynchrones d'une conversation à son `targetSessionId` capturé au départ et comparer à `activeSessionIdRef.current` avant toute mutation d'état UI.
+
+### BUG-24 — Perte silencieuse des modifications locales à la connexion et écrasement sans contrôle de révision
+* **Symptôme :** Après une session hors-ligne (CV modifié ou créé, candidature ajoutée), la reconnexion au cloud rechargeait les versions serveur et ignorait les versions/modifications locales non poussées. En parallèle, `POST /api/resumes/versions` et `/api/resumes/sync` écrasaient une version cloud par nom (dernier écrivain gagnant), sans comparer révision ni date.
+* **Cause racine :** `initializeData` (App.tsx) ne chargeait `ats_resumes_history` que lorsque le cloud était vide ; aucun marqueur de modification en attente n'était persisté, aucun flush n'existait sur `window.online`/health-check, les candidatures locales absentes du cloud n'étaient pas fusionnées, et le back-end ne disposait d'aucune révision optimiste sur `resume_versions`.
+* **Correctif :** Migration `V12__resume_version_revision.sql` (`revision` + `updated_at`, rétrocompatible), incrément de révision et contrôle `baseRevision` avec `409 VERSION_CONFLICT` + version serveur, `/sync` refusant d'écraser une version cloud plus récente, helpers purs `syncHelpers.ts` (décision de fusion, plan de merge, résumé de différences, file d'attente persistée), fusion au démarrage des versions et candidatures, flush automatique sur `online`/health-check, indicateur d'état et bannière bilingue de résolution de conflit (locale vs cloud).
+* **Garde-fou :** Tests JUnit/MockMvc (`ResumeControllerWebMvcTest` : 409 révision périmée, succès révision courante, `/sync` ne remplace pas une version cloud plus récente) et Vitest (`syncConflict.test.ts` : décisions de fusion, résumé de différences, retry/409 avec fetch mocké).

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiService, type SavedVersion } from '../../utils/apiService';
+import { formatVersionUpdatedAt } from '../../utils/syncHelpers';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
@@ -977,7 +978,7 @@ export default function VersionManager({
                     </div>
                     <div className="text-[10px] text-ink-muted dark:text-gray-400 mt-0.5">
                       {isFrench ? 'Modifié le : ' : 'Updated: '}
-                      {v.updatedAt}
+                      {formatVersionUpdatedAt(v.updatedAt, language)}
                     </div>
                   </>
                 )}

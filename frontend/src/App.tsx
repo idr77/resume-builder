@@ -9,7 +9,7 @@ import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { getActiveApiKey, getSelectedLlmProvider } from './utils/llmApiService';
 import { tryParseResumeJsonImport } from './utils/aiDocumentImportService';
-import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown, Shield, Eye } from 'lucide-react';
+import { Check, Settings, Languages, Loader2, Sun, Moon, Cloud, CloudOff, AlertTriangle, LogOut, Target, FolderOpen, Columns, ChevronDown, Lock, Upload, Download, FileUp, Crown, Shield, Eye } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
 import { UpgradeModal } from './components/Billing/UpgradeModal';
 import { AdminDashboardModal } from './components/Billing/AdminDashboardModal';
@@ -28,7 +28,24 @@ import CloudLoginPage from './components/Auth/CloudLoginPage';
 import AIChatWidget from './components/Chat/AIChatWidget';
 import { AI_APPLICATIONS_UPDATED_EVENT } from './utils/aiChatActionService';
 import type { JobApplication } from './types/tracker';
-import { apiService } from './utils/apiService';
+import { apiService, VersionConflictError, type SavedVersion } from './utils/apiService';
+import SyncConflictBanner, { type SyncConflict } from './components/Common/SyncConflictBanner';
+import {
+  readLocalVersions,
+  writeLocalVersions,
+  readLocalApplications,
+  clearVersionPending,
+  clearApplicationPending,
+  markVersionPending,
+  markApplicationPending,
+  upsertLocalApplication,
+  findMissingLocalApplications,
+  planVersionMerge,
+  pushPendingVersions,
+  countPendingChanges,
+  flushPendingApplications,
+  type SyncableVersion,
+} from './utils/syncHelpers';
 import {
   UI_MODE_CHANGED_EVENT,
   UI_MODE_STORAGE_KEY,
@@ -140,6 +157,18 @@ function App({
     closeUpgradeModal,
   } = useEntitlements();
   const [cloudState, setCloudState] = useState<'checking' | 'online' | 'offline'>(initialCloudState);
+  const [syncConflicts, setSyncConflicts] = useState<SyncConflict[]>([]);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => countPendingChanges());
+  const [isResolvingConflict, setIsResolvingConflict] = useState(false);
+  const [isSyncingNow, setIsSyncingNow] = useState(false);
+  const activeRevisionRef = useRef<number | undefined>(undefined);
+  const activeVersionRef = useRef(activeVersion);
+  const syncConflictsRef = useRef(syncConflicts);
+  const resumeDataRef = useRef(resumeData);
+  activeVersionRef.current = activeVersion;
+  syncConflictsRef.current = syncConflicts;
+  resumeDataRef.current = resumeData;
+  const refreshPendingCount = () => setPendingSyncCount(countPendingChanges());
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => apiService.isLoggedIn());
   const [offlineBypass, setOfflineBypass] = useState<boolean>(false);
   const [pendingResetToken, setPendingResetToken] = useState<string>(() => {
@@ -239,6 +268,222 @@ function App({
     setUiModeState(persisted);
   };
 
+  const isPlaceholderResumeData = (data: ResumeData | undefined | null): boolean => {
+    const info = data?.personalInfo;
+    if (!info?.fullName) return true;
+    return info.fullName === 'Jane Doe' && (info.email ?? '') === 'jane.doe@example.com';
+  };
+
+  const cloudToLocalEntry = (cloud: SavedVersion): SyncableVersion => ({
+    id: cloud.id,
+    serverId: cloud.id,
+    name: cloud.name,
+    updatedAt: cloud.updatedAt,
+    updatedAtIso:
+      cloud.updatedAtIso ??
+      (!Number.isNaN(Date.parse(cloud.updatedAt)) ? cloud.updatedAt : undefined),
+    revision: cloud.revision,
+    data: cloud.data,
+    isLocked: cloud.isLocked,
+    pendingSync: false,
+    baseRevision: undefined,
+  });
+
+  const upsertLocalVersionEntry = (entry: SyncableVersion, previousId?: string) => {
+    const versions = readLocalVersions();
+    const index = versions.findIndex(
+      (v) =>
+        (previousId !== undefined && v.id === previousId) ||
+        v.id === entry.id ||
+        (entry.serverId !== undefined && v.serverId === entry.serverId) ||
+        v.name === entry.name
+    );
+    if (index === -1) {
+      versions.unshift(entry);
+    } else {
+      versions[index] = { ...versions[index], ...entry };
+    }
+    writeLocalVersions(versions);
+    if (previousId !== undefined) clearVersionPending(previousId);
+    clearVersionPending(entry.id);
+    refreshPendingCount();
+    window.dispatchEvent(new Event('ats_resumes_history_changed'));
+  };
+
+  const addSyncConflict = (conflict: SyncConflict) => {
+    setSyncConflicts((prev) =>
+      prev.some((c) => c.local.id === conflict.local.id && c.cloud.id === conflict.cloud.id)
+        ? prev
+        : [...prev, conflict]
+    );
+  };
+
+  /**
+   * Merges local versions with cloud versions without ever silently overwriting divergent data.
+   * - local-only versions are pushed to the cloud;
+   * - cloud-only versions are kept and imported into local history;
+   * - identical versions are just re-aligned;
+   * - divergent versions are either pushed when safe or surfaced as conflicts.
+   */
+  const mergeAndSyncVersions = async (
+    localVersions: SyncableVersion[],
+    cloudVersions: SavedVersion[]
+  ): Promise<{ versions: SyncableVersion[]; conflicts: SyncConflict[] }> => {
+    const plan = planVersionMerge(localVersions, cloudVersions);
+    const merged = new Map<string, SyncableVersion>();
+    for (const local of localVersions) {
+      merged.set(local.id, { ...local });
+    }
+
+    const conflicts: SyncConflict[] = plan.conflicts.map((pair) => ({
+      local: pair.local,
+      cloud: pair.cloud,
+    }));
+
+    for (const { local, cloud } of plan.unchanged) {
+      merged.set(local.id, {
+        ...cloudToLocalEntry(cloud),
+        id: local.id,
+      });
+      clearVersionPending(local.id);
+    }
+
+    for (const { local, cloud } of plan.keepCloud) {
+      if (local) {
+        merged.set(local.id, {
+          ...cloudToLocalEntry(cloud),
+          id: local.id,
+        });
+        clearVersionPending(local.id);
+      } else {
+        merged.set(cloud.id, cloudToLocalEntry(cloud));
+      }
+    }
+
+    for (const planned of plan.push) {
+      if (planned.isNew && isPlaceholderResumeData(planned.local.data)) {
+        continue;
+      }
+      try {
+        const saved = await apiService.saveVersion(
+          planned.local.name,
+          planned.local.data,
+          planned.local.isLocked,
+          planned.baseRevision !== undefined ? { baseRevision: planned.baseRevision } : undefined
+        );
+        merged.set(planned.local.id, {
+          ...cloudToLocalEntry(saved),
+          id: planned.local.id,
+        });
+        clearVersionPending(planned.local.id);
+      } catch (err) {
+        if (err instanceof VersionConflictError) {
+          conflicts.push({ local: planned.local, cloud: err.server });
+          if (!merged.has(err.server.id)) {
+            merged.set(err.server.id, cloudToLocalEntry(err.server));
+          }
+        } else {
+          const pendingEntry: SyncableVersion = {
+            ...planned.local,
+            pendingSync: true,
+            baseRevision: planned.baseRevision ?? planned.local.baseRevision,
+            updatedAtIso: planned.local.updatedAtIso ?? new Date().toISOString(),
+          };
+          merged.set(planned.local.id, pendingEntry);
+          markVersionPending(planned.local.id);
+        }
+      }
+    }
+
+    const versions = Array.from(merged.values());
+    writeLocalVersions(versions);
+    if (conflicts.length > 0) {
+      setSyncConflicts((prev) => {
+        const next = [...prev];
+        for (const conflict of conflicts) {
+          if (!next.some((c) => c.local.id === conflict.local.id && c.cloud.id === conflict.cloud.id)) {
+            next.push(conflict);
+          }
+        }
+        return next;
+      });
+    }
+    refreshPendingCount();
+    window.dispatchEvent(new Event('ats_resumes_history_changed'));
+    return { versions, conflicts };
+  };
+
+  /** Pushes local applications absent from the cloud without deleting cloud applications. */
+  const syncApplicationsOnStartup = async () => {
+    try {
+      const cloudApps = await apiService.fetchApplicationsSummary();
+      const localApps = readLocalApplications();
+      const missing = findMissingLocalApplications(localApps, cloudApps);
+      if (missing.length > 0) {
+        const ok = await apiService.syncApplications(missing);
+        if (ok) {
+          missing.forEach((app) => clearApplicationPending(app.id));
+        } else {
+          missing.forEach((app) => markApplicationPending(app.id));
+        }
+      }
+      await flushPendingApplications(apiService);
+    } catch (err) {
+      console.warn('Could not merge local applications with cloud on startup:', err);
+    } finally {
+      refreshPendingCount();
+    }
+  };
+
+  // Replays pending offline changes (versions + applications) once the backend is reachable again.
+  const runPendingSync = async () => {
+    if (!apiService.isLoggedIn()) return;
+    let online = false;
+    try {
+      online = await apiService.checkHealth();
+    } catch {
+      online = false;
+    }
+    if (!online) {
+      setCloudState('offline');
+      return;
+    }
+    setCloudState('online');
+    setIsSyncingNow(true);
+    try {
+      const skipIds = syncConflictsRef.current.map((conflict) => conflict.local.id);
+      const result = await pushPendingVersions(apiService, { skipIds });
+      for (const { local, saved } of result.pushed) {
+        const active = activeVersionRef.current;
+        if (active && (active.id === local.id || active.name === saved.name)) {
+          activeRevisionRef.current = saved.revision;
+          lastActiveVersionIdRef.current = saved.id;
+          lastSavedDataRef.current = JSON.stringify(saved.data);
+          setActiveVersion({ id: local.id, name: saved.name, isLocked: saved.isLocked });
+        }
+      }
+      result.conflicts.forEach((conflict) =>
+        addSyncConflict({ local: conflict.local, cloud: conflict.server })
+      );
+      await flushPendingApplications(apiService);
+      refreshPendingCount();
+      if (result.pushed.length > 0) {
+        window.dispatchEvent(new Event('ats_resumes_history_changed'));
+        const isFr = resumeDataRef.current.language === 'fr';
+        pushToast({
+          variant: 'success',
+          message: isFr
+            ? `${result.pushed.length} modification(s) synchronisée(s) avec le cloud`
+            : `${result.pushed.length} change(s) synchronized with the cloud`,
+        });
+      }
+    } catch (err) {
+      console.warn('Pending sync replay failed:', err);
+    } finally {
+      setIsSyncingNow(false);
+    }
+  };
+
   // Load the latest resume version on mount or auth change (either from Postgres cloud DB or local localStorage fallback)
   useEffect(() => {
     const initializeData = async () => {
@@ -256,54 +501,53 @@ function App({
           }
           if (loggedIn) {
             setIsLoggedIn(true);
-            let cloudVersions = await apiService.fetchVersions();
+            const cloudVersions = await apiService.fetchVersions();
+            const localVersions = readLocalVersions();
 
-            // If cloud account has no versions yet, check if localStorage has non-default CVs to migrate automatically
-            if (cloudVersions.length === 0) {
-              const localHistoryStr = localStorage.getItem('ats_resumes_history');
-              if (localHistoryStr) {
-                try {
-                  const localHistory = JSON.parse(localHistoryStr) as any[];
-                  const nonPlaceholder = localHistory.filter(
-                    v => v?.data?.personalInfo?.fullName && v.data.personalInfo.fullName !== 'Jane Doe'
-                  );
-                  if (nonPlaceholder.length > 0) {
-                    await apiService.syncVersions(nonPlaceholder);
-                    cloudVersions = await apiService.fetchVersions();
-                  }
-                } catch (e) {
-                  console.warn('Could not auto-migrate local history:', e);
-                }
-              }
-            }
-
-            if (cloudVersions.length > 0) {
-              let matchedVersion = cloudVersions[0];
-              if (defaultVersionId) {
-                const found = cloudVersions.find(v => v.id === defaultVersionId);
-                if (found) {
-                  matchedVersion = found;
-                }
-              }
-              setResumeData(matchedVersion.data);
-              setDebouncedResumeData(matchedVersion.data);
-              lastSavedDataRef.current = JSON.stringify(matchedVersion.data);
-              lastActiveVersionIdRef.current = matchedVersion.id;
-              setActiveVersion({ id: matchedVersion.id, name: matchedVersion.name, isLocked: matchedVersion.isLocked });
-              window.dispatchEvent(new Event('ats_resumes_history_changed'));
-              return;
-            } else {
+            if (cloudVersions.length === 0 && localVersions.length === 0) {
               // Initialize first version in Cloud
               const initialName = resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version';
               const saved = await apiService.saveVersion(initialName, initialResumeState, false);
+              const entry = cloudToLocalEntry(saved);
+              writeLocalVersions([entry]);
+              activeRevisionRef.current = saved.revision;
               setResumeData(saved.data);
               setDebouncedResumeData(saved.data);
               lastSavedDataRef.current = JSON.stringify(saved.data);
               lastActiveVersionIdRef.current = saved.id;
               setActiveVersion({ id: saved.id, name: saved.name, isLocked: saved.isLocked });
+              refreshPendingCount();
               window.dispatchEvent(new Event('ats_resumes_history_changed'));
+              await syncApplicationsOnStartup();
               return;
             }
+
+            const { versions: mergedVersions } = await mergeAndSyncVersions(localVersions, cloudVersions);
+            let matchedVersion = mergedVersions[0];
+            if (defaultVersionId) {
+              const found = mergedVersions.find(
+                (v) => v.id === defaultVersionId || v.serverId === defaultVersionId
+              );
+              if (found) {
+                matchedVersion = found;
+              }
+            }
+            if (matchedVersion) {
+              setResumeData(matchedVersion.data);
+              setDebouncedResumeData(matchedVersion.data);
+              lastSavedDataRef.current = JSON.stringify(matchedVersion.data);
+              lastActiveVersionIdRef.current = matchedVersion.id;
+              activeRevisionRef.current = matchedVersion.revision;
+              setActiveVersion({
+                id: matchedVersion.id,
+                name: matchedVersion.name,
+                isLocked: matchedVersion.isLocked,
+              });
+            }
+            refreshPendingCount();
+            window.dispatchEvent(new Event('ats_resumes_history_changed'));
+            await syncApplicationsOnStartup();
+            return;
           } else {
             // Cloud is online, user is not logged in -> CloudLoginPage will be displayed unless offlineBypass is true
             setIsLoggedIn(false);
@@ -321,24 +565,25 @@ function App({
 
       // 2. Fallback: Load the default or latest version from local localStorage history if present
       try {
-        const localHistoryStr = localStorage.getItem('ats_resumes_history');
-        if (localHistoryStr) {
-          const localHistory = JSON.parse(localHistoryStr) as any[];
-          if (localHistory.length > 0) {
-            let matchedVersion = localHistory[0];
-            if (defaultVersionId) {
-              const found = localHistory.find(v => v.id === defaultVersionId);
-              if (found) {
-                matchedVersion = found;
-              }
+        const localHistory = readLocalVersions();
+        if (localHistory.length > 0) {
+          let matchedVersion = localHistory[0];
+          if (defaultVersionId) {
+            const found = localHistory.find(
+              (v) => v.id === defaultVersionId || v.serverId === defaultVersionId
+            );
+            if (found) {
+              matchedVersion = found;
             }
-            setResumeData(matchedVersion.data);
-            setDebouncedResumeData(matchedVersion.data);
-            lastSavedDataRef.current = JSON.stringify(matchedVersion.data);
-            lastActiveVersionIdRef.current = matchedVersion.id;
-            setActiveVersion({ id: matchedVersion.id, name: matchedVersion.name, isLocked: matchedVersion.isLocked });
-            return;
           }
+          setResumeData(matchedVersion.data);
+          setDebouncedResumeData(matchedVersion.data);
+          lastSavedDataRef.current = JSON.stringify(matchedVersion.data);
+          lastActiveVersionIdRef.current = matchedVersion.id;
+          activeRevisionRef.current = matchedVersion.revision;
+          setActiveVersion({ id: matchedVersion.id, name: matchedVersion.name, isLocked: matchedVersion.isLocked });
+          refreshPendingCount();
+          return;
         }
       } catch (err) {
         console.error("Failed to parse local resume history on mount", err);
@@ -347,11 +592,119 @@ function App({
       // Default fallback
       lastSavedDataRef.current = JSON.stringify(initialResumeState);
       lastActiveVersionIdRef.current = 'initial';
+      activeRevisionRef.current = undefined;
       setActiveVersion({ id: 'initial', name: resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version', isLocked: false });
     };
     initializeData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, offlineBypass]);
+
+  // Replay pending offline changes when the browser reconnects.
+  useEffect(() => {
+    const handleOnline = () => {
+      void runPendingSync();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn]);
+
+  // Poll health-check while offline or while changes are waiting, to replay them automatically.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    if (cloudState === 'online' && pendingSyncCount === 0) return;
+    const timer = setInterval(() => {
+      void runPendingSync();
+    }, 30000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn, cloudState, pendingSyncCount]);
+
+  const handleKeepLocalConflict = async (conflict: SyncConflict) => {
+    setIsResolvingConflict(true);
+    const isFr = resumeDataRef.current.language === 'fr';
+    try {
+      const saved = await apiService.saveVersion(
+        conflict.local.name,
+        conflict.local.data,
+        conflict.local.isLocked,
+        conflict.cloud.revision !== undefined ? { baseRevision: conflict.cloud.revision } : undefined
+      );
+      const entry: SyncableVersion = {
+        ...cloudToLocalEntry(saved),
+        id: conflict.local.id,
+        data: conflict.local.data,
+      };
+      upsertLocalVersionEntry(entry, conflict.local.id);
+      setSyncConflicts((prev) =>
+        prev.filter(
+          (c) => !(c.local.id === conflict.local.id && c.cloud.id === conflict.cloud.id)
+        )
+      );
+      const active = activeVersionRef.current;
+      if (active && (active.id === conflict.local.id || active.name === conflict.local.name)) {
+        activeRevisionRef.current = saved.revision;
+        lastSavedDataRef.current = JSON.stringify(conflict.local.data);
+      }
+      pushToast({
+        variant: 'success',
+        message: isFr ? 'Version locale envoyée vers le cloud' : 'Local version pushed to the cloud',
+      });
+    } catch (err) {
+      if (err instanceof VersionConflictError) {
+        setSyncConflicts((prev) =>
+          prev.map((c) =>
+            c.local.id === conflict.local.id && c.cloud.id === conflict.cloud.id
+              ? { local: c.local, cloud: err.server }
+              : c
+          )
+        );
+        pushToast({
+          variant: 'warning',
+          message: isFr
+            ? 'La version cloud a encore changé — vérifiez à nouveau'
+            : 'The cloud version changed again — please review again',
+        });
+      } else {
+        pushToast({
+          variant: 'error',
+          message: isFr ? 'Synchronisation impossible pour le moment' : 'Unable to sync right now',
+        });
+      }
+    } finally {
+      setIsResolvingConflict(false);
+    }
+  };
+
+  const handleKeepCloudConflict = (conflict: SyncConflict) => {
+    const isFr = resumeDataRef.current.language === 'fr';
+    const entry: SyncableVersion = {
+      ...cloudToLocalEntry(conflict.cloud),
+      id: conflict.local.id,
+    };
+    upsertLocalVersionEntry(entry, conflict.local.id);
+    setSyncConflicts((prev) =>
+      prev.filter(
+        (c) => !(c.local.id === conflict.local.id && c.cloud.id === conflict.cloud.id)
+      )
+    );
+    const active = activeVersionRef.current;
+    if (active && (active.id === conflict.local.id || active.name === conflict.cloud.name)) {
+      activeRevisionRef.current = conflict.cloud.revision;
+      lastSavedDataRef.current = JSON.stringify(conflict.cloud.data);
+      setResumeData(conflict.cloud.data);
+      setDebouncedResumeData(conflict.cloud.data);
+      setActiveVersion({
+        id: conflict.local.id,
+        name: conflict.cloud.name,
+        isLocked: conflict.cloud.isLocked,
+      });
+    }
+    pushToast({
+      variant: 'info',
+      message: isFr ? 'Version cloud restaurée localement' : 'Cloud version restored locally',
+    });
+  };
 
   // Auto-save CV to active version
   useEffect(() => {
@@ -380,97 +733,167 @@ function App({
         const companyName = extractTargetCompany(resumeData.targetJobDescription || '');
         const suffix = companyName || (resumeData.language === 'fr' ? 'Personnalisé' : 'Custom');
         const nextName = `${activeVersion.name} (${suffix})`;
-        
+
+        let saved: SavedVersion | null = null;
         try {
           const online = await apiService.checkHealth();
           if (online && apiService.isLoggedIn()) {
-            const saved = await apiService.saveVersion(nextName, debouncedResumeData, false);
-            lastActiveVersionIdRef.current = saved.id;
-            lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
-            setActiveVersion({ id: saved.id, name: saved.name, isLocked: false });
-            setCvSaveStatus('saved');
-            window.dispatchEvent(new Event('ats_resumes_history_changed'));
-            pushToast({
-              variant: 'info',
-              message: resumeData.language === 'fr'
-                ? `Nouvelle branche « ${saved.name} » créée`
-                : `New branch "${saved.name}" created`,
-              description: resumeData.language === 'fr'
-                ? 'La version verrouillée d’origine reste intacte.'
-                : 'The original locked version remains untouched.',
-            });
-          } else {
-            const stored = localStorage.getItem('ats_resumes_history');
-            const history = stored ? JSON.parse(stored) as any[] : [];
-            
-            const newVersion = {
-              id: nextId,
-              name: nextName,
-              updatedAt: new Date().toLocaleDateString(resumeData.language === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
-              data: debouncedResumeData,
-              isLocked: false
-            };
-            
-            const updated = [newVersion, ...history];
-            localStorage.setItem('ats_resumes_history', JSON.stringify(updated));
-            lastActiveVersionIdRef.current = nextId;
-            lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
-            setActiveVersion({ id: nextId, name: nextName, isLocked: false });
-            setCvSaveStatus('saved');
-            // Force a reload of versions list in VersionManager component
-            window.dispatchEvent(new Event('ats_resumes_history_changed'));
-            pushToast({
-              variant: 'info',
-              message: resumeData.language === 'fr'
-                ? `Nouvelle branche « ${nextName} » créée`
-                : `New branch "${nextName}" created`,
-              description: resumeData.language === 'fr'
-                ? 'La version verrouillée d’origine reste intacte.'
-                : 'The original locked version remains untouched.',
-            });
+            saved = await apiService.saveVersion(nextName, debouncedResumeData, false);
           }
         } catch (err) {
-          console.error("Auto-branch save failed", err);
-          setCvSaveStatus('error');
+          console.warn('Auto-branch cloud save failed, keeping local pending copy', err);
+        }
+
+        if (saved) {
+          activeRevisionRef.current = saved.revision;
+          const entry: SyncableVersion = {
+            ...cloudToLocalEntry(saved),
+            data: debouncedResumeData,
+          };
+          upsertLocalVersionEntry(entry, activeVersion.id);
+          lastActiveVersionIdRef.current = saved.id;
+          lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
+          setActiveVersion({ id: saved.id, name: saved.name, isLocked: false });
+          setCvSaveStatus('saved');
+          pushToast({
+            variant: 'info',
+            message: resumeData.language === 'fr'
+              ? `Nouvelle branche « ${saved.name} » créée`
+              : `New branch "${saved.name}" created`,
+            description: resumeData.language === 'fr'
+              ? 'La version verrouillée d’origine reste intacte.'
+              : 'The original locked version remains untouched.',
+          });
+        } else {
+          const nowIso = new Date().toISOString();
+          const newVersion: SyncableVersion = {
+            id: nextId,
+            name: nextName,
+            updatedAt: nowIso,
+            updatedAtIso: nowIso,
+            data: debouncedResumeData,
+            isLocked: false,
+            pendingSync: true,
+          };
+          const history = readLocalVersions();
+          writeLocalVersions([newVersion, ...history]);
+          markVersionPending(nextId);
+          refreshPendingCount();
+          activeRevisionRef.current = undefined;
+          lastActiveVersionIdRef.current = nextId;
+          lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
+          setActiveVersion({ id: nextId, name: nextName, isLocked: false });
+          setCvSaveStatus('saved');
+          // Force a reload of versions list in VersionManager component
+          window.dispatchEvent(new Event('ats_resumes_history_changed'));
+          pushToast({
+            variant: 'info',
+            message: resumeData.language === 'fr'
+              ? `Nouvelle branche « ${nextName} » créée`
+              : `New branch "${nextName}" created`,
+            description: resumeData.language === 'fr'
+              ? 'La version verrouillée d’origine reste intacte.'
+              : 'The original locked version remains untouched.',
+          });
         }
         setTimeout(() => setCvSaveStatus(prev => prev === 'saved' ? 'idle' : prev), 3000);
         return;
       }
 
+      let saved: SavedVersion | null = null;
       try {
         const online = await apiService.checkHealth();
         if (online && apiService.isLoggedIn()) {
-          const saved = await apiService.saveVersion(activeVersion.name, debouncedResumeData, activeVersion.isLocked);
-          lastActiveVersionIdRef.current = saved.id;
-          lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
-          if (activeVersion.id !== saved.id) {
-            setActiveVersion({ id: saved.id, name: saved.name, isLocked: saved.isLocked });
-          }
-          setCvSaveStatus('saved');
-          window.dispatchEvent(new Event('ats_resumes_history_changed'));
-        } else {
-          // Local storage overwrite
-          const stored = localStorage.getItem('ats_resumes_history');
-          if (stored) {
-            const history = JSON.parse(stored) as any[];
-            const updated = history.map((v: any) => {
-              if (v.id === activeVersion.id) {
-                return { 
-                  ...v, 
-                  data: debouncedResumeData,
-                  updatedAt: new Date().toLocaleDateString(resumeData.language === 'fr' ? 'fr-FR' : 'en-US', { hour: '2-digit', minute: '2-digit' })
-                };
-              }
-              return v;
-            });
-            localStorage.setItem('ats_resumes_history', JSON.stringify(updated));
-            lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
-            setCvSaveStatus('saved');
-          }
+          saved = await apiService.saveVersion(
+            activeVersion.name,
+            debouncedResumeData,
+            activeVersion.isLocked,
+            activeRevisionRef.current !== undefined ? { baseRevision: activeRevisionRef.current } : undefined
+          );
         }
       } catch (err) {
-        console.error("Auto-save failed", err);
-        setCvSaveStatus('error');
+        if (err instanceof VersionConflictError) {
+          const nowIso = new Date().toISOString();
+          const versions = readLocalVersions();
+          const index = versions.findIndex((v) => v.id === activeVersion.id);
+          const baseRevision =
+            index !== -1 && versions[index].baseRevision !== undefined
+              ? versions[index].baseRevision
+              : activeRevisionRef.current;
+          const localPending: SyncableVersion = {
+            ...(index !== -1 ? versions[index] : {
+              id: activeVersion.id,
+              name: activeVersion.name,
+              updatedAt: nowIso,
+              data: debouncedResumeData,
+            }),
+            updatedAtIso: nowIso,
+            baseRevision,
+            revision: activeRevisionRef.current,
+            data: debouncedResumeData,
+            isLocked: activeVersion.isLocked,
+            pendingSync: true,
+          };
+          if (index === -1) versions.unshift(localPending);
+          else versions[index] = localPending;
+          writeLocalVersions(versions);
+          markVersionPending(activeVersion.id);
+          addSyncConflict({ local: localPending, cloud: err.server });
+          refreshPendingCount();
+          setCvSaveStatus('error');
+          setTimeout(() => setCvSaveStatus(prev => prev === 'saved' ? 'idle' : prev), 3000);
+          return;
+        }
+        console.warn('Auto-save cloud failed, keeping local pending copy', err);
+      }
+
+      if (saved) {
+        activeRevisionRef.current = saved.revision;
+        lastActiveVersionIdRef.current = saved.id;
+        lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
+        const entry: SyncableVersion = {
+          ...cloudToLocalEntry(saved),
+          data: debouncedResumeData,
+        };
+        upsertLocalVersionEntry(entry, activeVersion.id);
+        if (activeVersion.id !== saved.id) {
+          setActiveVersion({ id: saved.id, name: saved.name, isLocked: saved.isLocked });
+        }
+        setCvSaveStatus('saved');
+      } else {
+        // Local storage overwrite + persisted pending marker (offline / backend unavailable)
+        const nowIso = new Date().toISOString();
+        const versions = readLocalVersions();
+        const index = versions.findIndex((v) => v.id === activeVersion.id);
+        if (index !== -1) {
+          versions[index] = {
+            ...versions[index],
+            data: debouncedResumeData,
+            updatedAt: nowIso,
+            updatedAtIso: nowIso,
+            pendingSync: true,
+            baseRevision:
+              activeRevisionRef.current !== undefined
+                ? activeRevisionRef.current
+                : versions[index].baseRevision,
+          };
+        } else {
+          versions.unshift({
+            id: activeVersion.id,
+            name: activeVersion.name,
+            updatedAt: nowIso,
+            updatedAtIso: nowIso,
+            data: debouncedResumeData,
+            isLocked: activeVersion.isLocked,
+            pendingSync: true,
+            baseRevision: activeRevisionRef.current,
+          });
+        }
+        writeLocalVersions(versions);
+        markVersionPending(activeVersion.id);
+        refreshPendingCount();
+        lastSavedDataRef.current = JSON.stringify(debouncedResumeData);
+        setCvSaveStatus('saved');
       }
       setTimeout(() => setCvSaveStatus(prev => prev === 'saved' ? 'idle' : prev), 3000);
     };
@@ -526,41 +949,35 @@ function App({
     setSelectedApplication((prev) =>
       prev && prev.id === updated.id ? updated : prev
     );
+    // Always keep a local copy so an offline/failed cloud call never loses the edit.
+    upsertLocalApplication(updated);
+
     if (apiService.isLoggedIn()) {
       try {
         const saved = await apiService.saveApplication(updated);
+        upsertLocalApplication(saved);
+        clearApplicationPending(updated.id);
+        clearApplicationPending(saved.id);
+        refreshPendingCount();
         setSelectedApplication((prev) =>
           prev && prev.id === saved.id ? saved : prev
         );
         window.dispatchEvent(new CustomEvent(AI_APPLICATIONS_UPDATED_EVENT, { detail: saved }));
         return;
       } catch (err) {
-        console.warn("Cloud save failed, saving to local storage fallback", err);
+        if (err instanceof BillingApiError) {
+          clearApplicationPending(updated.id);
+          refreshPendingCount();
+          pushToast({ variant: 'error', message: err.message });
+          return;
+        }
+        console.warn("Cloud save failed, keeping local application pending", err);
       }
+      markApplicationPending(updated.id);
+      refreshPendingCount();
     }
 
-    const stored = localStorage.getItem('ats_applications_tracker');
-    if (stored) {
-      const parsed = JSON.parse(stored) as JobApplication[];
-      const next = parsed.map((app) => (app.id === updated.id ? updated : app));
-      try {
-        localStorage.setItem('ats_applications_tracker', JSON.stringify(next));
-        window.dispatchEvent(new CustomEvent(AI_APPLICATIONS_UPDATED_EVENT, { detail: updated }));
-      } catch (e: any) {
-        console.error('Error updating application in localStorage:', e);
-        if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
-          pushToast({
-            variant: 'error',
-            message: resumeData.language === 'fr'
-              ? 'Mémoire locale saturée'
-              : 'Local storage is full',
-            description: resumeData.language === 'fr'
-              ? "Impossible d'enregistrer les modifications de la candidature."
-              : 'Unable to save the application updates.',
-          });
-        }
-      }
-    }
+    window.dispatchEvent(new CustomEvent(AI_APPLICATIONS_UPDATED_EVENT, { detail: updated }));
   };
 
   const handleExport = () => {
@@ -1033,6 +1450,67 @@ function App({
             <AppIcon icon={Settings} size={16} />
           </button>
 
+          {(isLoggedIn || syncConflicts.length > 0 || pendingSyncCount > 0) && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="sync-status-indicator"
+              title={
+                syncConflicts.length > 0
+                  ? resumeData.language === 'fr'
+                    ? 'Conflit de synchronisation à résoudre'
+                    : 'Synchronization conflict to resolve'
+                  : cloudState === 'offline'
+                    ? resumeData.language === 'fr'
+                      ? 'Mode hors-ligne — les modifications seront synchronisées au retour de la connexion'
+                      : 'Offline mode — changes will sync when the connection returns'
+                    : pendingSyncCount > 0
+                      ? resumeData.language === 'fr'
+                        ? `${pendingSyncCount} modification(s) en attente de synchronisation`
+                        : `${pendingSyncCount} change(s) waiting to sync`
+                      : resumeData.language === 'fr'
+                        ? 'Synchronisé avec le cloud'
+                        : 'Synced with the cloud'
+              }
+              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border ${
+                syncConflicts.length > 0
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80'
+                  : cloudState === 'offline'
+                    ? 'bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-300 border-border-subtle dark:border-gray-700'
+                    : pendingSyncCount > 0
+                      ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                      : 'bg-status-success-subtle text-status-success border-border-subtle dark:border-emerald-900/60'
+              }`}
+            >
+              {syncConflicts.length > 0 ? (
+                <AppIcon icon={AlertTriangle} size={12} className="shrink-0" />
+              ) : isSyncingNow || (pendingSyncCount > 0 && cloudState === 'online') ? (
+                <AppIcon icon={Loader2} size={12} className="shrink-0 animate-spin" />
+              ) : cloudState === 'offline' ? (
+                <AppIcon icon={CloudOff} size={12} className="shrink-0" />
+              ) : (
+                <AppIcon icon={Cloud} size={12} className="shrink-0" />
+              )}
+              <span>
+                {syncConflicts.length > 0
+                  ? resumeData.language === 'fr'
+                    ? 'Conflit'
+                    : 'Conflict'
+                  : cloudState === 'offline'
+                    ? resumeData.language === 'fr'
+                      ? `Hors-ligne${pendingSyncCount > 0 ? ` · ${pendingSyncCount} en attente` : ''}`
+                      : `Offline${pendingSyncCount > 0 ? ` · ${pendingSyncCount} pending` : ''}`
+                    : pendingSyncCount > 0
+                      ? resumeData.language === 'fr'
+                        ? `${pendingSyncCount} en attente`
+                        : `${pendingSyncCount} pending`
+                      : resumeData.language === 'fr'
+                        ? 'À jour'
+                        : 'Up to date'}
+              </span>
+            </div>
+          )}
+
           {cloudState === 'online' && isLoggedIn && (
             <div className="flex items-center gap-1.5 bg-status-success-subtle border border-border-subtle dark:border-emerald-900/60 text-status-success px-2 py-1 rounded-full text-xs">
               <AppIcon icon={Cloud} size={13} className="shrink-0" />
@@ -1084,6 +1562,14 @@ function App({
           </div>
         </div>
       </header>
+
+      <SyncConflictBanner
+        conflicts={syncConflicts}
+        language={resumeData.language}
+        isResolving={isResolvingConflict}
+        onKeepLocal={handleKeepLocalConflict}
+        onKeepCloud={handleKeepCloudConflict}
+      />
 
       {/* Main Workspace Body based on Active Workflow Tab */}
       <div className="flex-1 flex overflow-hidden">

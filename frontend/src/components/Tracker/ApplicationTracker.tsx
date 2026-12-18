@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { CareerTrackingCard } from './CareerTrackingCard';
 import { apiService } from '../../utils/apiService';
+import { markApplicationPending, upsertLocalApplication } from '../../utils/syncHelpers';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
@@ -294,11 +295,24 @@ export default function ApplicationTracker({
         if (err instanceof BillingApiError) {
           openUpgradeModal('unlimited_applications', err.message);
         } else {
-          setTrackerError(
-            isFrench
-              ? 'Échec de la sauvegarde Cloud de la candidature.'
-              : 'Cloud save failed for the new application.'
-          );
+          // Cloud unreachable: never lose the new application, keep it locally and queue a sync.
+          upsertLocalApplication(newApp);
+          markApplicationPending(newApp.id);
+          setApplications((prev) => [newApp, ...prev]);
+          setTrackerError('');
+          setCompanyName('');
+          setRoleTitle('');
+          setJobDescription('');
+          setShowAddForm(false);
+          pushToast({
+            variant: 'warning',
+            message: isFrench
+              ? `Candidature « ${createdCompany} » enregistrée hors-ligne`
+              : `Application "${createdCompany}" saved offline`,
+            description: isFrench
+              ? 'Elle sera synchronisée automatiquement au retour de la connexion.'
+              : 'It will sync automatically when the connection returns.',
+          });
         }
       } finally {
         setIsLoading(false);
@@ -309,6 +323,9 @@ export default function ApplicationTracker({
     // Local Save
     const updated = [newApp, ...applications];
     saveApplications(updated);
+    if (apiService.isLoggedIn()) {
+      markApplicationPending(newApp.id);
+    }
     setCompanyName('');
     setRoleTitle('');
     setJobDescription('');

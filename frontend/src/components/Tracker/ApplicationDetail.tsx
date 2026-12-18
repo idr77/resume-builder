@@ -14,6 +14,7 @@ import {
   mergeLiveStepNotes,
 } from '../../utils/aiContextBuilder';
 import { apiService } from '../../utils/apiService';
+import { formatVersionUpdatedAt } from '../../utils/syncHelpers';
 import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
@@ -1806,7 +1807,7 @@ export default function ApplicationDetail({
                 </option>
                 {cvVersions.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.name} ({v.updatedAt})
+                    {v.name} ({formatVersionUpdatedAt(v.updatedAt)})
                   </option>
                 ))}
               </select>
