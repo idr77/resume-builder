@@ -425,6 +425,7 @@ export default function ResumeForm({
       {/* PROJECTS SECTION (Pro - Dossier de compétences) */}
       {!isSimpleMode && (
         <ProjectsSection
+          t={t}
           data={data}
           openSection={openSection}
           toggleSection={toggleSection}

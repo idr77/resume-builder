@@ -1,5 +1,6 @@
 import type { FeatureKey } from '../../../types/billing';
 import type { ResumeData } from '../../../types/resume';
+import type { FormTranslation } from './types';
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react';
 import { parseTechnicalEnvironmentTags } from '../../../utils/dossierMarkdownParser';
 import { AppIcon } from '../../Common/AppIcon';
@@ -17,6 +18,7 @@ import {
 } from '../formStyles';
 
 interface Props {
+  t: FormTranslation;
   data: ResumeData;
   openSection: string | null;
   toggleSection: (section: string) => void;
@@ -26,6 +28,7 @@ interface Props {
 }
 
 export default function ProjectsSection({
+  t,
   data,
   openSection,
   toggleSection,
