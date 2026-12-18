@@ -60,6 +60,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-F01** | **En tant que** candidat, **je veux** saisir et organiser mon CV en français ou anglais et exporter un PDF au texte sélectionnable, **afin de** passer les filtres ATS sans perte de mise en forme. | `P0` | `L` | ✅ Livré |
 | **US-F02** | **En tant que** candidat, **je veux** sauvegarder, renommer, définir par défaut et verrouiller des versions de CV (avec branchement automatique), **afin de** décliner mon CV par entreprise sans écraser mon CV maître. | `P0` | `M` | ✅ Livré |
 | **US-F03** | **En tant que** candidat, **je veux** traduire automatiquement mon CV EN/FR et importer/exporter mes données en JSON, **afin de** postuler à l'international et sauvegarder mon historique. | `P1` | `M` | ✅ Livré |
+| **US-F44** | **En tant que** candidat, **je veux** exporter mon CV en DOCX et en TXT depuis le Studio PDF (en plus du PDF), **afin de** postuler sur les plateformes qui n'acceptent pas le PDF ou de réutiliser mon contenu dans Word sans perdre le texte. | `P1` | `S` | ✅ Livré |
 
 ---
 

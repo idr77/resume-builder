@@ -33,6 +33,7 @@ import {
   isCoverLetterEmpty,
   type PdfContentSelection,
 } from '../../utils/pdfFilter';
+import ExportDocumentButtons from './ExportDocumentButtons';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -299,6 +300,14 @@ export default function PdfStudio({
             )}
           </div>
 
+          <div className="flex items-center gap-2 shrink-0">
+            {previewTab === 'cv' && cvOrDc === 'cv' && (
+              <ExportDocumentButtons
+                data={filteredDebouncedData}
+                language={resumeData.language}
+                onNotify={pushToast}
+              />
+            )}
           <PDFDownloadLink
             document={memoizedPdfDocument}
             fileName={
@@ -336,6 +345,7 @@ export default function PdfStudio({
               </>
             )}
           </PDFDownloadLink>
+          </div>
         </header>
 
         {previewTab === 'cv' && showContentFilter && (

@@ -1152,6 +1152,15 @@ const enTranslations = {
         generalProfile: 'General profile',
       },
     },
+    exportDoc: {
+      exportDocx: 'Export DOCX',
+      exportTxt: 'Export TXT',
+      exporting: 'Exporting...',
+      exportAria: 'Export CV as {format}',
+      docxSuccess: 'CV DOCX downloaded',
+      txtSuccess: 'CV TXT downloaded',
+      exportError: 'Export failed. Please try again.',
+    },
 } as const;
 
 type TranslationShape = DeepWiden<typeof enTranslations>;
@@ -2299,6 +2308,15 @@ const frTranslations: TranslationShape = {
         targetJobSet: 'Offre ciblée définie',
         generalProfile: 'Profil général',
       },
+    },
+    exportDoc: {
+      exportDocx: 'Exporter DOCX',
+      exportTxt: 'Exporter TXT',
+      exporting: 'Export...',
+      exportAria: 'Exporter le CV au format {format}',
+      docxSuccess: 'CV DOCX téléchargé',
+      txtSuccess: 'CV TXT téléchargé',
+      exportError: 'Échec de l’export. Veuillez réessayer.',
     },
 };
 

@@ -181,3 +181,10 @@ flowchart LR
 * **Parité FR/EN garantie à la compilation :** le bloc `fr` est typé `TranslationShape` (élargi depuis `enTranslations` `as const` via `DeepWiden`) ; toute clé manquante ou excédente d'un côté fait échouer `tsc`.
 * **Templates PDF :** les libellés `@react-pdf/renderer` (`PDFTemplate`, `DossierCompetencesPDFTemplate`, `CoverLetterPDFTemplate`) consomment le même dictionnaire ; les textes rendus restent strictement identiques (accents, ponctuation, espaces et variables interpolées via `replace('{token}', valeur)`).
 * **Portée :** les sélecteurs de langue résiduels (`'fr-FR' : 'en-US'` pour le formatage de date et `'fr' : 'en'` pour les prompts IA) restent inchangés car ils ne portent pas de chaîne d'interface ; les utils de prompts IA (`aiContext/`, `aiChat*`, `dossierMarkdownParser`) conservent leur sélection de langue.
+
+### Export DOCX et TXT côté client (Lot 11)
+
+* **Zéro dépendance ajoutée :** `frontend/src/utils/docxExport.ts` assemble une archive ZIP OpenXML minimale (`[Content_Types].xml`, `_rels/.rels`, `word/_rels/document.xml.rels`, `word/styles.xml`, `word/document.xml`) avec `fflate` (`zipSync`), déjà utilisé pour lire les `.docx` importés ; `plainTextExport.ts` produit le TXT UTF-8 structuré.
+* **Fonctions pures et testables :** `escapeXml`, `parseInlineRuns`, `buildDocxDocumentXml`, `buildDocxEntries`, `buildDocxBytes`, `buildResumeExportFileName`, `buildResumePlainText`, `buildResumeTxtFileName` — aucun accès DOM, testables en environnement Node (`docxTxtExport.test.ts`).
+* **Alignement sur le Studio PDF :** le contenu réutilise `filterResumeDataForPdf` (`pdfFilter.ts`) et le filtre `showInCv !== false` ; les libellés de sections proviennent de `getTranslation(language)` (`preview.pdfTemplate`, `preview.dossier`) et les libellés d'UI de `exportDoc.*`, préservant la parité FR/EN stricte.
+* **UI :** `PdfStudio.tsx` déclenche le téléchargement via `Blob` + `URL.createObjectURL` avec état de chargement, toast succès/erreur et icônes `lucide` en `strokeWidth` 1.75 (`AppIcon`), visibles uniquement sur la vue CV.
