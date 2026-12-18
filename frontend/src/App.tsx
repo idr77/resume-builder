@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, type Dispatch, type SetStateAction } from 'react';
+import React, { useState, useMemo, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
 import { initialResumeState, type ResumeData } from './types/resume';
 import ResumeForm from './components/Form/ResumeForm';
 import { getTranslation } from './i18n/translations';
@@ -291,6 +291,25 @@ function MainApp({
     return () => window.removeEventListener('online', handleOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn]);
+
+  // During a deployment the backend can be briefly unreachable (offline fallback).
+  // Once it is reachable again, reload/merge the cloud versions so local fallback
+  // or stale data never becomes the active CV indefinitely.
+  const wasOfflineRef = useRef(false);
+  useEffect(() => {
+    if (cloudState === 'offline') {
+      wasOfflineRef.current = true;
+      return;
+    }
+    if (cloudState === 'online' && wasOfflineRef.current) {
+      if (isDemoMode) return;
+      wasOfflineRef.current = false;
+      if (isLoggedIn) {
+        void initializeData();
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudState, isLoggedIn, isDemoMode]);
 
   // Poll health-check while offline or while changes are waiting, to replay them automatically.
   useEffect(() => {

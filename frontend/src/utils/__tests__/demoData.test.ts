@@ -12,6 +12,8 @@ import {
   createEmptyResumeState,
   isDemoResumeData,
   isEmptyResumeData,
+  isPlaceholderResumeData,
+  partitionDemoVersions,
 } from '../demoData';
 import SettingsModal from '../../components/Form/SettingsModal';
 import ResumeForm from '../../components/Form/ResumeForm';
@@ -63,7 +65,29 @@ describe('demoData — empty default vs opt-in demo data', () => {
       summary: 'Développeuse front-end',
     };
     expect(isEmptyResumeData(withSummary)).toBe(false);
+    expect(isPlaceholderResumeData(withSummary)).toBe(false);
+    expect(isPlaceholderResumeData(createEmptyResumeState('fr'))).toBe(true);
+    expect(isPlaceholderResumeData(createDemoResumeState('fr'))).toBe(true);
     expect(isEmptyResumeData(null)).toBe(true);
+  });
+
+  it('partitions demo versions from real versions (including mixed cloud accounts)', () => {
+    const realData = {
+      ...createEmptyResumeState('fr'),
+      personalInfo: {
+        ...emptyResumeState.personalInfo,
+        fullName: 'Camille Martin',
+        email: 'camille@example.com',
+      },
+    };
+    const versions = [
+      { id: 'real-1', data: realData },
+      { id: 'demo-1', data: createDemoResumeState('fr') },
+      { id: 'real-2', data: { ...realData, summary: 'Autre version' } },
+    ];
+    const { kept, removed } = partitionDemoVersions(versions);
+    expect(kept.map((v) => v.id)).toEqual(['real-1', 'real-2']);
+    expect(removed.map((v) => v.id)).toEqual(['demo-1']);
   });
 
   it('exposes the demo toggle in SettingsModal and the empty-state CTA in ResumeForm', () => {

@@ -41,6 +41,30 @@ export function isDemoResumeData(data: ResumeData | undefined | null): boolean {
 const hasText = (value: unknown): boolean =>
   typeof value === 'string' && value.trim().length > 0;
 
+/** True for legacy demo data or completely empty placeholder versions. */
+export function isPlaceholderResumeData(data: ResumeData | undefined | null): boolean {
+  return isEmptyResumeData(data) || isDemoResumeData(data);
+}
+
+/**
+ * Splits stored versions into real user versions and legacy demo versions.
+ * Used to purge old hardcoded demo versions from local history and cloud lists.
+ */
+export function partitionDemoVersions<T extends { data?: ResumeData | null }>(
+  versions: T[]
+): { kept: T[]; removed: T[] } {
+  const kept: T[] = [];
+  const removed: T[] = [];
+  for (const version of versions) {
+    if (isDemoResumeData(version.data)) {
+      removed.push(version);
+    } else {
+      kept.push(version);
+    }
+  }
+  return { kept, removed };
+}
+
 /** Returns true when the resume contains no user-entered content. */
 export function isEmptyResumeData(data: ResumeData | undefined | null): boolean {
   if (!data) return true;

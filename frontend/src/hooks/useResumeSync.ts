@@ -4,7 +4,11 @@ import { emptyResumeState, type ResumeData } from '../types/resume';
 import { apiService, VersionConflictError, type SavedVersion } from '../utils/apiService';
 import type { ToastInput } from '../utils/toastQueue';
 import { extractTargetCompany } from '../utils/appHelpers';
-import { createEmptyResumeState, isDemoResumeData, isEmptyResumeData } from '../utils/demoData';
+import {
+  createEmptyResumeState,
+  isPlaceholderResumeData,
+  partitionDemoVersions,
+} from '../utils/demoData';
 import type { SyncConflict } from '../components/Common/SyncConflictBanner';
 import {
   readLocalVersions,
@@ -73,9 +77,6 @@ export function useResumeSync({
   syncConflictsRef.current = syncConflicts;
   resumeDataRef.current = resumeData;
   const refreshPendingCount = () => setPendingSyncCount(countPendingChanges());
-
-  const isPlaceholderResumeData = (data: ResumeData | undefined | null): boolean =>
-    isEmptyResumeData(data) || isDemoResumeData(data);
 
   const cloudToLocalEntry = (cloud: SavedVersion): SyncableVersion => ({
     id: cloud.id,
@@ -302,24 +303,42 @@ export function useResumeSync({
           }
           if (loggedIn) {
             setIsLoggedIn(true);
-            let cloudVersions = await apiService.fetchVersions();
-            const rawLocalVersions = readLocalVersions();
-            // Legacy accounts auto-seeded with only the old hardcoded demo profile:
-            // clean them up so the account starts empty (demo is opt-in now).
-            if (cloudVersions.length > 0 && cloudVersions.every((v) => isDemoResumeData(v.data))) {
-              for (const demoVersion of cloudVersions) {
+            const rawCloudVersions = await apiService.fetchVersions();
+            const { kept: cloudVersions, removed: demoCloudVersions } =
+              partitionDemoVersions(rawCloudVersions);
+            // Remove legacy hardcoded demo versions from the account (even when mixed
+            // with real versions) so demo data is strictly opt-in and never selected.
+            for (const demoVersion of demoCloudVersions) {
+              try {
+                await apiService.deleteVersion(demoVersion.id);
+              } catch (err) {
+                console.warn('Could not delete legacy demo version:', err);
+              }
+              if (defaultVersionId && demoVersion.id === defaultVersionId) {
                 try {
-                  await apiService.deleteVersion(demoVersion.id);
-                } catch (err) {
-                  console.warn('Could not delete legacy demo version:', err);
+                  localStorage.removeItem('ats_default_cv_version_id');
+                } catch {
+                  // ignore storage errors
                 }
               }
-              cloudVersions = [];
             }
+            const rawLocalVersions = readLocalVersions();
             // Never restore/sync legacy hardcoded demo or empty placeholder versions as user data.
             const localVersions = rawLocalVersions.filter((v) => !isPlaceholderResumeData(v.data));
             if (localVersions.length !== rawLocalVersions.length) {
+              const removedLocalIds = new Set(
+                rawLocalVersions
+                  .filter((v) => isPlaceholderResumeData(v.data))
+                  .map((v) => v.id)
+              );
               writeLocalVersions(localVersions);
+              if (defaultVersionId && removedLocalIds.has(defaultVersionId)) {
+                try {
+                  localStorage.removeItem('ats_default_cv_version_id');
+                } catch {
+                  // ignore storage errors
+                }
+              }
             }
 
             if (cloudVersions.length === 0 && localVersions.length === 0) {
@@ -379,6 +398,7 @@ export function useResumeSync({
         }
       } catch (err) {
         console.warn("Failed to load cloud CV data on mount, attempting local storage check", err);
+        setCloudState('offline');
         setIsLoggedIn(apiService.isLoggedIn());
       }
 
@@ -387,7 +407,19 @@ export function useResumeSync({
         const rawLocalHistory = readLocalVersions();
         const localHistory = rawLocalHistory.filter((v) => !isPlaceholderResumeData(v.data));
         if (localHistory.length !== rawLocalHistory.length) {
+          const removedLocalIds = new Set(
+            rawLocalHistory
+              .filter((v) => isPlaceholderResumeData(v.data))
+              .map((v) => v.id)
+          );
           writeLocalVersions(localHistory);
+          if (defaultVersionId && removedLocalIds.has(defaultVersionId)) {
+            try {
+              localStorage.removeItem('ats_default_cv_version_id');
+            } catch {
+              // ignore storage errors
+            }
+          }
         }
         if (localHistory.length > 0) {
           let matchedVersion = localHistory[0];
@@ -413,7 +445,10 @@ export function useResumeSync({
       }
 
       // Default fallback: empty resume (demo data is opt-in only)
-      lastSavedDataRef.current = JSON.stringify(emptyResumeState);
+      const fallbackEmpty = createEmptyResumeState(resumeData.language);
+      setResumeData(fallbackEmpty);
+      setDebouncedResumeData(fallbackEmpty);
+      lastSavedDataRef.current = JSON.stringify(fallbackEmpty);
       lastActiveVersionIdRef.current = 'initial';
       activeRevisionRef.current = undefined;
       setActiveVersion({ id: 'initial', name: resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version', isLocked: false });

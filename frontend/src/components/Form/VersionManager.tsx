@@ -42,6 +42,7 @@ import {
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { createTimestampValue } from '../../utils/idHelpers';
+import { partitionDemoVersions } from '../../utils/demoData';
 import { VersionDiffModal } from './VersionDiffModal';
 
 interface Props {
@@ -177,9 +178,10 @@ export default function VersionManager({
       const online = await apiService.checkHealth();
       if (online && apiService.isLoggedIn()) {
         const cloudVersions = await apiService.fetchVersions();
-        const visibleCloudVersions = cloudVersions.filter(
-          (v) => !pendingCloudDeletesRef.current.has(v.id)
+        const { kept: realCloudVersions } = partitionDemoVersions(
+          cloudVersions.filter((v) => !pendingCloudDeletesRef.current.has(v.id))
         );
+        const visibleCloudVersions = realCloudVersions;
         setVersions(visibleCloudVersions);
         setIsCloud(true);
         if (!activeVersion && visibleCloudVersions.length > 0) {
@@ -202,12 +204,21 @@ export default function VersionManager({
       const stored = localStorage.getItem('ats_resumes_history');
       if (stored) {
         const parsed = JSON.parse(stored) as SavedVersion[];
-        setVersions(parsed);
-        if (!activeVersion && parsed.length > 0) {
-          setActiveVersion({ id: parsed[0].id, name: parsed[0].name, isLocked: parsed[0].isLocked });
+        const { kept: realVersions, removed: legacyDemoVersions } = partitionDemoVersions(parsed);
+        if (legacyDemoVersions.length > 0) {
+          safeSetLocalStorage('ats_resumes_history', JSON.stringify(realVersions));
+          const removedIds = new Set(legacyDemoVersions.map((v) => v.id));
+          const defaultId = localStorage.getItem('ats_default_cv_version_id');
+          if (defaultId && removedIds.has(defaultId)) {
+            localStorage.removeItem('ats_default_cv_version_id');
+          }
+        }
+        setVersions(realVersions);
+        if (!activeVersion && realVersions.length > 0) {
+          setActiveVersion({ id: realVersions[0].id, name: realVersions[0].name, isLocked: realVersions[0].isLocked });
         }
         // Run migration in background to compress any huge legacy base64 photos
-        runBackgroundMigration(parsed);
+        runBackgroundMigration(realVersions);
       } else {
         // Create an initial version if empty
         const initial: SavedVersion = {
