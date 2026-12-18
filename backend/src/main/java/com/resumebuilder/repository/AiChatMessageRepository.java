@@ -12,7 +12,7 @@ import java.util.UUID;
 public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, UUID> {
     List<AiChatMessage> findBySessionIdOrderByCreatedAtAsc(UUID sessionId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM AiChatMessage m WHERE m.sessionId IN (SELECT s.id FROM AiChatSession s WHERE s.userId = :userId)")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

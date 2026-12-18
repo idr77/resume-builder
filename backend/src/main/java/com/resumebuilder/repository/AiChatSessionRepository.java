@@ -14,7 +14,7 @@ public interface AiChatSessionRepository extends JpaRepository<AiChatSession, UU
     List<AiChatSession> findByUserIdOrderByUpdatedAtDesc(UUID userId);
     Optional<AiChatSession> findByIdAndUserId(UUID id, UUID userId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM AiChatSession s WHERE s.userId = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

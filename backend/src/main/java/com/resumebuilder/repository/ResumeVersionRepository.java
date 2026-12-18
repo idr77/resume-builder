@@ -26,7 +26,7 @@ public interface ResumeVersionRepository extends JpaRepository<ResumeVersion, UU
     @Query("SELECT COUNT(rv) FROM ResumeVersion rv WHERE rv.resume.user.id = :userId")
     long countByUserId(@Param("userId") UUID userId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM ResumeVersion rv WHERE rv.resume.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

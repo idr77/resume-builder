@@ -13,7 +13,7 @@ import java.util.UUID;
 public interface InterviewStepRepository extends JpaRepository<InterviewStep, UUID> {
     List<InterviewStep> findByApplicationId(UUID applicationId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM InterviewStep s WHERE s.application.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

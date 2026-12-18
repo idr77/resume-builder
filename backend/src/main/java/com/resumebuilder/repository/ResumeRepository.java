@@ -15,7 +15,7 @@ public interface ResumeRepository extends JpaRepository<Resume, UUID> {
     List<Resume> findByUserId(UUID userId);
     Optional<Resume> findByUserIdAndId(UUID userId, UUID id);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM Resume r WHERE r.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

@@ -24,7 +24,7 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
 
     long countByUserId(UUID userId);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM JobApplication a WHERE a.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

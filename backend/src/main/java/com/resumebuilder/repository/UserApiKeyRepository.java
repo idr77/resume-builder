@@ -15,7 +15,7 @@ public interface UserApiKeyRepository extends JpaRepository<UserApiKey, UUID> {
     List<UserApiKey> findByUserId(UUID userId);
     Optional<UserApiKey> findByUserIdAndProvider(UUID userId, String provider);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM UserApiKey k WHERE k.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }

@@ -20,7 +20,7 @@ public interface TokenUsageLogRepository extends JpaRepository<TokenUsageLog, UU
     @Query("SELECT COALESCE(SUM(t.tokensConsumed), 0) FROM TokenUsageLog t WHERE t.user.id = :userId AND t.createdAt >= :since")
     long sumTokensConsumedByUserSince(@Param("userId") UUID userId, @Param("since") OffsetDateTime since);
 
-    @Modifying
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM TokenUsageLog t WHERE t.user.id = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);
 }
