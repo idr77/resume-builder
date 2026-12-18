@@ -21,11 +21,14 @@ public class RateLimitService {
     private static final long SIGNUP_WINDOW_SECONDS = 3600;
     private static final int LLM_MAX_PER_MINUTE = 15;
     private static final long LLM_WINDOW_SECONDS = 60;
+    private static final int JOB_EXTRACT_MAX_PER_MINUTE = 10;
+    private static final long JOB_EXTRACT_WINDOW_SECONDS = 60;
 
     private final TokenUsageLogRepository tokenUsageLogRepository;
     private final FreemiumSettingsService settingsService;
     private final ConcurrentHashMap<String, Deque<Instant>> signupBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Deque<Instant>> llmBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Instant>> jobExtractBuckets = new ConcurrentHashMap<>();
 
     @Value("${app.freemium.global-daily-token-cap:500000}")
     private long globalDailyTokenCap;
@@ -41,6 +44,13 @@ public class RateLimitService {
         Deque<Instant> timestamps = signupBuckets.computeIfAbsent(key, k -> new ArrayDeque<>());
         enforceWindow(timestamps, SIGNUP_MAX_PER_HOUR, SIGNUP_WINDOW_SECONDS,
                 "Trop de tentatives d'inscription depuis cette adresse IP. Veuillez réessayer plus tard.");
+    }
+
+    public void checkJobExtractRateLimit(String clientKey) {
+        String key = (clientKey == null || clientKey.isBlank()) ? "unknown" : clientKey.trim();
+        Deque<Instant> timestamps = jobExtractBuckets.computeIfAbsent(key, k -> new ArrayDeque<>());
+        enforceWindow(timestamps, JOB_EXTRACT_MAX_PER_MINUTE, JOB_EXTRACT_WINDOW_SECONDS,
+                "Trop d'imports d'offres par URL en peu de temps. Veuillez patienter quelques secondes.");
     }
 
     public void checkLlmRateLimit(UUID userId) {

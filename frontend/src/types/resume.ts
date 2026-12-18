@@ -100,6 +100,7 @@ export interface ResumeData {
   resumeLanguages: ResumeLanguage[];
   interests: Interest[]; // Newly added
   targetJobDescription?: string; // Newly added for ATS Optimizer
+  targetJobTitle?: string; // Detected job title imported from a URL (ATS Optimizer)
   coverLetter?: string; // Motivation letter text
   styleSettings?: ResumeStyleSettings; // Newly added for templates
 }
