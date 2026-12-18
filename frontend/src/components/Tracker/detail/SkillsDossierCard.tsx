@@ -10,7 +10,6 @@ import { CARD_CLASS } from './applicationDetailStyles';
 
 interface Props {
   isFrench: boolean;
-  language: 'en' | 'fr';
   application: JobApplication;
   activeResumeData: ResumeData;
   fileName: string;
@@ -36,7 +35,6 @@ interface Props {
 
 export default function SkillsDossierCard({
   isFrench,
-  language,
   application,
   activeResumeData,
   fileName,

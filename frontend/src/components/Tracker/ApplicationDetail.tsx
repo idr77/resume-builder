@@ -671,7 +671,6 @@ export default function ApplicationDetail({
           {!isSimpleMode && (
           <SkillsDossierCard
             isFrench={isFrench}
-            language={language}
             application={application}
             activeResumeData={activeResumeData}
             fileName={fileName}
