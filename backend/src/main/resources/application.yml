@@ -37,6 +37,10 @@ app:
   jwt:
     secret: ${APP_JWT_SECRET}
     expirationMs: 86400000 # 24 hours
+  cors:
+    # Origines autorisées séparées par des virgules (surchargeable via APP_CORS_ALLOWED_ORIGINS).
+    # Défaut : dev local Vite (5173) et Docker Compose (3081). En prod Docker, le front et l'API sont same-origin via Nginx.
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3081}
   auth:
     reset-token-expiration-minutes: ${RESET_TOKEN_EXPIRATION_MINUTES:30}
     reset-min-password-length: 8

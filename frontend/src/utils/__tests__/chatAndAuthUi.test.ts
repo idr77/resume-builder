@@ -191,6 +191,57 @@ describe('AIChatWidget, MarkdownRenderer & CloudLoginPage (US-F19)', () => {
     expect(frHtml).toContain('Mot de passe oublié ?');
   });
 
+  it('renders CloudLoginPage signup mode with min 8 characters hint/constraint in FR/EN (lot 1 sécurité)', () => {
+    const signupFrHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'fr',
+        onLanguageChange: () => {},
+        theme: 'dark',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+        initialMode: 'signup',
+      })
+    );
+
+    expect(signupFrHtml).toContain('Créer votre compte Cloud');
+    expect(signupFrHtml).toContain('8 caractères minimum');
+    expect(signupFrHtml.toLowerCase()).toContain('minlength="8"');
+    expect(signupFrHtml).toContain('dark:bg-gray-950');
+
+    const signupEnHtml = renderToStaticMarkup(
+      React.createElement(CloudLoginPage, {
+        language: 'en',
+        onLanguageChange: () => {},
+        theme: 'light',
+        onToggleTheme: () => {},
+        onLoginSuccess: () => {},
+        onContinueOffline: () => {},
+        initialMode: 'signup',
+      })
+    );
+
+    expect(signupEnHtml).toContain('Create your Cloud account');
+    expect(signupEnHtml).toContain('Minimum 8 characters');
+    expect(signupEnHtml.toLowerCase()).toContain('minlength="8"');
+  });
+
+  it('surfaces the backend "Cet email est déjà utilisé." error on signup without auto-login', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () => JSON.stringify({ error: 'Cet email est déjà utilisé.' }),
+      })
+    );
+
+    await expect(apiService.signup('existing@example.com', 'RightPass123!')).rejects.toThrow(
+      'Cet email est déjà utilisé.'
+    );
+    expect(localStorage.getItem('ats_backend_jwt')).toBeNull();
+  });
+
   it('renders CloudLoginPage forgot-password and reset-password workflows cleanly in FR/EN and dark mode (US-F23)', () => {
     const forgotFrHtml = renderToStaticMarkup(
       React.createElement(CloudLoginPage, {

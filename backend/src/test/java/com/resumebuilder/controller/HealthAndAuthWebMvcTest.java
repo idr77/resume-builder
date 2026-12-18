@@ -23,6 +23,8 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -93,6 +95,41 @@ class HealthAndAuthWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"dup@example.com\",\"password\":\"WrongPass!\"}"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cet email est déjà utilisé."));
+    }
+
+    @Test
+    void signupShouldNotAutoLoginExistingEmailEvenWithCorrectPassword() throws Exception {
+        User existing = new User("existing@example.com", passwordEncoder.encode("RightPass123!"));
+        existing.setId(UUID.randomUUID());
+        when(userRepository.findByEmail("existing@example.com")).thenReturn(Optional.of(existing));
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"existing@example.com\",\"password\":\"RightPass123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Cet email est déjà utilisé."))
+                .andExpect(jsonPath("$.token").doesNotExist());
+    }
+
+    @Test
+    void signupShouldRejectInvalidEmailAndShortPassword() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"not-an-email\",\"password\":\"StrongPass123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"valid@example.com\",\"password\":\"short\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"valid@example.com\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
     }
 
@@ -122,8 +159,6 @@ class HealthAndAuthWebMvcTest {
     @Test
     void forgotPasswordShouldReturnGenericSuccessOr400OnInvalidEmail() throws Exception {
         doNothing().when(passwordResetService).requestPasswordReset("jane@example.com", "fr");
-        doThrow(new IllegalArgumentException("Adresse e-mail invalide."))
-                .when(passwordResetService).requestPasswordReset("invalid", "fr");
 
         mockMvc.perform(post("/api/auth/forgot-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -167,6 +202,38 @@ class HealthAndAuthWebMvcTest {
         mockMvc.perform(post("/api/auth/reset-password")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"bad-token\",\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void resetPasswordShouldRejectShortPasswordAndBlankTokenBeforeServiceCall() throws Exception {
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"good-token\",\"newPassword\":\"short\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/api/auth/reset-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"\",\"newPassword\":\"NewStrongPass123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        verify(passwordResetService, never()).resetPassword(any(), any());
+    }
+
+    @Test
+    void loginShouldRejectInvalidEmailFormatAndShortPassword() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"not-an-email\",\"password\":\"Secret123!\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"jane@example.com\",\"password\":\"short\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
     }

@@ -100,6 +100,11 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * Persistance PostgreSQL 17 des versions de CV, candidatures, étapes d'entretien et clés API chiffrées (AES-256-GCM).
   * Proxy LLM back-end multi-fournisseurs (`POST /api/llm/proxy`, beans `LlmClient` `GEMINI` / `OPENAI` / `GROQ` / `ANTHROPIC`) avec suivi d'utilisation de jetons (`TokenUsageLog` / `UserTokensQuota`) et pièces jointes image normalisées par fournisseur.
   * **Configuration de déploiement sécurisée :** mots de passe PostgreSQL, secret JWT et clé AES obligatoirement injectés depuis l'environnement ; PostgreSQL n'est publié que sur l'interface locale de l'hôte.
+  * **Durcissement sécurité & validation (Lot 1 — `US-T10`, `ADR-11`) :**
+    * **CORS configurable** via `APP_CORS_ALLOWED_ORIGINS` (défaut dev local `http://localhost:5173,http://localhost:3081`) au lieu de `*`.
+    * **En-têtes de sécurité** Nginx/Vercel : `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` et CSP compatible `@react-pdf`/`pdfjs` (`blob:`, `'wasm-unsafe-eval'`) et appels BYOK `https:`.
+    * **Validation des entrées d'auth** (`@NotBlank`, `@Email`, `@Size(min=8,max=200)` sur inscription/connexion/mot de passe oublié/réinitialisation) avec réponse d'erreur uniforme `{"error": "..."}` (`GlobalExceptionHandler`).
+    * **Inscription :** un email déjà utilisé renvoie `400` (« Cet email est déjà utilisé. ») sans auto-connexion ; l'utilisateur doit se connecter via `/login`. Indication et contrainte de 8 caractères minimum affichées dans les formulaires d'inscription et de nouveau mot de passe (FR/EN, dark mode).
 
 ---
 
