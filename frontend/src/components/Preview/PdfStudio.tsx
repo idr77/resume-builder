@@ -83,12 +83,10 @@ export default function PdfStudio({
     isClosing: isStylePopoverClosing,
   } = useAnimatedPresence(previewTab === 'cv' && showStyleControls, 120);
 
-  const handleExportDocument = async (format: 'docx' | 'txt') => {
+  const handleExportDocument = (format: 'docx' | 'txt') => {
     if (exportingFormat) return;
     setExportingFormat(format);
     try {
-      // Laisse le navigateur peindre l'état « Export… » avant le calcul synchrone.
-      await new Promise((resolve) => setTimeout(resolve, 0));
       const source = filteredDebouncedData;
       // Copie défensive : les builders d'export ne reçoivent jamais les objets mémoïsés du rendu.
       const data: ResumeData = {
@@ -354,7 +352,7 @@ export default function PdfStudio({
               <>
                 <button
                   type="button"
-                  onClick={() => void handleExportDocument('docx')}
+                  onClick={() => handleExportDocument('docx')}
                   disabled={exportingFormat !== null}
                   aria-busy={exportingFormat === 'docx'}
                   title={exportT.exportAria.replace('{format}', 'DOCX')}
@@ -369,7 +367,7 @@ export default function PdfStudio({
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleExportDocument('txt')}
+                  onClick={() => handleExportDocument('txt')}
                   disabled={exportingFormat !== null}
                   aria-busy={exportingFormat === 'txt'}
                   title={exportT.exportAria.replace('{format}', 'TXT')}
