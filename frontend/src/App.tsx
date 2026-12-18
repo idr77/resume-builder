@@ -45,13 +45,15 @@ import { AppHeader } from './components/AppShell/AppHeader';
 import { AppMobileNav } from './components/AppShell/AppMobileNav';
 import { AppModals } from './components/AppShell/AppModals';
 import { PdfStudioPane } from './components/AppShell/PdfStudioPane';
+import PublicSharedResumePage from './components/PublicShare/PublicSharedResumePage';
+import { extractShareTokenFromSearch } from './utils/publicShare';
 
 export interface AppProps {
   initialCloudState?: 'checking' | 'online' | 'offline';
   initialWorkflowTab?: WorkflowNavTab;
 }
 
-function App({
+function MainApp({
   initialCloudState = 'checking',
   initialWorkflowTab = 'editor',
 }: AppProps) {
@@ -790,6 +792,21 @@ function App({
     <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />
     </ToastContext.Provider>
   );
+}
+
+/**
+ * Entry component. When the URL carries `?share=<token>`, the app renders the standalone
+ * read-only public share page and completely bypasses auth / health-check / sync flows.
+ */
+function App(props: AppProps) {
+  const shareToken =
+    typeof window !== 'undefined'
+      ? extractShareTokenFromSearch(window.location.search)
+      : null;
+  if (shareToken !== null) {
+    return <PublicSharedResumePage token={shareToken} />;
+  }
+  return <MainApp {...props} />;
 }
 
 export default App;

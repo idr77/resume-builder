@@ -27,7 +27,8 @@ public class FreemiumSettingsService {
             "skills_dossier",
             "onenote_export",
             "chat_multimodal",
-            "advanced_ai_models"
+            "advanced_ai_models",
+            "public_share"
     );
 
     private final FreemiumSettingsRepository repository;

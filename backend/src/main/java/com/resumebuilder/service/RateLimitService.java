@@ -23,12 +23,15 @@ public class RateLimitService {
     private static final long LLM_WINDOW_SECONDS = 60;
     private static final int JOB_EXTRACT_MAX_PER_MINUTE = 10;
     private static final long JOB_EXTRACT_WINDOW_SECONDS = 60;
+    private static final int PUBLIC_SHARE_MAX_PER_MINUTE = 60;
+    private static final long PUBLIC_SHARE_WINDOW_SECONDS = 60;
 
     private final TokenUsageLogRepository tokenUsageLogRepository;
     private final FreemiumSettingsService settingsService;
     private final ConcurrentHashMap<String, Deque<Instant>> signupBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Deque<Instant>> llmBuckets = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Instant>> jobExtractBuckets = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Instant>> publicShareBuckets = new ConcurrentHashMap<>();
 
     @Value("${app.freemium.global-daily-token-cap:500000}")
     private long globalDailyTokenCap;
@@ -51,6 +54,13 @@ public class RateLimitService {
         Deque<Instant> timestamps = jobExtractBuckets.computeIfAbsent(key, k -> new ArrayDeque<>());
         enforceWindow(timestamps, JOB_EXTRACT_MAX_PER_MINUTE, JOB_EXTRACT_WINDOW_SECONDS,
                 "Trop d'imports d'offres par URL en peu de temps. Veuillez patienter quelques secondes.");
+    }
+
+    public void checkPublicShareRateLimit(String clientKey) {
+        String key = (clientKey == null || clientKey.isBlank()) ? "unknown" : clientKey.trim();
+        Deque<Instant> timestamps = publicShareBuckets.computeIfAbsent(key, k -> new ArrayDeque<>());
+        enforceWindow(timestamps, PUBLIC_SHARE_MAX_PER_MINUTE, PUBLIC_SHARE_WINDOW_SECONDS,
+                "Trop de consultations de liens partagés depuis cette adresse IP. Veuillez réessayer dans un instant.");
     }
 
     public void checkLlmRateLimit(UUID userId) {

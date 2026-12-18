@@ -66,8 +66,10 @@ class PlanEntitlementsServiceTest {
         assertDoesNotThrow(() -> service.assertCanUseAiFeature(userId, "ATS_EXTRACT", "gemini-4-hydrogen", false));
         assertDoesNotThrow(() -> service.assertCanCreateVersion(userId, 1));
         assertDoesNotThrow(() -> service.assertCanCreateApplication(userId, 4));
+        assertFalse(ent.features().get("public_share"));
 
         // Option A: Pro features, multimodal attachments & advanced models blocked
+        assertThrows(FeatureLockedException.class, () -> service.assertCanUsePublicShare(userId));
         assertThrows(FeatureLockedException.class,
                 () -> service.assertCanUseAiFeature(userId, "GLOBAL_OPTIMIZE", "gemini-4-hydrogen", false));
         assertThrows(FeatureLockedException.class,
@@ -105,6 +107,8 @@ class PlanEntitlementsServiceTest {
 
         assertDoesNotThrow(() -> service.assertCanUseAiFeature(adminId, "GLOBAL_OPTIMIZE", "gemini-4-argon", true));
         assertDoesNotThrow(() -> service.assertCanCreateVersion(adminId, 99));
+        assertDoesNotThrow(() -> service.assertCanUsePublicShare(adminId));
+        assertTrue(ent.features().get("public_share"));
     }
 
     @Test
@@ -124,5 +128,6 @@ class PlanEntitlementsServiceTest {
         assertTrue(ent.effectivePro());
         assertDoesNotThrow(() -> service.assertCanCreateVersion(userId, 100));
         assertDoesNotThrow(() -> service.assertCanUseAiFeature(userId, "INTERVIEW_PREP", "gemini-4-argon", true));
+        assertDoesNotThrow(() -> service.assertCanUsePublicShare(userId));
     }
 }

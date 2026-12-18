@@ -17,7 +17,8 @@ export type FeatureKey =
   | 'skills_dossier'
   | 'onenote_export'
   | 'chat_multimodal'
-  | 'advanced_ai_models';
+  | 'advanced_ai_models'
+  | 'public_share';
 
 export interface EntitlementsResponse {
   planTier: PlanTier;
@@ -147,6 +148,7 @@ export const DEFAULT_OFFLINE_ENTITLEMENTS: EntitlementsResponse = {
     onenote_export: true,
     chat_multimodal: true,
     advanced_ai_models: true,
+    public_share: true,
   },
 };
 
@@ -199,6 +201,7 @@ export const DEFAULT_FREE_GUEST_ENTITLEMENTS: EntitlementsResponse = {
     onenote_export: false,
     chat_multimodal: false,
     advanced_ai_models: false,
+    public_share: false,
   },
 };
 

@@ -358,6 +358,25 @@ public class PlanEntitlementsService {
     }
 
     @Transactional
+    public void assertCanUsePublicShare(UUID userId) {
+        if (!isFreemiumEnabled()) {
+            return;
+        }
+        if (!getProOnlyFeatures().contains("public_share")) {
+            return;
+        }
+        UserTokensQuota quota = getOrCreateQuota(userId);
+        if (quota.isEffectivePro(OffsetDateTime.now())) {
+            return;
+        }
+        throw new FeatureLockedException(
+                "FEATURE_REQUIRES_PRO",
+                "public_share",
+                "Le partage public d'une version de CV est réservé au plan Pro."
+        );
+    }
+
+    @Transactional
     public void assertCanUseAiFeature(UUID userId, String featureUsed, String model, boolean hasAttachments) {
         if (!isFreemiumEnabled()) {
             return;
