@@ -156,7 +156,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **EPIC-T2** | `EPIC-F4` | Proxy LLM multi-modèles (`LlmController`, `AiGatewayService`, `GeminiLlmClient`) + migration `gemini-4-hydrogen` | `P1` | `M` | ✅ Livré |
 | **EPIC-T3** | Infra VM | Déploiement Docker Compose, reverse proxy Nginx indépendant (`~/reverse-proxy/`, port 80), isolation réseau et auto-restart au boot | `P0` | `M` | ✅ Livré |
 | **EPIC-T4** | Maintenabilité | Migration Back-end **Java 25 (LTS) + Spring Boot 4.1.2 + Hibernate ORM 7** (`open-in-view: false`) + mise à jour dépendances npm | `P1` | `M` | ✅ Livré |
-| **EPIC-T5** | Qualité & Traçabilité | Gouvernance dépôt (`AGENTS.md`, `docs/*`, `.env.example`, hygiène Git), **Flyway** (`ddl-auto: validate`), tests back-end JUnit/MockMvc, CI GitHub Actions et code-splitting Vite | `P1` | `M` | ✅ Livré |
+| **EPIC-T5** | Qualité & Traçabilité | Gouvernance dépôt (`AGENTS.md`, `docs/*`, `.env.example`, hygiène Git), **Flyway** (`ddl-auto: validate`), tests back-end JUnit/MockMvc, tests de composants Testing Library et smoke E2E Playwright, CI GitHub Actions et code-splitting Vite | `P1` | `M` | ✅ Livré |
 | **EPIC-T6** | `EPIC-F7` | Fondations Design System Tailwind v4, système d'icônes unifié, primitives `Toast`/`Undo`, `EmptyState`/`ErrorState` & non-régression UI | `P1` | `M` | ✅ Livré |
 
 ### Détail de `EPIC-T2` (Enrichissement & Unification du Contexte IA)
@@ -175,6 +175,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-T04** | Mettre en place une CI GitHub Actions (`.github/workflows/ci.yml`) : `npm run lint`, `npm test`, `npm run build`, `mvn test`, validation `docker-compose.yml` | `P1` | `S` | ✅ Livré |
 | **US-T05** | Optimiser la taille du bundle front-end via *code-splitting* (`React.lazy` sur `PdfStudio` / `@react-pdf/renderer`) | `P2` | `S` | ✅ Livré |
 | **US-T14** | Lot 5 — CI : job ESLint dans le workflow GitHub Actions (`npm run lint` exécuté dans le job `frontend` après `npm ci` et avant les tests et le build) et correction de toutes les erreurs ESLint existantes (règles `js`/`typescript-eslint` recommended, `react-hooks` recommended, `react-refresh`) sans changement de comportement fonctionnel ni désactivation globale de règles | `P1` | `M` | ✅ Livré |
+| **US-T15** | Lot 6 — Tests front-end : tests de composants Testing Library/jsdom (`frontend/src/components/__tests__/` : `Modal`, `Toast`/`ToastContext`, `EmptyState`/`ErrorState`, `CloudLoginPage`) et smoke E2E Playwright (`frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts`, job CI `e2e` avec artifact en cas d'échec) | `P1` | `M` | ✅ Livré |
 
 ### Détail de `EPIC-T6` (Phase 1 — Fondations UI, Design Tokens & Primitives Transverses)
 
