@@ -39,7 +39,8 @@ describe('icsExport helpers', () => {
     const parts = folded.split('\r\n');
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.slice(1).every((part) => part.startsWith(' '))).toBe(true);
-    expect(parts.join('').replace(/\r\n /g, '')).toContain('a'.repeat(120));
+    const unfolded = parts.map((part, index) => (index === 0 ? part : part.slice(1))).join('');
+    expect(unfolded).toBe(line);
   });
 
   it('builds upcoming follow-up and interview events with stable UIDs', () => {
