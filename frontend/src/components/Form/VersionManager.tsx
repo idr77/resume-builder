@@ -16,6 +16,7 @@ import {
   Plus,
   Check,
   X,
+  GitCompareArrows,
 } from 'lucide-react';
 import { compressImage } from '../../utils/imageCompressor';
 import { apiService, type SavedVersion } from '../../utils/apiService';
@@ -41,6 +42,7 @@ import {
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { createTimestampValue } from '../../utils/idHelpers';
+import { VersionDiffModal } from './VersionDiffModal';
 
 interface Props {
   data: ResumeData;
@@ -74,6 +76,7 @@ export default function VersionManager({
   const [versionError, setVersionError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [compareVersionId, setCompareVersionId] = useState<string | null>(null);
   const [defaultVersionId, setDefaultVersionId] = useState<string | null>(() => {
     return localStorage.getItem('ats_default_cv_version_id');
   });
@@ -1011,6 +1014,16 @@ export default function VersionManager({
                 )}
                 <button
                   type="button"
+                  onClick={() => setCompareVersionId(v.id)}
+                  disabled={isLoading}
+                  className="p-1.5 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
+                  title={t.compare}
+                  aria-label={t.compareAria}
+                >
+                  <AppIcon icon={GitCompareArrows} size={14} />
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleLoad(v)}
                   disabled={isLoading}
                   className="p-1.5 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 text-accent dark:text-indigo-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
@@ -1054,6 +1067,19 @@ export default function VersionManager({
     </div>
   );
 
+  const diffModal =
+    compareVersionId !== null ? (
+      <VersionDiffModal
+        isOpen
+        onClose={() => setCompareVersionId(null)}
+        language={language}
+        versions={versions}
+        currentData={data}
+        activeVersion={activeVersion}
+        initialCompareVersionId={compareVersionId}
+      />
+    ) : null;
+
   if (isOpenModal !== undefined) {
     return (
       <>
@@ -1077,6 +1103,7 @@ export default function VersionManager({
         >
           {renderInnerContent()}
         </Modal>
+        {diffModal}
         {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
       </>
     );
@@ -1109,6 +1136,7 @@ export default function VersionManager({
           {renderInnerContent()}
         </div>
       )}
+      {diffModal}
       {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </div>
   );

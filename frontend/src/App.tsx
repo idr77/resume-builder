@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { initialResumeState, type ResumeData } from './types/resume';
 import ResumeForm from './components/Form/ResumeForm';
 import { getTranslation } from './i18n/translations';
@@ -7,7 +7,7 @@ import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { getActiveApiKey, getSelectedLlmProvider } from './utils/llmApiService';
 import { tryParseResumeJsonImport } from './utils/aiDocumentImportService';
-import { Check, Loader2, Target, Upload, Download, FileUp, Columns } from 'lucide-react';
+import { Check, Loader2, Target, Upload, Download, FileUp, Columns, Undo2, Redo2 } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
 import { BillingApiError } from './types/billing';
 import { AppIcon, type WorkflowNavTab } from './components/Common/AppIcon';
@@ -41,6 +41,8 @@ import {
 } from './utils/appHelpers';
 import { useAppTheme } from './hooks/useAppTheme';
 import { useResumeSync } from './hooks/useResumeSync';
+import { useUndoRedo } from './hooks/useUndoRedo';
+import { resolveHistoryShortcut } from './utils/editHistory';
 import { AppHeader } from './components/AppShell/AppHeader';
 import { AppMobileNav } from './components/AppShell/AppMobileNav';
 import { AppModals } from './components/AppShell/AppModals';
@@ -57,7 +59,15 @@ function MainApp({
   initialCloudState = 'checking',
   initialWorkflowTab = 'editor',
 }: AppProps) {
-  const [resumeData, setResumeData] = useState<ResumeData>(initialResumeState);
+  const {
+    present: resumeData,
+    canUndo,
+    canRedo,
+    update: updateResumeData,
+    reset: resetResumeData,
+    undo: handleUndoEdit,
+    redo: handleRedoEdit,
+  } = useUndoRedo<ResumeData>(initialResumeState);
   const [debouncedResumeData, setDebouncedResumeData] = useState<ResumeData>(initialResumeState);
   const [activeVersion, setActiveVersion] = useState<{ id: string; name: string; isLocked?: boolean } | null>(null);
   const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
@@ -123,7 +133,7 @@ function MainApp({
   } = useResumeSync({
     resumeData,
     debouncedResumeData,
-    setResumeData,
+    setResumeData: resetResumeData as Dispatch<SetStateAction<ResumeData>>,
     setDebouncedResumeData,
     activeVersion,
     setActiveVersion,
@@ -204,6 +214,22 @@ function MainApp({
     setUiModeState(persisted);
   };
 
+  // Global undo/redo shortcuts (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y) — ignored inside editable fields.
+  useEffect(() => {
+    const handleHistoryKeyDown = (event: KeyboardEvent) => {
+      const action = resolveHistoryShortcut(event);
+      if (!action) return;
+      event.preventDefault();
+      if (action === 'undo') {
+        handleUndoEdit();
+      } else {
+        handleRedoEdit();
+      }
+    };
+    window.addEventListener('keydown', handleHistoryKeyDown);
+    return () => window.removeEventListener('keydown', handleHistoryKeyDown);
+  }, [handleUndoEdit, handleRedoEdit]);
+
   // Load the latest resume version on mount or auth change (either from Postgres cloud DB or local localStorage fallback)
   useEffect(() => {
     void initializeData();
@@ -257,7 +283,7 @@ function MainApp({
   ) => {
     const isFr = resumeData.language === 'fr';
     const previousResume = resumeData;
-    setResumeData(nextResume);
+    resetResumeData(nextResume);
     setDebouncedResumeData(nextResume);
     pushToast({
       variant: 'success',
@@ -276,7 +302,7 @@ function MainApp({
         onClick: () => handleSelectWorkflowTab('ats'),
       },
       onUndo: () => {
-        setResumeData(previousResume);
+        resetResumeData(previousResume);
         setDebouncedResumeData(previousResume);
       },
     } as Parameters<typeof pushToast>[0]);
@@ -343,6 +369,7 @@ function MainApp({
   };
 
   const t = getTranslation(resumeData.language).app;
+  const tEditHistory = getTranslation(resumeData.language).editHistory;
   const isSimpleMode = uiMode === 'simple';
 
   const handleTranslate = async (targetLang: 'en' | 'fr') => {
@@ -398,7 +425,7 @@ function MainApp({
       
       const parsedData = JSON.parse(translatedJson);
       
-      setResumeData({
+      resetResumeData({
         ...resumeData,
         ...parsedData,
         targetJobDescription: resumeData.targetJobDescription,
@@ -478,7 +505,7 @@ function MainApp({
     return (
       <CloudLoginPage
         language={resumeData.language}
-        onLanguageChange={(lang) => setResumeData({ ...resumeData, language: lang })}
+        onLanguageChange={(lang) => updateResumeData((prev: ResumeData) => ({ ...prev, language: lang }))}
         theme={theme}
         onToggleTheme={toggleTheme}
         onLoginSuccess={() => {
@@ -508,7 +535,7 @@ function MainApp({
     <PdfStudioPane
       resumeData={resumeData}
       debouncedResumeData={debouncedResumeData}
-      onUpdateResumeData={setResumeData}
+      onUpdateResumeData={updateResumeData}
       previewTab={previewTab}
       onPreviewTabChange={setPreviewTab}
       showStyleControls={showStyleControls}
@@ -555,7 +582,7 @@ function MainApp({
         pendingSyncCount={pendingSyncCount}
         cloudState={cloudState}
         isSyncingNow={isSyncingNow}
-        onLanguageChange={(lang) => setResumeData({ ...resumeData, language: lang })}
+        onLanguageChange={(lang) => updateResumeData((prev: ResumeData) => ({ ...prev, language: lang }))}
       />
       <SyncConflictBanner
         conflicts={syncConflicts}
@@ -583,6 +610,37 @@ function MainApp({
                     <p className="text-ink-muted dark:text-gray-400 text-xs mt-0.5">{t.subtitle}</p>
                   </div>
                   <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                    <div
+                      role="group"
+                      aria-label={tEditHistory.groupAria}
+                      data-testid="editor-history-controls"
+                      className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]"
+                    >
+                      <button
+                        type="button"
+                        data-testid="editor-undo-btn"
+                        onClick={handleUndoEdit}
+                        disabled={!canUndo}
+                        title={tEditHistory.undoTitle}
+                        aria-label={tEditHistory.undoAria}
+                        className="btn-press inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-ink-secondary dark:text-gray-200 hover:bg-surface-card dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      >
+                        <AppIcon icon={Undo2} size={13} className="shrink-0" />
+                        <span className="hidden sm:inline">{tEditHistory.undo}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="editor-redo-btn"
+                        onClick={handleRedoEdit}
+                        disabled={!canRedo}
+                        title={tEditHistory.redoTitle}
+                        aria-label={tEditHistory.redoAria}
+                        className="btn-press inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-ink-secondary dark:text-gray-200 hover:bg-surface-card dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      >
+                        <AppIcon icon={Redo2} size={13} className="shrink-0" />
+                        <span className="hidden sm:inline">{tEditHistory.redo}</span>
+                      </button>
+                    </div>
                     <label className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer">
                       <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
                       <span>{resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}</span>
@@ -648,7 +706,7 @@ function MainApp({
 
                 <ResumeForm 
                   data={resumeData} 
-                  onChange={setResumeData} 
+                  onChange={updateResumeData} 
                   missingKeywords={atsResult.missingKeywords} 
                   activeVersion={activeVersion}
                   setActiveVersion={setActiveVersion}
@@ -692,7 +750,7 @@ function MainApp({
 
               <OptimizationDashboard 
                 data={resumeData} 
-                onChange={setResumeData} 
+                onChange={updateResumeData} 
                 result={atsResult} 
                 setAiKeywords={setAiKeywords}
                 selectedApplication={selectedApplication}
@@ -757,7 +815,7 @@ function MainApp({
         selectedApplication={selectedApplication}
         atsResult={atsResult}
         onUpdateResumeData={(nextResume) => {
-          setResumeData(nextResume);
+          updateResumeData(nextResume);
           setDebouncedResumeData(nextResume);
         }}
         onUpdateApplication={handleUpdateApplication}
@@ -776,7 +834,7 @@ function MainApp({
         onCloseSettings={() => setShowSettings(false)}
         showVersionModal={showVersionModal}
         onCloseVersionModal={() => setShowVersionModal(false)}
-        onLoadVersion={setResumeData}
+        onLoadVersion={resetResumeData}
         activeVersion={activeVersion}
         setActiveVersion={setActiveVersion}
         onNavigateWorkflow={handleSelectWorkflowTab}
