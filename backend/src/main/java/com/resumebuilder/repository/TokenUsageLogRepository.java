@@ -2,6 +2,7 @@ package com.resumebuilder.repository;
 
 import com.resumebuilder.entity.TokenUsageLog;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -18,4 +19,8 @@ public interface TokenUsageLogRepository extends JpaRepository<TokenUsageLog, UU
 
     @Query("SELECT COALESCE(SUM(t.tokensConsumed), 0) FROM TokenUsageLog t WHERE t.user.id = :userId AND t.createdAt >= :since")
     long sumTokensConsumedByUserSince(@Param("userId") UUID userId, @Param("since") OffsetDateTime since);
+
+    @Modifying
+    @Query("DELETE FROM TokenUsageLog t WHERE t.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") UUID userId);
 }

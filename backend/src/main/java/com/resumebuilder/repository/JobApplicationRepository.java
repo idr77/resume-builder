@@ -3,6 +3,9 @@ package com.resumebuilder.repository;
 import com.resumebuilder.entity.JobApplication;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
@@ -20,4 +23,8 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     Optional<JobApplication> findByUserIdAndId(UUID userId, UUID id);
 
     long countByUserId(UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM JobApplication a WHERE a.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") UUID userId);
 }
