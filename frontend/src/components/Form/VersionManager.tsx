@@ -23,6 +23,7 @@ import { formatVersionUpdatedAt } from '../../utils/syncHelpers';
 import { BillingApiError } from '../../types/billing';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
+import { getTranslation } from '../../i18n/translations';
 import {
   UNDO_TOAST_DURATION_MS,
   restoreItemAtIndex,
@@ -81,12 +82,12 @@ export default function VersionManager({
   const pendingCloudDeletesRef = useRef<Set<string>>(new Set());
   const versionNameInputRef = useRef<HTMLInputElement>(null);
 
-  const isFrench = language === 'fr';
+  const t = getTranslation(language).form.versionManager;
 
-  const buildNextStepAction = (targetTab: WorkflowNavTab, labelFr: string, labelEn: string) => {
+  const buildNextStepAction = (targetTab: WorkflowNavTab, label: string) => {
     if (!onNavigateWorkflow) return undefined;
     return {
-      label: isFrench ? labelFr : labelEn,
+      label,
       onClick: () => {
         onCloseModal?.();
         onNavigateWorkflow(targetTab);
@@ -100,21 +101,15 @@ export default function VersionManager({
       setDefaultVersionId(null);
       pushToast({
         variant: 'info',
-        message: isFrench
-          ? 'Version par défaut retirée'
-          : 'Default startup version cleared',
-        description: isFrench
-          ? 'Le dernier CV modifié sera chargé au démarrage.'
-          : 'The latest modified CV will load on startup.',
+        message: t.defaultRemovedTitle,
+        description: t.defaultRemovedDesc,
       });
     } else {
       localStorage.setItem('ats_default_cv_version_id', versionId);
       setDefaultVersionId(versionId);
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? 'Version définie par défaut au démarrage'
-          : 'Version set as default for startup',
+        message: t.defaultSet,
       });
     }
   };
@@ -145,9 +140,7 @@ export default function VersionManager({
               localStorage.setItem(key, value);
 
               showNotification(
-                language === 'fr'
-                  ? `Mémoire saturée : la version "${oldest.name}" a été nettoyée.`
-                  : `Storage full: version "${oldest.name}" was automatically pruned.`,
+                t.quotaCleaned.replace('{name}', oldest.name),
                 'warning'
               );
               return true;
@@ -158,12 +151,10 @@ export default function VersionManager({
         }
 
         const errorMsg =
-          language === 'fr'
-            ? "La mémoire locale est saturée (Quota de 5 Mo dépassé). Veuillez supprimer d'anciennes versions pour libérer de l'espace ou vider le stockage."
-            : 'Local storage is full (5MB quota exceeded). Please delete older versions or clear the storage in settings.';
+          t.quotaErrorDesc;
         pushToast({
           variant: 'error',
-          message: language === 'fr' ? 'Mémoire locale saturée' : 'Local storage is full',
+          message: t.quotaErrorTitle,
           description: errorMsg,
         });
       } else {
@@ -218,7 +209,7 @@ export default function VersionManager({
         // Create an initial version if empty
         const initial: SavedVersion = {
           id: 'initial',
-          name: language === 'fr' ? 'Version Initiale' : 'Initial Version',
+          name: t.initialVersion,
           updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
             hour: '2-digit',
             minute: '2-digit',
@@ -235,9 +226,7 @@ export default function VersionManager({
     } catch (e) {
       console.error('Error loading local versions', e);
       setVersionError(
-        language === 'fr'
-          ? 'Impossible de lire vos versions de CV sauvegardées localement.'
-          : 'Unable to load your locally saved resume versions.'
+        t.loadLocalFailed
       );
     } finally {
       setIsLoading(false);
@@ -347,9 +336,9 @@ export default function VersionManager({
         const cloudVersions = filterVisibleCloudVersions(await apiService.fetchVersions());
         setVersions(cloudVersions);
         showNotification(
-          isFrench ? 'Version active enregistrée sur le Cloud' : 'Active version saved to Cloud',
+          t.savedCloud,
           'success',
-          buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
+          buildNextStepAction('preview', t.nextStepPreviewPdf)
         );
       } else {
         const stored = localStorage.getItem('ats_resumes_history');
@@ -360,7 +349,7 @@ export default function VersionManager({
               ? {
                   ...v,
                   data: targetData,
-                  updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
+                  updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
                     hour: '2-digit',
                     minute: '2-digit',
                   }),
@@ -370,16 +359,16 @@ export default function VersionManager({
           if (safeSetLocalStorage('ats_resumes_history', JSON.stringify(updated))) {
             setVersions(updated);
             showNotification(
-              isFrench ? 'Version active enregistrée localement' : 'Active version saved locally',
+              t.savedLocal,
               'success',
-              buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
+              buildNextStepAction('preview', t.nextStepPreviewPdf)
             );
           }
         }
       }
     } catch (err) {
       setVersionError(err instanceof Error ? err.message : 'network');
-      showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
+      showNotification(t.updateFailed, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -425,18 +414,16 @@ export default function VersionManager({
         }
         setNewVersionName('');
         showNotification(
-          isFrench
-            ? `Version « ${trimmedName} » enregistrée sur le Cloud`
-            : `Version "${trimmedName}" saved to Cloud`,
+          t.versionSavedCloud.replace('{name}', trimmedName),
           'success',
-          buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
+          buildNextStepAction('ats', 'Matching ATS')
         );
       } catch (err) {
         if (err instanceof BillingApiError) {
           openUpgradeModal('unlimited_versions', err.message);
         } else {
           setVersionError(err instanceof Error ? err.message : 'network');
-          showNotification(isFrench ? 'Erreur de sauvegarde Cloud' : 'Cloud save failed', 'error');
+          showNotification(t.cloudSaveFailed, 'error');
         }
       } finally {
         setIsLoading(false);
@@ -448,7 +435,7 @@ export default function VersionManager({
     const newVersion: SavedVersion = {
       id: createTimestampValue(),
       name: trimmedName,
-      updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
+      updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -462,11 +449,9 @@ export default function VersionManager({
       setActiveVersion({ id: newVersion.id, name: newVersion.name, isLocked: false });
       setNewVersionName('');
       showNotification(
-        isFrench
-          ? `Version « ${trimmedName} » enregistrée localement`
-          : `Version "${trimmedName}" saved locally`,
+        t.versionSavedLocal.replace('{name}', trimmedName),
         'success',
-        buildNextStepAction('ats', 'Matching ATS', 'ATS Matching')
+        buildNextStepAction('ats', 'Matching ATS')
       );
     }
   };
@@ -475,14 +460,14 @@ export default function VersionManager({
     onLoad(version.data);
     setActiveVersion({ id: version.id, name: version.name, isLocked: version.isLocked });
     showNotification(
-      isFrench ? `Version « ${version.name} » chargée` : `Loaded "${version.name}"`,
+      t.versionLoaded.replace('{name}', version.name),
       'success',
-      buildNextStepAction('preview', 'Aperçu PDF', 'PDF Preview')
+      buildNextStepAction('preview', t.nextStepPreviewPdf)
     );
   };
 
   const handleDuplicate = async (version: SavedVersion) => {
-    const duplicatedName = `${version.name} (${isFrench ? 'Copie' : 'Copy'})`;
+    const duplicatedName = `${version.name} (${t.copy})`;
 
     if (isCloud) {
       setIsLoading(true);
@@ -497,17 +482,15 @@ export default function VersionManager({
           setActiveVersion({ id: saved.id, name: saved.name, isLocked: saved.isLocked });
         }
         showNotification(
-          isFrench
-            ? `Version dupliquée : « ${duplicatedName} »`
-            : `Version duplicated: "${duplicatedName}"`,
+          t.duplicated.replace('{name}', duplicatedName),
           'success',
-          buildNextStepAction('editor', 'Éditer le CV', 'Edit CV')
+          buildNextStepAction('editor', t.nextStepEditCv)
         );
       } catch (err) {
         if (err instanceof BillingApiError) {
           openUpgradeModal('unlimited_versions', err.message);
         } else {
-          showNotification(isFrench ? 'Échec de duplication Cloud' : 'Cloud duplication failed', 'error');
+          showNotification(t.cloudDuplicateFailed, 'error');
         }
       } finally {
         setIsLoading(false);
@@ -519,7 +502,7 @@ export default function VersionManager({
     const duplicated: SavedVersion = {
       id: createTimestampValue(),
       name: duplicatedName,
-      updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
+      updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -531,11 +514,9 @@ export default function VersionManager({
       setVersions(updated);
       setActiveVersion({ id: duplicated.id, name: duplicated.name, isLocked: false });
       showNotification(
-        isFrench
-          ? `Version dupliquée : « ${duplicatedName} »`
-          : `Version duplicated: "${duplicatedName}"`,
+        t.duplicated.replace('{name}', duplicatedName),
         'success',
-        buildNextStepAction('editor', 'Éditer le CV', 'Edit CV')
+        buildNextStepAction('editor', t.nextStepEditCv)
       );
     }
   };
@@ -543,7 +524,7 @@ export default function VersionManager({
   const handleStartRename = (id: string, currentName: string) => {
     if (id === 'initial') {
       showNotification(
-        isFrench ? 'Impossible de renommer la version initiale.' : 'Cannot rename the initial version.',
+        t.cannotRenameInitial,
         'warning'
       );
       return;
@@ -570,7 +551,7 @@ export default function VersionManager({
     );
     if (isDuplicate) {
       showNotification(
-        isFrench ? 'Une version avec ce nom existe déjà.' : 'A version with this name already exists.',
+        t.duplicateName,
         'warning'
       );
       return;
@@ -601,7 +582,7 @@ export default function VersionManager({
             });
           }
           showNotification(
-            isFrench ? `Version renommée en « ${trimmed} »` : `Version renamed to "${trimmed}"`,
+            t.renamed.replace('{name}', trimmed),
             'success'
           );
         }
@@ -615,7 +596,7 @@ export default function VersionManager({
               ? {
                   ...v,
                   name: trimmed,
-                  updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
+                  updatedAt: new Date().toLocaleDateString(language === 'fr' ? 'fr-FR' : 'en-US', {
                     hour: '2-digit',
                     minute: '2-digit',
                   }),
@@ -628,7 +609,7 @@ export default function VersionManager({
               setActiveVersion({ ...activeVersion, name: trimmed });
             }
             showNotification(
-              isFrench ? `Version renommée en « ${trimmed} »` : `Version renamed to "${trimmed}"`,
+              t.renamed.replace('{name}', trimmed),
               'success'
             );
           }
@@ -640,7 +621,7 @@ export default function VersionManager({
       window.dispatchEvent(new Event('ats_resumes_history_changed'));
     } catch (err) {
       setVersionError(err instanceof Error ? err.message : 'network');
-      showNotification(isFrench ? 'Échec du renommage' : 'Rename failed', 'error');
+      showNotification(t.renameFailed, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -649,7 +630,7 @@ export default function VersionManager({
   const handleDelete = (id: string, name: string) => {
     if (id === 'initial') {
       showNotification(
-        isFrench ? 'Impossible de supprimer la version initiale.' : 'Cannot delete the initial version.',
+        t.cannotDeleteInitial,
         'warning'
       );
       return;
@@ -722,10 +703,8 @@ export default function VersionManager({
 
     pushToast({
       variant: 'warning',
-      message: isFrench ? `Version « ${name} » supprimée` : `Version "${name}" deleted`,
-      description: isFrench
-        ? 'Cliquez sur Annuler pour restaurer cette version.'
-        : 'Click Undo to restore this version.',
+      message: t.deleted.replace('{name}', name),
+      description: t.deletedUndoHint,
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: restoreDeletedVersion,
       onCommit: isCloud
@@ -746,9 +725,7 @@ export default function VersionManager({
               }
               pushToast({
                 variant: 'error',
-                message: isFrench
-                  ? 'Échec de la suppression Cloud — version restaurée'
-                  : 'Cloud deletion failed — version restored',
+                message: t.cloudDeleteFailed,
               });
             }
           }
@@ -791,29 +768,21 @@ export default function VersionManager({
       }
       showNotification(
         toggledLocked
-          ? isFrench
-            ? 'Version verrouillée (protégée contre l’écrasement)'
-            : 'Version locked (protected from overwrite)'
-          : isFrench
-          ? 'Version déverrouillée'
-          : 'Version unlocked',
+          ? t.locked
+          : t.unlocked,
         'info'
       );
     } catch (err) {
       setVersionError(err instanceof Error ? err.message : 'network');
-      showNotification(isFrench ? 'Échec de la mise à jour' : 'Update failed', 'error');
+      showNotification(t.updateFailed, 'error');
     } finally {
       setIsLoading(false);
     }
   };
 
   const titleText = isCloud
-    ? isFrench
-      ? 'Gestionnaire de Versions (Cloud)'
-      : 'Version Manager (Cloud)'
-    : isFrench
-    ? 'Gestionnaire de Versions (Local)'
-    : 'Version Manager (Local)';
+    ? t.titleCloud
+    : t.titleLocal;
 
   const resolvedVersionError = versionError
     ? formatPedagogicalError(versionError, language, isCloud ? 'sync' : 'storage')
@@ -837,7 +806,7 @@ export default function VersionManager({
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 p-3.5 bg-accent-subtle/50 dark:bg-indigo-950/25 border border-accent-border/80 dark:border-indigo-900/60 rounded-[var(--radius-card)]">
           <div className="text-xs min-w-0">
             <span className="text-ink-muted dark:text-gray-400 font-medium">
-              {isFrench ? 'Version active : ' : 'Active version: '}
+              {t.activeVersionLabel}
             </span>
             <span className="font-semibold text-accent dark:text-indigo-300 inline-flex items-center gap-1 max-w-full align-bottom">
               {activeVersion.isLocked && (
@@ -853,14 +822,12 @@ export default function VersionManager({
             className="inline-flex items-center gap-1.5 bg-status-success hover:opacity-90 text-white px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-[var(--shadow-card)] transition-opacity shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             title={
               activeVersion.isLocked
-                ? isFrench
-                  ? "Impossible d'écraser un CV verrouillé"
-                  : 'Cannot overwrite a locked CV'
+                ? t.cannotOverwriteLocked
                 : ''
             }
           >
             <AppIcon icon={Save} size={13} />
-            <span>{isFrench ? 'Enregistrer' : 'Save changes'}</span>
+            <span>{t.saveChanges}</span>
           </button>
         </div>
       )}
@@ -869,16 +836,14 @@ export default function VersionManager({
       {freemiumEnabled && !isPro && entitlements.maxVersions > 0 && (
         <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--radius-control)] bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200">
           <span>
-            {isFrench
-              ? `Plan Gratuit : ${versions.length} / ${entitlements.maxVersions} versions utilisées`
-              : `Free plan: ${versions.length} / ${entitlements.maxVersions} versions used`}
+            {t.freePlanUsage.replace('{used}', String(versions.length)).replace('{max}', String(entitlements.maxVersions))}
           </span>
           <button
             type="button"
             onClick={() => openUpgradeModal('unlimited_versions')}
             className="font-semibold underline hover:no-underline cursor-pointer"
           >
-            {isFrench ? 'Illimité avec Pro' : 'Unlimited with Pro'}
+            {t.unlimitedWithPro}
           </button>
         </div>
       )}
@@ -891,7 +856,7 @@ export default function VersionManager({
           value={newVersionName}
           onChange={(e) => setNewVersionName(e.target.value)}
           placeholder={
-            isFrench ? 'Créer une version (ex: Développeur React - Google...)' : 'e.g. React Dev - Google...'
+            t.newVersionPlaceholder
           }
           className={`${MODAL_INPUT_CLASS} flex-1 min-w-0`}
           maxLength={40}
@@ -904,7 +869,7 @@ export default function VersionManager({
           className={`${MODAL_PRIMARY_BTN_CLASS} px-3.5 py-2 text-xs shrink-0`}
         >
           <AppIcon icon={Save} size={14} />
-          <span>{isFrench ? 'Créer' : 'Create'}</span>
+          <span>{t.create}</span>
         </button>
       </form>
 
@@ -914,14 +879,12 @@ export default function VersionManager({
           compact
           icon={Database}
           lang={language}
-          title={isFrench ? 'Aucune version sauvegardée' : 'No saved versions yet'}
+          title={t.emptyTitle}
           description={
-            isFrench
-              ? 'Donnez un nom à votre CV ci-dessus pour enregistrer une première variante.'
-              : 'Name your resume above to save a first variant and compare versions.'
+            t.emptyDescription
           }
           action={{
-            label: isFrench ? 'Créer une version' : 'Create a version',
+            label: t.emptyAction,
             icon: Plus,
             onClick: () => versionNameInputRef.current?.focus(),
           }}
@@ -952,7 +915,7 @@ export default function VersionManager({
                           handleCancelRename();
                         }
                       }}
-                      aria-label={isFrench ? 'Nouveau nom de version' : 'New version name'}
+                      aria-label={t.newVersionNameAria}
                       maxLength={40}
                       autoFocus
                       className={`${MODAL_INPUT_CLASS} py-1 text-xs flex-1 min-w-0`}
@@ -961,8 +924,8 @@ export default function VersionManager({
                       type="button"
                       onClick={() => handleConfirmRename(v.id, v.name)}
                       disabled={isLoading}
-                      title={isFrench ? 'Valider' : 'Save'}
-                      aria-label={isFrench ? 'Valider le renommage' : 'Confirm rename'}
+                      title={t.validateTitle}
+                      aria-label={t.confirmRenameAria}
                       className="p-1.5 rounded-[var(--radius-control)] bg-status-success-subtle text-status-success hover:opacity-90 cursor-pointer shrink-0"
                     >
                       <AppIcon icon={Check} size={13} />
@@ -970,8 +933,8 @@ export default function VersionManager({
                     <button
                       type="button"
                       onClick={handleCancelRename}
-                      title={isFrench ? 'Annuler' : 'Cancel'}
-                      aria-label={isFrench ? 'Annuler le renommage' : 'Cancel rename'}
+                      title={t.cancel}
+                      aria-label={t.cancelRenameAria}
                       className="p-1.5 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer shrink-0"
                     >
                       <AppIcon icon={X} size={13} />
@@ -986,7 +949,7 @@ export default function VersionManager({
                       <span className="truncate">{v.name}</span>
                     </div>
                     <div className="text-[10px] text-ink-muted dark:text-gray-400 mt-0.5">
-                      {isFrench ? 'Modifié le : ' : 'Updated: '}
+                      {t.updatedPrefix}
                       {formatVersionUpdatedAt(v.updatedAt, language)}
                     </div>
                   </>
@@ -1005,21 +968,13 @@ export default function VersionManager({
                   }`}
                   title={
                     isDefault
-                      ? isFrench
-                        ? 'Version par défaut (cliquer pour désactiver)'
-                        : 'Default version (click to unset)'
-                      : isFrench
-                      ? 'Définir comme version par défaut'
-                      : 'Set as default version'
+                      ? t.defaultVersionUnset
+                      : t.setDefaultVersion
                   }
                   aria-label={
                     isDefault
-                      ? isFrench
-                        ? 'Version par défaut'
-                        : 'Default version'
-                      : isFrench
-                      ? 'Définir par défaut'
-                      : 'Set as default'
+                      ? t.defaultVersionAria
+                      : t.setDefaultAria
                   }
                 >
                   <AppIcon icon={Star} size={14} />
@@ -1035,14 +990,10 @@ export default function VersionManager({
                   }`}
                   title={
                     v.isLocked
-                      ? isFrench
-                        ? 'Version verrouillée (la modification créera une copie)'
-                        : 'Locked version (modifications will auto-branch)'
-                      : isFrench
-                      ? 'Verrouiller cette version'
-                      : 'Lock this version'
+                      ? t.lockedVersionTitle
+                      : t.lockVersion
                   }
-                  aria-label={v.isLocked ? (isFrench ? 'Déverrouiller' : 'Unlock') : isFrench ? 'Verrouiller' : 'Lock'}
+                  aria-label={v.isLocked ? (t.unlock) : t.lock}
                 >
                   <AppIcon icon={v.isLocked ? Lock : Unlock} size={14} />
                 </button>
@@ -1052,8 +1003,8 @@ export default function VersionManager({
                     onClick={() => handleStartRename(v.id, v.name)}
                     disabled={isLoading || isRenaming}
                     className="p-1.5 hover:bg-surface-subtle dark:hover:bg-gray-800 text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
-                    title={isFrench ? 'Renommer' : 'Rename'}
-                    aria-label={isFrench ? 'Renommer' : 'Rename'}
+                    title={t.rename}
+                    aria-label={t.rename}
                   >
                     <AppIcon icon={Edit2} size={14} />
                   </button>
@@ -1063,8 +1014,8 @@ export default function VersionManager({
                   onClick={() => handleLoad(v)}
                   disabled={isLoading}
                   className="p-1.5 hover:bg-accent-subtle dark:hover:bg-indigo-950/50 text-accent dark:text-indigo-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
-                  title={isFrench ? 'Charger cette version' : 'Load this version'}
-                  aria-label={isFrench ? 'Charger cette version' : 'Load this version'}
+                  title={t.loadVersion}
+                  aria-label={t.loadVersion}
                 >
                   <AppIcon icon={FolderOpen} size={14} />
                 </button>
@@ -1073,8 +1024,8 @@ export default function VersionManager({
                   onClick={() => handleDuplicate(v)}
                   disabled={isLoading}
                   className="p-1.5 hover:bg-status-success-subtle dark:hover:bg-emerald-950/40 text-status-success dark:text-emerald-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50"
-                  title={isFrench ? 'Dupliquer' : 'Duplicate'}
-                  aria-label={isFrench ? 'Dupliquer' : 'Duplicate'}
+                  title={t.duplicate}
+                  aria-label={t.duplicate}
                 >
                   <AppIcon icon={Copy} size={14} />
                 </button>
@@ -1086,14 +1037,10 @@ export default function VersionManager({
                     className="p-1.5 hover:bg-status-danger-subtle dark:hover:bg-rose-950/40 text-status-danger dark:text-rose-400 rounded-[var(--radius-control)] transition-colors cursor-pointer disabled:opacity-50 disabled:hover:bg-transparent disabled:cursor-not-allowed"
                     title={
                       v.isLocked
-                        ? isFrench
-                          ? 'Déverrouillez pour supprimer'
-                          : 'Unlock to delete'
-                        : isFrench
-                        ? 'Supprimer'
-                        : 'Delete'
+                        ? t.unlockToDelete
+                        : t.delete
                     }
-                    aria-label={isFrench ? 'Supprimer' : 'Delete'}
+                    aria-label={t.delete}
                   >
                     <AppIcon icon={Trash2} size={14} />
                   </button>
@@ -1124,7 +1071,7 @@ export default function VersionManager({
               onClick={() => onCloseModal?.()}
               className={MODAL_SECONDARY_BTN_CLASS}
             >
-              {isFrench ? 'Fermer' : 'Close'}
+              {t.close}
             </button>
           }
         >

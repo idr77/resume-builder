@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
+import { getTranslation } from '../../i18n/translations';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 
 const PdfStudio = lazy(() => import('../Preview/PdfStudio'));
@@ -38,13 +39,14 @@ export function PdfStudioPane({
   onGoToCoverLetterEditor,
   onNavigateWorkflow,
 }: PdfStudioPaneProps) {
+  const t = getTranslation(resumeData.language).appShell;
   return (
     <Suspense
       fallback={
         <div className="flex-1 flex flex-col items-center justify-center bg-surface-subtle dark:bg-gray-950 text-ink-muted dark:text-gray-400 gap-2.5 p-6">
           <AppIcon icon={Loader2} size={22} className="animate-spin text-accent" />
           <span className="text-xs font-medium">
-            {resumeData.language === 'fr' ? 'Chargement du studio PDF...' : 'Loading PDF studio...'}
+            {t.loadingPdfStudio}
           </span>
         </div>
       }

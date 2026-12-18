@@ -1,6 +1,7 @@
 import type { ResumeData } from '../../types/resume';
 import type { OptimizationResult } from '../../utils/atsOptimizer';
 import { NavIcon, type WorkflowNavTab } from '../Common/AppIcon';
+import { getTranslation } from '../../i18n/translations';
 import { getWorkflowNavItems } from './navItems';
 
 interface AppMobileNavProps {
@@ -16,10 +17,11 @@ export function AppMobileNav({
   onSelectWorkflowTab,
   atsResult,
 }: AppMobileNavProps) {
+  const t = getTranslation(language).appShell;
   const workflowNavItems = getWorkflowNavItems(language);
   return (
       <nav
-        aria-label={language === 'fr' ? 'Navigation mobile' : 'Mobile navigation'}
+        aria-label={t.mobileNavigation}
         className="md:hidden shrink-0 bg-surface-card/95 dark:bg-gray-900/95 backdrop-blur-sm border-t border-border-subtle dark:border-gray-800 grid grid-cols-4 z-20"
       >
         {workflowNavItems.map((item) => {

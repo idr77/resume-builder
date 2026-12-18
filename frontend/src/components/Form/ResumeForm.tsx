@@ -187,9 +187,7 @@ export default function ResumeForm({
         pushToast({
           variant: 'warning',
           message:
-            data.language === 'fr'
-              ? 'Clé API IA manquante. Allez dans les paramètres.'
-              : 'Missing AI API Key. Go to Settings.',
+            t.resumeForm.missingApiKeyToast,
         });
         return;
       }
@@ -204,12 +202,10 @@ export default function ResumeForm({
         pushToast({
           variant: 'success',
           message:
-            data.language === 'fr'
-              ? 'Compétences extraites depuis vos expériences'
-              : 'Skills extracted from your experience',
+            t.resumeForm.skillsExtractedToast,
           action: onNavigateWorkflow
             ? {
-                label: data.language === 'fr' ? 'Matching ATS' : 'ATS Matching',
+                label: t.resumeForm.atsMatching,
                 onClick: () => onNavigateWorkflow('ats'),
               }
             : undefined,
@@ -219,9 +215,7 @@ export default function ResumeForm({
       pushToast({
         variant: 'error',
         message:
-          data.language === 'fr'
-            ? 'Erreur lors de la génération des compétences.'
-            : 'Error generating skills.',
+          t.resumeForm.skillsGenError,
       });
     } finally {
       setIsGeneratingSkills(false);
@@ -229,7 +223,6 @@ export default function ResumeForm({
   };
 
   const t = getTranslation(data.language).form;
-  const isFr = data.language === 'fr';
   const selectedExp = rewriteIndex
     ? data.experience.find((e) => e.id === rewriteIndex)
     : undefined;
@@ -245,22 +238,22 @@ export default function ResumeForm({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="text-xs text-ink-muted dark:text-gray-400">
-                  {isFr ? 'Version active :' : 'Active version:'}
+                  {t.resumeForm.activeVersionPrefix}
                 </span>
                 <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate">
-                  {activeVersion?.name || (isFr ? 'CV actuel' : 'Current CV')}
+                  {activeVersion?.name || (t.resumeForm.currentCv)}
                 </span>
                 {activeVersion && activeVersion.isLocked && (
                   <AppIcon
                     icon={Lock}
                     size={12}
                     className="text-ink-muted dark:text-gray-400 shrink-0"
-                    aria-label={isFr ? 'Version verrouillée' : 'Locked version'}
+                    aria-label={t.resumeForm.lockedVersion}
                   />
                 )}
               </div>
               <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-                {isFr ? 'Modifications enregistrées automatiquement' : 'Changes automatically saved'}
+                {t.resumeForm.autoSaved}
               </p>
             </div>
           </div>
@@ -269,7 +262,7 @@ export default function ResumeForm({
             onClick={onOpenVersions}
             className="btn-press px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
           >
-            {isFr ? 'Gérer les versions' : 'Manage versions'}
+            {t.resumeForm.manageVersions}
           </button>
         </div>
       ) : (
@@ -295,7 +288,7 @@ export default function ResumeForm({
           className="btn-press flex-1 flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
         >
           <AppIcon icon={Sparkles} size={16} />
-          <span>{isFr ? 'Optimisation Globale avec IA' : 'Global AI Optimization'}</span>
+          <span>{t.resumeForm.globalOptimize}</span>
           {!canUseFeature('global_optimize') && <ProBadge />}
         </button>
         <button
@@ -304,16 +297,14 @@ export default function ResumeForm({
           className="btn-press inline-flex justify-center items-center gap-2 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
         >
           <AppIcon icon={FileText} size={16} className="text-accent" />
-          <span>{isFr ? 'Importer CV / DC (IA)' : 'Import CV / Dossier (AI)'}</span>
+          <span>{t.resumeForm.importCvDossier}</span>
         </button>
       </div>
 
       {lastDossierBackup && (
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-control)] bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200">
           <span>
-            {isFr
-              ? 'Un Dossier de compétences a été importé.'
-              : 'A Skills Dossier was imported.'}
+            {t.resumeForm.dossierImported}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             <button
@@ -323,18 +314,18 @@ export default function ResumeForm({
                 setLastDossierBackup(null);
                 pushToast({
                   variant: 'info',
-                  message: isFr ? 'Import du DC annulé.' : 'Dossier import reverted.',
+                  message: t.resumeForm.dossierReverted,
                 });
               }}
               className="btn-press px-2.5 py-1 rounded-md font-semibold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
             >
-              {isFr ? 'Annuler l’import' : 'Undo import'}
+              {t.resumeForm.undoImport}
             </button>
             <button
               type="button"
               onClick={() => setLastDossierBackup(null)}
               className="text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer"
-              aria-label={isFr ? 'Fermer' : 'Dismiss'}
+              aria-label={t.resumeForm.dismiss}
             >
               <AppIcon icon={X} size={14} />
             </button>
@@ -345,7 +336,6 @@ export default function ResumeForm({
       {/* PERSONAL INFO SECTION */}
       <PersonalInfoSection
         isSimpleMode={isSimpleMode}
-        isFr={isFr}
         t={t}
         data={data}
         openSection={openSection}
@@ -359,7 +349,6 @@ export default function ResumeForm({
 
       {/* SUMMARY SECTION */}
       <SummarySection
-        isFr={isFr}
         t={t}
         data={data}
         openSection={openSection}
@@ -371,7 +360,6 @@ export default function ResumeForm({
 
       {/* EXPERIENCE SECTION */}
       <ExperienceSection
-        isFr={isFr}
         t={t}
         data={data}
         openSection={openSection}
@@ -391,7 +379,6 @@ export default function ResumeForm({
 
       {/* EDUCATION SECTION */}
       <EducationSection
-        isFr={isFr}
         t={t}
         data={data}
         openSection={openSection}
@@ -405,7 +392,6 @@ export default function ResumeForm({
 
       {/* SKILLS & INTERESTS */}
       <SkillsSection
-        isFr={isFr}
         t={t}
         data={data}
         missingKeywords={missingKeywords}
@@ -439,7 +425,7 @@ export default function ResumeForm({
       {/* PROJECTS SECTION (Pro - Dossier de compétences) */}
       {!isSimpleMode && (
         <ProjectsSection
-          isFr={isFr}
+          t={t}
           data={data}
           openSection={openSection}
           toggleSection={toggleSection}
@@ -458,10 +444,10 @@ export default function ResumeForm({
           onChange({ ...data, ...newData });
           pushToast({
             variant: 'success',
-            message: isFr ? 'Optimisation IA appliquée au CV' : 'AI optimization applied to CV',
+            message: t.resumeForm.optimizeApplied,
             action: onNavigateWorkflow
               ? {
-                  label: isFr ? 'Aperçu PDF' : 'PDF Preview',
+                  label: t.resumeForm.pdfPreview,
                   onClick: () => onNavigateWorkflow('preview'),
                 }
               : undefined,
@@ -528,14 +514,10 @@ export default function ResumeForm({
           pushToast({
             variant: 'success',
             message: isJsonImport
-              ? isFr
-                ? 'CV JSON importé avec succès.'
-                : 'JSON CV imported successfully.'
-              : isFr
-                ? `CV / Dossier importé via l'IA (${totalChanges} élément(s) mis à jour ou ajouté(s)).`
-                : `CV / Dossier imported via AI (${totalChanges} item(s) updated or added).`,
+              ? t.resumeForm.jsonImported
+              : t.resumeForm.cvDossierImported.replace('{count}', String(totalChanges)),
             action: {
-              label: isFr ? 'Annuler' : 'Undo',
+              label: t.resumeForm.undo,
               onClick: () => onChange(previousResume),
             },
           });

@@ -1,5 +1,6 @@
 import type { ResumeData } from '../../types/resume';
 import type { WorkflowNavTab } from '../Common/AppIcon';
+import { getTranslation } from '../../i18n/translations';
 
 export interface WorkflowNavItem {
   id: WorkflowNavTab;
@@ -12,27 +13,28 @@ export interface WorkflowNavItem {
  * Construit les libellés localisés des 4 onglets du workspace (desktop & mobile).
  */
 export function getWorkflowNavItems(language: ResumeData['language']): WorkflowNavItem[] {
+  const t = getTranslation(language).appShell;
   return [
     {
       id: 'editor',
-      desktopLabel: language === 'fr' ? 'Éditeur CV' : 'CV Editor',
-      mobileLabel: language === 'fr' ? 'Éditeur' : 'Editor',
+      desktopLabel: t.navEditorDesktop,
+      mobileLabel: t.navEditorMobile,
     },
     {
       id: 'ats',
-      desktopLabel: language === 'fr' ? 'Matching ATS' : 'ATS Matching',
+      desktopLabel: t.navAtsDesktop,
       mobileLabel: 'ATS',
       showScoreBadge: true,
     },
     {
       id: 'preview',
-      desktopLabel: language === 'fr' ? 'Aperçu & Export' : 'Preview & Export',
-      mobileLabel: language === 'fr' ? 'Aperçu' : 'Preview',
+      desktopLabel: t.navPreviewDesktop,
+      mobileLabel: t.navPreviewMobile,
     },
     {
       id: 'tracker',
-      desktopLabel: language === 'fr' ? 'Candidatures' : 'Tracker',
-      mobileLabel: language === 'fr' ? 'Candidatures' : 'Tracker',
+      desktopLabel: t.navTrackerMobile,
+      mobileLabel: t.navTrackerMobile,
     },
   ];
 }

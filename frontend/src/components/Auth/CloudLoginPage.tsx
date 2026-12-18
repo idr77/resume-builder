@@ -66,8 +66,9 @@ export default function CloudLoginPage({
   const [isTokenValidated, setIsTokenValidated] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isFr = language === 'fr';
   const tAuth = getTranslation(language).cloudAuth;
+  const t = getTranslation(language).auth;
+  const tCommon = getTranslation(language).common;
 
   useEffect(() => {
     const trimmed = initialResetToken.trim();
@@ -93,9 +94,7 @@ export default function CloudLoginPage({
             setIsTokenValidated(false);
             setError(
               res.error ||
-                (isFr
-                  ? 'Ce jeton de réinitialisation est invalide ou expiré.'
-                  : 'This reset token is invalid or has expired.')
+                (getTranslation(language).auth.tokenInvalidOrExpired)
             );
           }
         })
@@ -115,7 +114,7 @@ export default function CloudLoginPage({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [initialResetToken, isFr]);
+  }, [initialResetToken, language]);
 
   const switchMode = (nextMode: CloudAuthMode) => {
     setAuthMode(nextMode);
@@ -143,9 +142,7 @@ export default function CloudLoginPage({
       } catch (err: unknown) {
         setError(
           (err instanceof Error ? err.message : null) ||
-            (isFr
-              ? "Impossible d'envoyer la demande de réinitialisation."
-              : 'Could not send password reset request.')
+            (t.forgotRequestFailed)
         );
       } finally {
         setIsSubmitting(false);
@@ -183,9 +180,7 @@ export default function CloudLoginPage({
       } catch (err: unknown) {
         setError(
           (err instanceof Error ? err.message : null) ||
-            (isFr
-              ? 'Ce jeton de réinitialisation est invalide ou expiré.'
-              : 'This reset token is invalid or has expired.')
+            (t.tokenInvalidOrExpired)
         );
       } finally {
         setIsSubmitting(false);
@@ -209,7 +204,7 @@ export default function CloudLoginPage({
     } catch (err: unknown) {
       setError(
         (err instanceof Error ? err.message : null) ||
-          (isFr ? "Une erreur s'est produite lors de l'authentification." : 'Authentication failed.')
+          (t.authFailed)
       );
     } finally {
       setIsSubmitting(false);
@@ -220,17 +215,15 @@ export default function CloudLoginPage({
     if (authMode === 'forgot') return tAuth.forgotTitle;
     if (authMode === 'reset') return tAuth.resetTitle;
     if (authMode === 'signup') {
-      return isFr ? 'Créer votre compte Cloud' : 'Create your Cloud account';
+      return t.signupTitle;
     }
-    return isFr ? 'Connexion à votre espace' : 'Sign in to your workspace';
+    return t.loginTitle;
   };
 
   const renderHeaderSubtitle = () => {
     if (authMode === 'forgot') return tAuth.forgotSubtitle;
     if (authMode === 'reset') return tAuth.resetSubtitle;
-    return isFr
-      ? 'Retrouvez et synchronisez tous vos CV et candidatures en sécurité sur votre serveur.'
-      : 'Access and synchronize all your resumes and job applications securely on your server.';
+    return t.loginSubtitle;
   };
 
   return (
@@ -255,8 +248,8 @@ export default function CloudLoginPage({
             type="button"
             onClick={onToggleTheme}
             className="h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
-            title={isFr ? 'Changer de thème' : 'Switch Theme'}
-            aria-label={isFr ? 'Changer de thème' : 'Switch Theme'}
+            title={tCommon.switchTheme}
+            aria-label={tCommon.switchTheme}
           >
             <AppIcon icon={theme === 'light' ? Moon : Sun} size={16} />
           </button>
@@ -264,7 +257,7 @@ export default function CloudLoginPage({
           <div
             className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 p-0.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-700/80 text-[11px]"
             role="group"
-            aria-label={isFr ? 'Langue de l’interface' : 'Interface language'}
+            aria-label={tCommon.interfaceLanguage}
           >
             <button
               type="button"
@@ -309,7 +302,7 @@ export default function CloudLoginPage({
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-status-success-subtle dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 text-status-success dark:text-emerald-300 text-[11px] font-medium">
               <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-status-success" />
               <span>
-                {isFr ? 'Serveur Cloud PostgreSQL détecté' : 'Cloud PostgreSQL Server Detected'}
+                {t.cloudDetected}
               </span>
             </div>
 
@@ -335,7 +328,7 @@ export default function CloudLoginPage({
                       : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
                   }`}
                 >
-                  {isFr ? 'Se connecter' : 'Sign In'}
+                  {t.signIn}
                 </button>
                 <button
                   type="button"
@@ -347,7 +340,7 @@ export default function CloudLoginPage({
                       : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 font-medium'
                   }`}
                 >
-                  {isFr ? 'Créer un compte' : 'Sign Up'}
+                  {t.signUp}
                 </button>
               </div>
             )}
@@ -401,7 +394,7 @@ export default function CloudLoginPage({
                           onClick: () => switchMode('forgot'),
                         }
                       : {
-                          label: isFr ? 'Continuer hors-ligne' : 'Continue offline',
+                          label: t.continueOffline,
                           icon: HardDrive,
                           onClick: onContinueOffline,
                         }
@@ -449,7 +442,7 @@ export default function CloudLoginPage({
                       htmlFor="cloud-forgot-email"
                       className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
                     >
-                      {isFr ? 'Adresse e-mail' : 'Email address'}
+                      {t.emailAddress}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
@@ -518,7 +511,7 @@ export default function CloudLoginPage({
                       {isTokenValidated && !error && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-status-success dark:text-emerald-400">
                           <AppIcon icon={CheckCircle2} size={12} />
-                          <span>{isFr ? 'Jeton valide' : 'Token verified'}</span>
+                          <span>{t.tokenVerified}</span>
                         </span>
                       )}
                     </div>
@@ -630,7 +623,7 @@ export default function CloudLoginPage({
                       htmlFor="cloud-login-email"
                       className="block text-xs font-medium text-ink-secondary dark:text-gray-300 mb-1.5"
                     >
-                      {isFr ? 'Adresse e-mail' : 'Email address'}
+                      {t.emailAddress}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
@@ -655,7 +648,7 @@ export default function CloudLoginPage({
                         htmlFor="cloud-login-password"
                         className="block text-xs font-medium text-ink-secondary dark:text-gray-300"
                       >
-                        {isFr ? 'Mot de passe' : 'Password'}
+                        {t.password}
                       </label>
                       {authMode === 'login' && (
                         <button
@@ -699,18 +692,14 @@ export default function CloudLoginPage({
                   {isSubmitting ? (
                     <>
                       <AppIcon icon={Loader2} size={16} className="animate-spin" />
-                      <span>{isFr ? 'Authentification...' : 'Authenticating...'}</span>
+                      <span>{t.authenticating}</span>
                     </>
                   ) : (
                     <>
                       <span>
                         {authMode === 'login'
-                          ? isFr
-                            ? 'Se connecter'
-                            : 'Sign In'
-                          : isFr
-                          ? 'Créer mon compte'
-                          : 'Create Account'}
+                          ? t.signIn
+                          : t.createAccount}
                       </span>
                       <AppIcon icon={ArrowRight} size={15} />
                     </>
@@ -723,9 +712,7 @@ export default function CloudLoginPage({
               <div className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted dark:text-gray-400">
                 <AppIcon icon={ShieldCheck} size={14} className="text-status-success shrink-0" />
                 <span>
-                  {isFr
-                    ? 'Authentification JWT sécurisée & sauvegarde PostgreSQL'
-                    : 'Secure JWT authentication & PostgreSQL persistence'}
+                  {t.secureJwt}
                 </span>
               </div>
 
@@ -736,9 +723,7 @@ export default function CloudLoginPage({
               >
                 <AppIcon icon={HardDrive} size={14} className="text-ink-muted dark:text-gray-400 shrink-0" />
                 <span>
-                  {isFr
-                    ? 'Continuer hors-ligne (Stockage navigateur uniquement)'
-                    : 'Continue offline (Browser storage only)'}
+                  {t.continueOfflineStorage}
                 </span>
               </button>
             </div>

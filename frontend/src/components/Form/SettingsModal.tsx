@@ -142,16 +142,14 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     try {
       const { url } = await apiService.createPortalSession();
       if (url) {
-        window.location.href = url;
+        window.location.assign(url);
       }
     } catch (err: unknown) {
       pushToast({
         variant: 'error',
         message:
           (err instanceof Error ? err.message : null) ||
-          (language === 'fr'
-            ? 'Impossible d’ouvrir le portail de facturation.'
-            : 'Could not open billing portal.'),
+          (tSettings.billingPortalError),
       });
       setIsOpeningPortal(false);
     }
@@ -207,6 +205,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   }, [isOpen]);
 
   const t = getTranslation(language).modal;
+  const tSettings = getTranslation(language).form.settings;
+  const tUiMode = getTranslation(language).uiMode;
 
   const handleSave = async () => {
     LLM_PROVIDER_IDS.forEach((provider) => {
@@ -237,7 +237,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     }
     pushToast({
       variant: 'success',
-      message: language === 'fr' ? 'Paramètres enregistrés' : 'Settings saved',
+      message: tSettings.settingsSaved,
     });
     onClose();
   };
@@ -303,9 +303,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       pushToast({
         variant: 'success',
         message:
-          language === 'fr'
-            ? 'Données synchronisées avec le Cloud Postgres'
-            : 'Data synchronized with PostgreSQL Cloud',
+          tSettings.syncedCloud,
       });
 
       calculateStorageSizes();
@@ -349,7 +347,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     URL.revokeObjectURL(url);
     pushToast({
       variant: 'success',
-      message: language === 'fr' ? 'Sauvegarde complète exportée' : 'Full backup exported',
+      message: tSettings.backupExported,
     });
   };
 
@@ -367,16 +365,14 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       URL.revokeObjectURL(url);
       pushToast({
         variant: 'success',
-        message: language === 'fr' ? 'Données du compte exportées' : 'Account data exported',
+        message: tSettings.accountExported,
       });
     } catch (err: unknown) {
       pushToast({
         variant: 'error',
         message:
           (err instanceof Error ? err.message : null) ||
-          (language === 'fr'
-            ? "Impossible d'exporter les données du compte."
-            : 'Could not export account data.'),
+          (tSettings.exportAccountFailed),
       });
     } finally {
       setIsExportingAccount(false);
@@ -400,9 +396,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     e.preventDefault();
     if (!deletePassword) {
       setDeleteAccountError(
-        language === 'fr'
-          ? 'Saisissez votre mot de passe pour confirmer.'
-          : 'Enter your password to confirm.'
+        tSettings.enterPasswordConfirm
       );
       return;
     }
@@ -416,7 +410,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setAuthEmail('');
       pushToast({
         variant: 'success',
-        message: language === 'fr' ? 'Compte supprimé définitivement' : 'Account permanently deleted',
+        message: tSettings.accountDeleted,
       });
       setTimeout(() => {
         window.location.reload();
@@ -424,7 +418,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     } catch (err: unknown) {
       setDeleteAccountError(
         (err instanceof Error ? err.message : null) ||
-          (language === 'fr' ? 'Impossible de supprimer le compte.' : 'Could not delete account.')
+          (tSettings.deleteAccountFailed)
       );
       setIsDeletingAccount(false);
     }
@@ -440,9 +434,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         const parsed = JSON.parse(event.target?.result as string);
         if (!parsed || typeof parsed !== 'object') {
           throw new Error(
-            language === 'fr'
-              ? 'Le fichier sélectionné n’est pas une sauvegarde JSON valide.'
-              : 'The selected file is not a valid JSON backup.'
+            tSettings.invalidBackup
           );
         }
         if (Array.isArray(parsed.ats_resumes_history)) {
@@ -515,13 +507,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         pushToast({
           variant: 'success',
           message:
-            language === 'fr'
-              ? isServerOnline && isLoggedIn
-                ? 'Sauvegarde importée et synchronisée avec le Cloud'
-                : 'Sauvegarde locale restaurée avec succès'
-              : isServerOnline && isLoggedIn
-              ? 'Backup imported and synchronized with Cloud'
-              : 'Local backup restored successfully',
+            isServerOnline && isLoggedIn
+              ? tSettings.backupImportedCloud
+              : tSettings.backupImportedLocal,
         });
         setTimeout(() => {
           window.location.reload();
@@ -529,9 +517,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       } catch (err: unknown) {
         setBackupError(
           (err instanceof Error ? err.message : null) ||
-            (language === 'fr'
-              ? "Impossible de lire ce fichier de sauvegarde JSON."
-              : 'Could not read this JSON backup file.')
+            (tSettings.backupReadFailed)
         );
       }
     };
@@ -551,9 +537,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     pushToast({
       variant: 'warning',
       message:
-        language === 'fr'
-          ? 'Données locales réinitialisées'
-          : 'Local data cleared',
+        tSettings.localDataCleared,
     });
     setTimeout(() => {
       window.location.reload();
@@ -565,7 +549,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={language === 'fr' ? 'Paramètres & Synchronisation' : 'Settings & Cloud Sync'}
+      title={tSettings.title}
       icon={Settings}
       size="md"
       language={language}
@@ -576,7 +560,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             {t.cancel}
           </button>
           <button type="button" onClick={handleSave} className={MODAL_PRIMARY_BTN_CLASS}>
-            {language === 'fr' ? 'Enregistrer' : 'Save'}
+            {tSettings.save}
           </button>
         </>
       }
@@ -586,16 +570,12 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
             <AppIcon icon={Settings} size={14} className="text-accent" />
-            <span>{language === 'fr' ? 'Mode d’interface' : 'Interface Mode'}</span>
+            <span>{tSettings.interfaceMode}</span>
           </h4>
           <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
             {uiMode === 'simple'
-              ? language === 'fr'
-                ? 'Simplifié'
-                : 'Simple'
-              : language === 'fr'
-              ? 'Avancé'
-              : 'Advanced'}
+              ? tUiMode.simple
+              : tUiMode.advanced}
           </span>
         </div>
 
@@ -614,12 +594,10 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             }`}
           >
             <div className="font-semibold text-ink-primary dark:text-gray-100">
-              {language === 'fr' ? 'Mode Simplifié' : 'Simple Mode'}
+              {tSettings.simpleModeTitle}
             </div>
             <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
-              {language === 'fr'
-                ? 'Essentiel : CV, matching rapide, export et suivi de base.'
-                : 'Essential flow: CV, quick matching, export and basic tracking.'}
+              {tSettings.simpleModeDesc}
             </p>
           </button>
 
@@ -637,12 +615,10 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             }`}
           >
             <div className="font-semibold text-ink-primary dark:text-gray-100">
-              {language === 'fr' ? 'Mode Avancé' : 'Advanced Mode'}
+              {tSettings.advancedModeTitle}
             </div>
             <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
-              {language === 'fr'
-                ? 'Tous les diagnostics ATS, filtres et réglages détaillés.'
-                : 'Full ATS diagnostics, tracker filters and detailed settings.'}
+              {tSettings.advancedModeDesc}
             </p>
           </button>
         </div>
@@ -652,19 +628,17 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       <div className="border-b border-border-subtle dark:border-gray-800 pb-5">
         <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider mb-3 flex items-center gap-1.5">
           <AppIcon icon={Cloud} size={14} className="text-accent" />
-          <span>{language === 'fr' ? 'Connexion Serveur Cloud' : 'Cloud Server Connection'}</span>
+          <span>{tSettings.cloudConnection}</span>
         </h4>
 
         {!isServerOnline ? (
           <div className="p-3 bg-status-danger-subtle/60 dark:bg-rose-950/25 text-status-danger dark:text-rose-300 border border-status-danger/25 dark:border-rose-900/50 rounded-[var(--radius-card)] text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-semibold">
               <AppIcon icon={CloudOff} size={14} />
-              <span>{language === 'fr' ? 'Mode local (Hors ligne)' : 'Local Mode (Offline)'}</span>
+              <span>{tSettings.localModeOffline}</span>
             </div>
             <p className="leading-relaxed">
-              {language === 'fr'
-                ? "Le serveur backend n'a pas été détecté. L'application utilise votre stockage local. Lancez le serveur avec docker-compose pour activer les fonctionnalités Cloud."
-                : 'The backend server was not detected. The application is running in local mode. Start the server using docker-compose to unlock Cloud features.'}
+              {tSettings.localModeDesc}
             </p>
           </div>
         ) : (
@@ -674,7 +648,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AppIcon icon={CheckCircle} size={14} className="text-status-success dark:text-emerald-400" />
-                    <span>{language === 'fr' ? 'Connecté au Cloud' : 'Connected to Cloud'}</span>
+                    <span>{tSettings.connectedCloud}</span>
                   </div>
                   <button
                     type="button"
@@ -682,7 +656,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                     className="inline-flex items-center gap-1 text-[11px] bg-surface-card dark:bg-gray-800 text-ink-secondary dark:text-gray-200 border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-750 px-2.5 py-1 rounded-[var(--radius-control)] transition-colors cursor-pointer"
                   >
                     <AppIcon icon={LogOut} size={12} />
-                    <span>{language === 'fr' ? 'Déconnexion' : 'Log Out'}</span>
+                    <span>{tSettings.logout}</span>
                   </button>
                 </div>
                 <p className="font-semibold text-ink-primary dark:text-gray-100">{authEmail}</p>
@@ -696,15 +670,13 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                   {isSyncing ? (
                     <>
                       <AppIcon icon={Loader2} size={13} className="animate-spin" />
-                      <span>{language === 'fr' ? 'Synchronisation...' : 'Syncing...'}</span>
+                      <span>{tSettings.syncing}</span>
                     </>
                   ) : (
                     <>
                       <AppIcon icon={RefreshCw} size={13} />
                       <span>
-                        {language === 'fr'
-                          ? 'Exporter mes données locales vers le Cloud'
-                          : 'Import local data to Cloud DB'}
+                        {tSettings.importLocalData}
                       </span>
                     </>
                   )}
@@ -743,7 +715,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                         : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
                     }`}
                   >
-                    {language === 'fr' ? 'Se connecter' : 'Sign In'}
+                    {tSettings.signIn}
                   </button>
                   <button
                     type="button"
@@ -757,7 +729,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                         : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
                     }`}
                   >
-                    {language === 'fr' ? 'Créer un compte' : 'Sign Up'}
+                    {tSettings.signUp}
                   </button>
                 </div>
 
@@ -788,7 +760,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={language === 'fr' ? 'Mot de passe' : 'Password'}
+                    placeholder={tSettings.passwordPlaceholder}
                     required
                     className={MODAL_INPUT_CLASS}
                   />
@@ -802,12 +774,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                   {isAuthenticating && <AppIcon icon={Loader2} size={13} className="animate-spin" />}
                   <span>
                     {authMode === 'login'
-                      ? language === 'fr'
-                        ? 'Se Connecter'
-                        : 'Connect'
-                      : language === 'fr'
-                      ? 'Créer mon Compte'
-                      : 'Register Account'}
+                      ? tSettings.connect
+                      : tSettings.registerAccount}
                   </span>
                 </button>
               </form>
@@ -827,7 +795,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 className={isPro ? 'text-amber-500 shrink-0' : 'text-ink-muted dark:text-gray-400 shrink-0'}
               />
               <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100">
-                {language === 'fr' ? 'Abonnement & Crédits IA' : 'Subscription & AI Credits'}
+                {tSettings.subscriptionCredits}
               </h3>
             </div>
             <span
@@ -839,20 +807,16 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             >
               {entitlements.planTier === 'PRO'
                 ? entitlements.grantedByAdmin
-                  ? language === 'fr'
-                    ? 'PRO (Offert)'
-                    : 'PRO (Complimentary)'
+                  ? tSettings.proComplimentary
                   : 'PRO'
-                : language === 'fr'
-                  ? 'GRATUIT'
-                  : 'FREE'}
+                : tSettings.freeUpper}
             </span>
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
               <span className="text-ink-secondary dark:text-gray-300">
-                {language === 'fr' ? 'Solde de jetons IA serveur' : 'Server AI token balance'}
+                {tSettings.tokenBalance}
               </span>
               <span className="font-mono font-medium text-ink-primary dark:text-gray-100">
                 {entitlements.tokenBalance.toLocaleString()} / {entitlements.monthlyTokenLimit.toLocaleString()}
@@ -883,7 +847,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 className={MODAL_PRIMARY_BTN_CLASS}
               >
                 <AppIcon icon={Crown} size={14} />
-                <span>{language === 'fr' ? 'Passer à Pro' : 'Upgrade to Pro'}</span>
+                <span>{tSettings.upgradeToPro}</span>
               </button>
             )}
             {isPro && stripeConfigured && !entitlements.grantedByAdmin && (
@@ -898,7 +862,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 ) : (
                   <AppIcon icon={ExternalLink} size={14} />
                 )}
-                <span>{language === 'fr' ? 'Gérer mon abonnement' : 'Manage subscription'}</span>
+                <span>{tSettings.manageSubscription}</span>
               </button>
             )}
           </div>
@@ -910,9 +874,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
           <AppIcon icon={Cloud} size={14} className="text-accent" />
           <span>
-            {language === 'fr'
-              ? 'Compte & données personnelles (RGPD)'
-              : 'Account & Personal Data (GDPR)'}
+            {tSettings.accountPersonalData}
           </span>
         </h4>
 
@@ -932,12 +894,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 )}
                 <span>
                   {isExportingAccount
-                    ? language === 'fr'
-                      ? 'Export en cours...'
-                      : 'Exporting...'
-                    : language === 'fr'
-                      ? 'Exporter mes données'
-                      : 'Export my data'}
+                    ? tSettings.exporting
+                    : tSettings.exportMyData}
                 </span>
               </button>
               <button
@@ -946,20 +904,16 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 className="btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border border-status-danger/30 dark:border-rose-900/60 bg-status-danger-subtle/70 hover:bg-status-danger-subtle dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-status-danger dark:text-rose-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-status-danger"
               >
                 <AppIcon icon={Trash2} size={14} />
-                <span>{language === 'fr' ? 'Supprimer mon compte' : 'Delete my account'}</span>
+                <span>{tSettings.deleteMyAccount}</span>
               </button>
             </div>
             <p className="text-[11px] text-ink-muted dark:text-gray-400 leading-relaxed">
-              {language === 'fr'
-                ? 'Exportez toutes vos données Cloud au format JSON ou supprimez définitivement votre compte et ses données associées.'
-                : 'Export all your Cloud data as JSON or permanently delete your account and its related data.'}
+              {tSettings.gdprExportDesc}
             </p>
           </>
         ) : (
           <p className="text-xs text-ink-muted dark:text-gray-400 leading-relaxed">
-            {language === 'fr'
-              ? "L'export RGPD et la suppression de compte nécessitent un compte Cloud connecté. En mode local/hors-ligne, vos données restent dans votre navigateur : gérez-les avec l'export/import de sauvegarde JSON ci-dessous."
-              : 'GDPR export and account deletion require a connected Cloud account. In local/offline mode, your data stays in your browser: manage it with the JSON backup export/import below.'}
+            {tSettings.gdprOfflineDesc}
           </p>
         )}
       </div>
@@ -977,7 +931,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       {/* Section: AI Provider Selection */}
       <div>
         <label className={MODAL_LABEL_CLASS}>
-          {language === 'fr' ? 'Fournisseur IA' : 'AI Provider'}
+          {tSettings.aiProvider}
         </label>
         <div className="grid grid-cols-2 gap-2">
           {LLM_PROVIDER_IDS.map((providerId) => {
@@ -1008,9 +962,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-1 leading-snug">
                   {info.shortName}
                   {hasKey
-                    ? language === 'fr'
-                      ? ' · clé configurée'
-                      : ' · key configured'
+                    ? tSettings.keyConfigured
                     : ''}
                 </p>
               </button>
@@ -1032,7 +984,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         {providerInfo.configurableBaseUrl && (
           <div className="mt-3">
             <label className={MODAL_LABEL_CLASS}>
-              {language === 'fr' ? 'URL de base (compatible OpenAI)' : 'Base URL (OpenAI-compatible)'}
+              {tSettings.baseUrl}
             </label>
             <input
               type="text"
@@ -1044,9 +996,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           </div>
         )}
         <p className="text-caption text-ink-muted dark:text-gray-400 mt-2 leading-relaxed">
-          {language === 'fr'
-            ? 'Votre clé est stockée localement dans votre navigateur. En mode Cloud, vous pouvez également enregistrer une clé personnelle chiffrée par fournisseur ou consommer le crédit de jetons du serveur.'
-            : 'Your key is stored locally in your browser. In Cloud mode, you can also save an encrypted personal key per provider or consume token credits on the server.'}
+          {tSettings.keyStorageDesc}
         </p>
       </div>
 
@@ -1055,13 +1005,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         <div className="flex items-center justify-between gap-2">
           <label className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
             <AppIcon icon={Cpu} size={14} className="text-accent" />
-            <span>{language === 'fr' ? `Modèle IA (${providerInfo.name})` : `AI Model (${providerInfo.name})`}</span>
+            <span>{tSettings.aiModel.replace('{name}', providerInfo.name)}</span>
           </label>
           <span className="text-[11px] font-mono text-ink-muted dark:text-gray-400">
             {currentDraft.isCustomModel
-              ? language === 'fr'
-                ? 'Modèle libre'
-                : 'Custom model'
+              ? tSettings.customModel
               : currentDraft.selectedModel}
           </span>
         </div>
@@ -1121,9 +1069,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             >
               <AppIcon icon={Sparkles} size={12} />
               <span>
-                {language === 'fr'
-                  ? 'Spécifier un identifiant de modèle personnalisé'
-                  : 'Specify custom model ID'}
+                {tSettings.specifyCustomModel}
               </span>
             </button>
             {currentDraft.isCustomModel && (
@@ -1143,12 +1089,12 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       <div className="border-t border-border-subtle dark:border-gray-800 pt-4 space-y-3">
         <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
           <AppIcon icon={Database} size={13} className="text-ink-muted dark:text-gray-400" />
-          <span>{language === 'fr' ? 'Gestion du Stockage Local' : 'Local Storage Management'}</span>
+          <span>{tSettings.localStorageManagement}</span>
         </h4>
 
         <div className="space-y-2">
           <div className="flex justify-between text-xs text-ink-muted dark:text-gray-400">
-            <span>{language === 'fr' ? 'Utilisation totale :' : 'Total Usage:'}</span>
+            <span>{tSettings.totalUsage}</span>
             <span className="font-semibold text-ink-primary dark:text-gray-200">
               {storageSize.toFixed(1)} KB / 5120 KB ({((storageSize / 5120) * 100).toFixed(1)}%)
             </span>
@@ -1172,7 +1118,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="p-2.5 bg-surface-subtle/60 dark:bg-gray-950 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 text-center">
               <span className="block text-[10px] text-ink-muted dark:text-gray-400 uppercase font-semibold tracking-wider">
-                {language === 'fr' ? 'Historique CV' : 'CV History'}
+                {tSettings.cvHistory}
               </span>
               <span className="text-xs font-semibold text-ink-primary dark:text-gray-200">
                 {historySize.toFixed(1)} KB
@@ -1180,7 +1126,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             </div>
             <div className="p-2.5 bg-surface-subtle/60 dark:bg-gray-950 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 text-center">
               <span className="block text-[10px] text-ink-muted dark:text-gray-400 uppercase font-semibold tracking-wider">
-                {language === 'fr' ? 'Candidatures' : 'Tracker'}
+                {tSettings.tracker}
               </span>
               <span className="text-xs font-semibold text-ink-primary dark:text-gray-200">
                 {trackerSize.toFixed(1)} KB
@@ -1190,9 +1136,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         </div>
 
         <p className="text-[11px] text-ink-muted dark:text-gray-400 leading-relaxed">
-          {language === 'fr'
-            ? "L'application sauvegarde localement vos CV si vous n'êtes pas connecté. Si le quota local est dépassé, les anciennes versions locales seront élaguées."
-            : 'The application backs up CVs locally if not logged in. If local quota is exceeded, older local versions will be automatically pruned.'}
+          {tSettings.localBackupDesc}
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -1201,24 +1145,20 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             onClick={handleExportFullBackup}
             className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/40 dark:hover:bg-indigo-950/70 text-accent dark:text-indigo-300 rounded-[var(--radius-control)] text-xs font-semibold border border-accent-border dark:border-indigo-800/70 transition-colors cursor-pointer"
             title={
-              language === 'fr'
-                ? 'Exporter tout le localStorage dans un fichier JSON'
-                : 'Export all localStorage to a JSON file'
+              tSettings.exportBackupTitle
             }
           >
             <AppIcon icon={Download} size={14} />
-            <span>{language === 'fr' ? 'Exporter Backup' : 'Export Backup'}</span>
+            <span>{tSettings.exportBackup}</span>
           </button>
           <label
             className="flex items-center justify-center gap-1.5 py-2 px-2.5 bg-status-success-subtle/70 hover:bg-status-success-subtle dark:bg-emerald-950/40 dark:hover:bg-emerald-950/70 text-status-success dark:text-emerald-300 rounded-[var(--radius-control)] text-xs font-semibold border border-status-success/30 dark:border-emerald-800/70 transition-colors cursor-pointer"
             title={
-              language === 'fr'
-                ? 'Restaurer un fichier de backup JSON (et synchroniser au Cloud si connecté)'
-                : 'Restore a JSON backup file (and sync to Cloud if connected)'
+              tSettings.importBackupTitle
             }
           >
             <AppIcon icon={Upload} size={14} />
-            <span>{language === 'fr' ? 'Importer Backup' : 'Import Backup'}</span>
+            <span>{tSettings.importBackup}</span>
             <input type="file" accept=".json" onChange={handleImportFullBackup} className="hidden" />
           </label>
         </div>
@@ -1240,13 +1180,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         {confirmClearAll ? (
           <div
             role="alertdialog"
-            aria-label={language === 'fr' ? 'Confirmer la réinitialisation' : 'Confirm data reset'}
+            aria-label={tSettings.confirmReset}
             className="anim-section-enter p-3.5 rounded-[var(--radius-card)] bg-status-danger-subtle/70 dark:bg-rose-950/35 border border-status-danger/30 dark:border-rose-900/60 space-y-2.5"
           >
             <p className="text-xs font-medium text-status-danger dark:text-rose-200 leading-relaxed">
-              {language === 'fr'
-                ? 'Cette action supprimera définitivement toutes vos données locales (CV, candidatures, clé API) et fermera votre session.'
-                : 'This will permanently delete all local data (resumes, applications, API key) and sign you out.'}
+              {tSettings.clearAllWarning}
             </p>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -1254,14 +1192,14 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
                 onClick={() => setConfirmClearAll(false)}
                 className={MODAL_SECONDARY_BTN_CLASS}
               >
-                {language === 'fr' ? 'Annuler' : 'Cancel'}
+                {tSettings.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmClearAllData}
                 className="px-3 py-1.5 rounded-[var(--radius-control)] bg-status-danger hover:opacity-90 text-white text-xs font-semibold transition-opacity cursor-pointer"
               >
-                {language === 'fr' ? 'Confirmer la suppression' : 'Confirm delete all'}
+                {tSettings.confirmDeleteAll}
               </button>
             </div>
           </div>
@@ -1272,7 +1210,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             className="w-full flex items-center justify-center gap-2 py-2 px-3 bg-status-danger-subtle/70 hover:bg-status-danger-subtle dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-status-danger dark:text-rose-300 rounded-[var(--radius-control)] text-xs font-semibold border border-status-danger/30 dark:border-rose-900/60 transition-colors cursor-pointer"
           >
             <AppIcon icon={Trash2} size={14} />
-            <span>{language === 'fr' ? 'Effacer toutes les données' : 'Clear All Data'}</span>
+            <span>{tSettings.clearAllData}</span>
           </button>
         )}
       </div>
@@ -1281,7 +1219,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       isOpen={isDeleteAccountOpen}
       onClose={closeDeleteAccountModal}
       closeDisabled={isDeletingAccount}
-      title={language === 'fr' ? 'Supprimer mon compte' : 'Delete my account'}
+      title={tSettings.deleteMyAccount}
       icon={Trash2}
       iconClassName="text-status-danger shrink-0"
       size="md"
@@ -1290,19 +1228,15 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       <form onSubmit={handleConfirmDeleteAccount} className="space-y-4">
         <div className="p-3 rounded-[var(--radius-card)] bg-status-danger-subtle/70 dark:bg-rose-950/35 border border-status-danger/30 dark:border-rose-900/60 text-xs text-status-danger dark:text-rose-200 leading-relaxed space-y-1.5">
           <p className="font-semibold">
-            {language === 'fr'
-              ? 'Action définitive et irréversible.'
-              : 'This action is permanent and irreversible.'}
+            {tSettings.deleteIrreversible}
           </p>
           <p>
-            {language === 'fr'
-              ? "Toutes les données Cloud de votre compte seront supprimées : versions de CV, candidatures et étapes d'entretien, suivi de carrière, sessions et messages du chat IA, clés API enregistrées, quotas et historique d'usage. Vous serez déconnecté immédiatement. Vos données locales dans ce navigateur ne sont pas supprimées automatiquement."
-              : 'All Cloud data linked to your account will be deleted: CV versions, applications and interview steps, career tracking, AI chat sessions and messages, saved API keys, quotas and usage history. You will be signed out immediately. Local data in this browser is not automatically removed.'}
+            {tSettings.deleteAccountDetails}
           </p>
         </div>
         <div>
           <label className={MODAL_LABEL_CLASS} htmlFor="delete-account-password">
-            {language === 'fr' ? 'Mot de passe actuel' : 'Current password'}
+            {tSettings.currentPassword}
           </label>
           <input
             id="delete-account-password"
@@ -1310,7 +1244,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             value={deletePassword}
             onChange={(e) => setDeletePassword(e.target.value)}
             className={MODAL_INPUT_CLASS}
-            placeholder={language === 'fr' ? 'Saisissez votre mot de passe' : 'Enter your password'}
+            placeholder={tSettings.enterPassword}
             autoComplete="current-password"
             disabled={isDeletingAccount}
           />
@@ -1327,7 +1261,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             disabled={isDeletingAccount}
             className={MODAL_SECONDARY_BTN_CLASS}
           >
-            {language === 'fr' ? 'Annuler' : 'Cancel'}
+            {tSettings.cancel}
           </button>
           <button
             type="submit"
@@ -1337,12 +1271,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             {isDeletingAccount && <AppIcon icon={Loader2} size={14} className="animate-spin" />}
             <span>
               {isDeletingAccount
-                ? language === 'fr'
-                  ? 'Suppression...'
-                  : 'Deleting...'
-                : language === 'fr'
-                  ? 'Supprimer définitivement'
-                  : 'Delete permanently'}
+                ? tSettings.deleting
+                : tSettings.deletePermanently}
             </span>
           </button>
         </div>

@@ -150,3 +150,9 @@ flowchart LR
 * **`AIChatWidget.tsx`** conserve sa signature et son export par défaut et délègue le rendu à `frontend/src/components/Chat/widget/` (`ChatToolbar`, `ChatMessageList`, `ChatInputArea`) ainsi que la logique de pièces jointes (`useChatAttachments`) et la construction des suggestions/contexte (`chatSuggestions.ts`).
 * **`App.tsx`** conserve son export par défaut, l'ordre et les dépendances de ses effets ainsi que le chargement paresseux de `PdfStudio` (`PdfStudioPane.tsx` avec `React.lazy`) ; la coquille, la navigation desktop/mobile et le câblage des modales sont délégués à `frontend/src/components/AppShell/` (`AppHeader`, `AppMobileNav`, `AppModals`, `navItems.ts`) et les données de synchronisation/auto-sauvegarde à `frontend/src/hooks/useResumeSync.ts` (+ `useAppTheme.ts` pour le thème).
 * **Séparation Vue / Logique :** découpage purement structurel, sans modification de comportement, de texte de prompt, de rendu DOM, de contrat de données ni d'API publique.
+
+### Centralisation i18n des composants (Lot 9a)
+
+* **Dictionnaire unique :** les chaînes FR/EN des composants `Form/**`, `Auth/**`, `AppShell/**` et `Common/**` vivent exclusivement dans `frontend/src/i18n/translations.ts` (sous-espaces `form.resumeForm`, `form.versionManager`, `form.settings`, `form.importModal`, `form.aiRewrite`, `form.aiGlobalOptimize`, `form.sections`, `appShell`, `auth`, `common`), accédées via `getTranslation(language)`.
+* **Parité FR/EN garantie à la compilation :** le bloc `en` est déclaré `as const`, élargi en `TranslationShape` via `DeepWiden`, et le bloc `fr` est typé `TranslationShape` ; toute clé manquante ou excédente d'un côté fait échouer `tsc`.
+* **Portée :** les utils de prompts IA (`aiContext/`, `aiChatService`, `dossierMarkdownParser`) conservent leur sélection de langue de prompt, et les lots 9b/9c couvrent Tracker/Billing puis Preview/Chat.
