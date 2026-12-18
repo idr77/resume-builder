@@ -38,6 +38,9 @@ class PasswordResetServiceTest {
     private PasswordResetTokenRepository tokenRepository;
 
     @Mock
+    private RefreshTokenService refreshTokenService;
+
+    @Mock
     private JavaMailSender mailSender;
 
     private PasswordEncoder passwordEncoder;
@@ -53,6 +56,7 @@ class PasswordResetServiceTest {
         service = new PasswordResetService(
                 userRepository,
                 tokenRepository,
+                refreshTokenService,
                 passwordEncoder,
                 mailSender,
                 fixedClock,
@@ -130,6 +134,7 @@ class PasswordResetServiceTest {
         assertThat(service.isTokenValid(rawToken)).isTrue();
 
         service.resetPassword(rawToken, "NewSecurePass99!");
+        verify(refreshTokenService).revokeAllForUser(userId);
 
         assertThat(passwordEncoder.matches("NewSecurePass99!", user.getPasswordHash())).isTrue();
         assertThat(token.getUsedAt()).isEqualTo(now);

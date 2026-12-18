@@ -9,6 +9,8 @@ import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.service.PasswordResetService;
 import com.resumebuilder.service.PlanEntitlementsService;
 import com.resumebuilder.service.RateLimitService;
+import com.resumebuilder.service.RefreshCookieService;
+import com.resumebuilder.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,6 +24,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -33,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {HealthController.class, AuthController.class})
-@Import({SecurityConfig.class, JwtFilter.class})
+@Import({SecurityConfig.class, JwtFilter.class, RefreshCookieService.class})
 class HealthAndAuthWebMvcTest {
 
     @Autowired
@@ -57,6 +60,9 @@ class HealthAndAuthWebMvcTest {
     @MockitoBean
     private PasswordResetService passwordResetService;
 
+    @MockitoBean
+    private RefreshTokenService refreshTokenService;
+
     @Test
     void healthEndpointShouldReturnUpWithoutAuthentication() throws Exception {
         mockMvc.perform(get("/api/health"))
@@ -76,6 +82,8 @@ class HealthAndAuthWebMvcTest {
         when(entitlementsService.syncAdminBootstrapIfNeeded(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(entitlementsService.getOrCreateQuota(any(User.class))).thenReturn(new UserTokensQuota());
         when(jwtUtils.generateToken("new@example.com", userId, "ROLE_USER")).thenReturn("mock-jwt-token");
+        when(refreshTokenService.issueToken(any(User.class), nullable(String.class), nullable(String.class)))
+                .thenReturn("raw-refresh-token");
 
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -142,6 +150,8 @@ class HealthAndAuthWebMvcTest {
         when(entitlementsService.syncAdminBootstrapIfNeeded(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
         when(entitlementsService.getOrCreateQuota(any(User.class))).thenReturn(new UserTokensQuota());
         when(jwtUtils.generateToken("jane@example.com", userId, "ROLE_USER")).thenReturn("valid-jwt");
+        when(refreshTokenService.issueToken(any(User.class), nullable(String.class), nullable(String.class)))
+                .thenReturn("raw-refresh-token");
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

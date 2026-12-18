@@ -249,7 +249,13 @@ function App({
         const online = await apiService.checkHealth();
         if (online) {
           setCloudState('online');
-          if (apiService.isLoggedIn()) {
+          let loggedIn = apiService.isLoggedIn();
+          if (!loggedIn && !offlineBypass) {
+            // Silent session restore from the HttpOnly refresh cookie before considering the user logged out.
+            loggedIn = await apiService.restoreSession();
+          }
+          if (loggedIn) {
+            setIsLoggedIn(true);
             let cloudVersions = await apiService.fetchVersions();
 
             // If cloud account has no versions yet, check if localStorage has non-default CVs to migrate automatically
