@@ -6,9 +6,7 @@ import {
   Check,
   ChevronDown,
   Download,
-  FileDown,
   FileText,
-  FileType,
   Filter,
   Loader2,
   Mail,
@@ -35,8 +33,7 @@ import {
   isCoverLetterEmpty,
   type PdfContentSelection,
 } from '../../utils/pdfFilter';
-import { buildDocxBytes, buildResumeExportFileName } from '../../utils/docxExport';
-import { buildResumePlainText, buildResumeTxtFileName } from '../../utils/plainTextExport';
+import ExportDocumentButtons from './ExportDocumentButtons';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -72,9 +69,7 @@ export default function PdfStudio({
   onNavigateWorkflow,
 }: PdfStudioProps) {
   const t = getTranslation(resumeData.language).pdfStudio.studio;
-  const exportT = getTranslation(resumeData.language).exportDoc;
   const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
-  const [exportingFormat, setExportingFormat] = useState<'docx' | 'txt' | null>(null);
   const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const [downloadedRecently, triggerDownloadedRecently] = useTemporaryFlag(2000);
@@ -82,47 +77,6 @@ export default function PdfStudio({
     shouldRender: shouldRenderStylePopover,
     isClosing: isStylePopoverClosing,
   } = useAnimatedPresence(previewTab === 'cv' && showStyleControls, 120);
-
-  const handleExportDocument = (format: 'docx' | 'txt') => {
-    if (exportingFormat) return;
-    setExportingFormat(format);
-    try {
-      // Recalcule une sélection fraîche depuis les props/état pour ne pas capturer
-      // les valeurs mémoïsées du rendu dans le handler (React Compiler).
-      const expIds = new Set(resumeData.experience.map((e) => e.id));
-      const projIds = new Set((resumeData.projects ?? []).map((p) => p.id));
-      const eduIds = new Set(resumeData.education.map((ed) => ed.id));
-      const freshSelection: PdfContentSelection = {
-        experienceIds: rawContentSelection.experienceIds.filter((id) => expIds.has(id)),
-        projectIds: rawContentSelection.projectIds.filter((id) => projIds.has(id)),
-        educationIds: rawContentSelection.educationIds.filter((id) => eduIds.has(id)),
-      };
-      const data = filterResumeDataForPdf(debouncedResumeData, freshSelection);
-      const fileName = format === 'docx' ? buildResumeExportFileName(data, 'docx') : buildResumeTxtFileName(data);
-      const blob =
-        format === 'docx'
-          ? new Blob([buildDocxBytes(data).slice().buffer as ArrayBuffer], {
-              type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            })
-          : new Blob([buildResumePlainText(data)], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = fileName;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-      pushToast({
-        variant: 'success',
-        message: format === 'docx' ? exportT.docxSuccess : exportT.txtSuccess,
-      });
-    } catch {
-      pushToast({ variant: 'error', message: exportT.exportError });
-    } finally {
-      setExportingFormat(null);
-    }
-  };
 
   const handlePdfDownloadClick = () => {
     triggerDownloadedRecently();
@@ -348,38 +302,11 @@ export default function PdfStudio({
 
           <div className="flex items-center gap-2 shrink-0">
             {previewTab === 'cv' && cvOrDc === 'cv' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleExportDocument('docx')}
-                  disabled={exportingFormat !== null}
-                  aria-busy={exportingFormat === 'docx'}
-                  title={exportT.exportAria.replace('{format}', 'DOCX')}
-                  className="btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium border cursor-pointer bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  <AppIcon
-                    icon={exportingFormat === 'docx' ? Loader2 : FileDown}
-                    size={13}
-                    className={`shrink-0 ${exportingFormat === 'docx' ? 'animate-spin' : ''}`}
-                  />
-                  <span>{exportingFormat === 'docx' ? exportT.exporting : exportT.exportDocx}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleExportDocument('txt')}
-                  disabled={exportingFormat !== null}
-                  aria-busy={exportingFormat === 'txt'}
-                  title={exportT.exportAria.replace('{format}', 'TXT')}
-                  className="btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium border cursor-pointer bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  <AppIcon
-                    icon={exportingFormat === 'txt' ? Loader2 : FileType}
-                    size={13}
-                    className={`shrink-0 ${exportingFormat === 'txt' ? 'animate-spin' : ''}`}
-                  />
-                  <span>{exportingFormat === 'txt' ? exportT.exporting : exportT.exportTxt}</span>
-                </button>
-              </>
+              <ExportDocumentButtons
+                data={filteredDebouncedData}
+                language={resumeData.language}
+                onNotify={pushToast}
+              />
             )}
           <PDFDownloadLink
             document={memoizedPdfDocument}
