@@ -1,5 +1,6 @@
 import { Briefcase, TrendingUp } from 'lucide-react';
 import { AppIcon } from '../../Common/AppIcon';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -12,10 +13,11 @@ export default function AcceptedApplicationTabs({
   acceptedTab,
   setAcceptedTab,
 }: Props) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   return (
     <div
       role="tablist"
-      aria-label={isFrench ? 'Vue de la candidature' : 'Application view'}
+      aria-label={t.applicationView}
       className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
     >
       <button
@@ -30,7 +32,7 @@ export default function AcceptedApplicationTabs({
         }`}
       >
         <AppIcon icon={TrendingUp} size={13} />
-        <span>{isFrench ? 'Suivi de carrière' : 'Career tracking'}</span>
+        <span>{t.careerTracking}</span>
       </button>
       <button
         type="button"
@@ -44,7 +46,7 @@ export default function AcceptedApplicationTabs({
         }`}
       >
         <AppIcon icon={Briefcase} size={13} />
-        <span>{isFrench ? 'Candidature' : 'Application'}</span>
+        <span>{t.application}</span>
       </button>
     </div>
   );

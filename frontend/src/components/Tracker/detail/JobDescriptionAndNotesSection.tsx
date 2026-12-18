@@ -4,6 +4,7 @@ import { ClipboardList, Save, StickyNote } from 'lucide-react';
 import { AppIcon } from '../../Common/AppIcon';
 import { MODAL_TEXTAREA_CLASS } from '../../Common/Modal';
 import { CARD_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -36,12 +37,13 @@ export default function JobDescriptionAndNotesSection({
   setAppNotes,
   pushToast,
 }: Props) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <section className={`${CARD_CLASS} p-4 text-xs space-y-2.5`}>
         <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
           <AppIcon icon={ClipboardList} size={15} className="text-accent" />
-          <span>{isFrench ? 'Description de poste' : 'Job description'}</span>
+          <span>{t.jobDescription}</span>
         </h3>
         <textarea
           value={jdText}
@@ -56,7 +58,7 @@ export default function JobDescriptionAndNotesSection({
             className="inline-flex items-center gap-1.5 bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium transition-colors cursor-pointer"
           >
             <AppIcon icon={Save} size={13} />
-            <span>{isFrench ? 'Mettre à jour' : 'Update JD'}</span>
+            <span>{t.updateJd}</span>
           </button>
         </div>
       </section>
@@ -65,7 +67,7 @@ export default function JobDescriptionAndNotesSection({
         <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
           <AppIcon icon={StickyNote} size={15} className="text-accent" />
           <span>
-            {isFrench ? 'Notes générales de la candidature' : 'General application notes'}
+            {t.generalApplicationNotes}
           </span>
         </h3>
         <textarea
@@ -75,9 +77,7 @@ export default function JobDescriptionAndNotesSection({
             saveAllPendingChanges(notesText, dossierText, jdText, appStatus, appNotes)
           }
           placeholder={
-            isFrench
-              ? 'Saisissez des notes sur l’entreprise, contact RH, salaire, culture, questions clés...'
-              : 'Enter notes on company research, HR contact details, discussed salary, fit questions...'
+            t.enterNotesCompanyResearchHrContactDetails
           }
           className={`${MODAL_TEXTAREA_CLASS} h-36 text-xs resize-y`}
         />
@@ -95,14 +95,14 @@ export default function JobDescriptionAndNotesSection({
               if (saved) {
                 pushToast({
                   variant: 'success',
-                  message: isFrench ? 'Notes enregistrées' : 'Notes saved',
+                  message: t.notesSaved,
                 });
               }
             }}
             className="inline-flex items-center gap-1.5 bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium transition-colors cursor-pointer"
           >
             <AppIcon icon={Save} size={13} />
-            <span>{isFrench ? 'Mettre à jour' : 'Update notes'}</span>
+            <span>{t.updateNotes}</span>
           </button>
         </div>
       </section>

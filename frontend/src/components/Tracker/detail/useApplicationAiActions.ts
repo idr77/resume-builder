@@ -17,6 +17,7 @@ import {
 import { apiService } from '../../../utils/apiService';
 import { getActiveApiKey, getSelectedLlmProvider } from '../../../utils/llmApiService';
 import { BillingApiError } from '../../../types/billing';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Args {
   application: JobApplication;
@@ -71,7 +72,6 @@ export function useApplicationAiActions({
   application,
   activeResumeData,
   language,
-  isFrench,
   jdText,
   dossierText,
   appNotes,
@@ -96,6 +96,7 @@ export function useApplicationAiActions({
   openUpgradeModal,
   pushToast,
 }: Args) {
+  const t = getTranslation(language).trackerDetail;
   const [loadingStepId, setLoadingStepId] = useState<string | null>(null);
   const [aiError, setAiError] = useState('');
   const [isGeneratingLetter, setIsGeneratingLetter] = useState(false);
@@ -117,9 +118,7 @@ export function useApplicationAiActions({
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
-          isFrench
-            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing AI API Key. Configure a key or connect to Cloud.'
+          t.missingAiApiKeyConfigureKeyConnectCloud
         );
       }
 
@@ -177,9 +176,9 @@ export function useApplicationAiActions({
       saveAllPendingChanges(notesText, dossierText, jdText, appStatus, appNotes, letter);
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Lettre de motivation générée' : 'Cover letter generated',
+        message: t.coverLetterGenerated,
         action: {
-          label: isFrench ? 'Copier' : 'Copy',
+          label: t.copy,
           onClick: async () => {
             try {
               await navigator.clipboard.writeText(letter);
@@ -187,14 +186,12 @@ export function useApplicationAiActions({
               setTimeout(() => setCopiedCoverLetter(false), 2000);
               pushToast({
                 variant: 'success',
-                message: isFrench ? 'Lettre de motivation copiée' : 'Cover letter copied',
+                message: t.coverLetterCopied,
               });
             } catch {
               pushToast({
                 variant: 'error',
-                message: isFrench
-                  ? 'Impossible de copier la lettre dans le presse-papiers.'
-                  : 'Could not copy cover letter to clipboard.',
+                message: t.couldNotCopyCoverLetterClipboard,
               });
             }
           },
@@ -228,9 +225,7 @@ export function useApplicationAiActions({
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
-          isFrench
-            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing AI API Key. Configure a key or connect to Cloud.'
+          t.missingAiApiKeyConfigureKeyConnectCloud
         );
       }
 
@@ -292,9 +287,7 @@ export function useApplicationAiActions({
       handleUpdateStepField(stepId, 'aiPrep', prepGuide);
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? `Préparation générée pour « ${stepTitle} »`
-          : `Prep guide generated for "${stepTitle}"`,
+        message: t.prepGuideGenerated.replace('{step}', String(stepTitle)),
       });
     } catch (err: unknown) {
       if (err instanceof BillingApiError) {
@@ -323,9 +316,7 @@ export function useApplicationAiActions({
 
       if (!apiKey && !isCloudConnected) {
         throw new Error(
-          isFrench
-            ? 'Clé API IA manquante. Configurez votre clé ou connectez-vous au Cloud.'
-            : 'Missing AI API Key. Configure a key or connect to Cloud.'
+          t.missingAiApiKeyConfigureKeyConnectCloud
         );
       }
 
@@ -386,7 +377,7 @@ export function useApplicationAiActions({
       );
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Estimation salariale générée' : 'Salary estimate generated',
+        message: t.salaryEstimateGenerated,
       });
     } catch (err: unknown) {
       if (err instanceof BillingApiError) {

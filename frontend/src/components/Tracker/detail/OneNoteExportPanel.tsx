@@ -2,6 +2,7 @@ import { Check, CheckCircle2, Copy, Share2, X } from 'lucide-react';
 import { AppIcon } from '../../Common/AppIcon';
 import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS } from '../../Common/Modal';
 import { CARD_CLASS, SUB_PANEL_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -30,9 +31,10 @@ export default function OneNoteExportPanel({
   handleCopyContent,
   copiedContent,
 }: Props) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   return (
     <section
-      aria-label={isFrench ? 'Export Formaté pour OneNote' : 'Formatted Export for OneNote'}
+      aria-label={t.formattedExportOneNote}
       data-testid="onenote-export-panel"
       className={`${CARD_CLASS} p-4 sm:p-5 border-accent-border dark:border-indigo-900/60 space-y-4`}
     >
@@ -41,19 +43,17 @@ export default function OneNoteExportPanel({
           <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
             <AppIcon icon={Share2} size={15} className="text-accent" />
             <span>
-              {isFrench ? 'Export formaté pour OneNote' : 'Formatted export for OneNote'}
+              {t.formattedExportOneNote2}
             </span>
           </h3>
           <p className="text-caption text-ink-muted dark:text-gray-400 mt-1 leading-relaxed">
-            {isFrench
-              ? 'Copiez le titre puis le dossier complet au format enrichi (HTML) pour le coller directement dans OneNote.'
-              : 'Copy the page title and the complete dossier in rich HTML format to paste directly into OneNote.'}
+            {t.copyPageTitleCompleteDossierRichHtmlFormat}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowOneNotePanel(false)}
-          aria-label={isFrench ? 'Fermer le panneau OneNote' : 'Close OneNote panel'}
+          aria-label={t.closeOneNotePanel}
           className="p-1 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors cursor-pointer"
         >
           <AppIcon icon={X} size={15} />
@@ -65,7 +65,7 @@ export default function OneNoteExportPanel({
         <div className={`${SUB_PANEL_CLASS} p-3.5 flex flex-col justify-between space-y-3`}>
           <div className="space-y-2">
             <span className={MODAL_LABEL_CLASS}>
-              {isFrench ? '1. Préfixe de la page OneNote' : '1. OneNote page prefix'}
+              {t.t1OneNotePagePrefix}
             </span>
             <div className="flex gap-1.5 flex-wrap">
               {(['Opportunité', 'Candidature', 'Entretien'] as const).map((pref) => (
@@ -91,7 +91,7 @@ export default function OneNoteExportPanel({
                     : 'bg-surface-card dark:bg-gray-900 border-border-default dark:border-gray-700 text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
                 }`}
               >
-                {isFrench ? 'Autre...' : 'Custom...'}
+                {t.custom}
               </button>
             </div>
 
@@ -100,7 +100,7 @@ export default function OneNoteExportPanel({
                 type="text"
                 value={oneNoteCustomPrefix}
                 onChange={(e) => setOneNoteCustomPrefix(e.target.value)}
-                placeholder={isFrench ? 'Ex : Offre de...' : 'e.g. Offer from...'}
+                placeholder={t.offer}
                 className={MODAL_INPUT_CLASS}
               />
             )}
@@ -108,7 +108,7 @@ export default function OneNoteExportPanel({
 
           <div className="space-y-2 pt-2.5 border-t border-border-subtle dark:border-gray-800">
             <div className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
-              {isFrench ? 'Titre généré :' : 'Generated title:'}
+              {t.generatedTitle}
             </div>
             <div className="text-xs font-semibold text-ink-primary dark:text-gray-100 bg-surface-card dark:bg-gray-900 px-3 py-2 rounded-[var(--radius-control)] border border-dashed border-border-default dark:border-gray-700 truncate">
               {getOneNotePageTitle()}
@@ -125,12 +125,8 @@ export default function OneNoteExportPanel({
               />
               <span>
                 {copiedTitle
-                  ? isFrench
-                    ? 'Titre copié'
-                    : 'Title copied'
-                  : isFrench
-                  ? 'Copier le titre'
-                  : 'Copy title'}
+                  ? t.titleCopied
+                  : t.copyTitle}
               </span>
             </button>
           </div>
@@ -140,19 +136,15 @@ export default function OneNoteExportPanel({
         <div className={`${SUB_PANEL_CLASS} p-3.5 flex flex-col justify-between space-y-4`}>
           <div className="space-y-2">
             <span className={MODAL_LABEL_CLASS}>
-              {isFrench ? '2. Contenu du dossier de candidature' : '2. Application dossier content'}
+              {t.t2ApplicationDossierContent}
             </span>
             <p className="text-caption text-ink-secondary dark:text-gray-300 leading-relaxed">
-              {isFrench
-                ? 'Inclut la description de poste, vos notes générales, la lettre de motivation, l’historique des entretiens et les fiches de préparation IA.'
-                : 'Includes job description, general notes, cover letter, full interview step logs, and AI preparation guides.'}
+              {t.includesJobDescriptionGeneralNotesCover}
             </p>
             <div className="inline-flex items-center gap-1.5 text-[11px] text-status-success bg-status-success-subtle px-2.5 py-1 rounded-full font-medium">
               <AppIcon icon={CheckCircle2} size={12} />
               <span>
-                {isFrench
-                  ? 'Format enrichi HTML compatible OneNote'
-                  : 'OneNote-compatible rich HTML formatting'}
+                {t.oneNoteCompatibleRichHtmlFormatting}
               </span>
             </div>
           </div>
@@ -165,12 +157,8 @@ export default function OneNoteExportPanel({
             <AppIcon icon={copiedContent ? Check : Copy} size={15} />
             <span>
               {copiedContent
-                ? isFrench
-                  ? 'Dossier copié — Prêt à coller'
-                  : 'Dossier copied — Ready to paste'
-                : isFrench
-                ? 'Copier le dossier complet'
-                : 'Copy complete dossier'}
+                ? t.dossierCopiedReadyPaste
+                : t.copyCompleteDossier}
             </span>
           </button>
         </div>

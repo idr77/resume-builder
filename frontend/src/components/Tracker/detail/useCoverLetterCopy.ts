@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ScopedToastResult } from '../../Common/ToastContext';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Args {
   coverLetterText: string;
@@ -8,6 +9,7 @@ interface Args {
 }
 
 export function useCoverLetterCopy({ coverLetterText, isFrench, pushToast }: Args) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   const [copiedCoverLetter, setCopiedCoverLetter] = useState(false);
 
   const handleCopyCoverLetter = async () => {
@@ -18,14 +20,12 @@ export function useCoverLetterCopy({ coverLetterText, isFrench, pushToast }: Arg
       setTimeout(() => setCopiedCoverLetter(false), 2000);
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Lettre de motivation copiée' : 'Cover letter copied',
+        message: t.coverLetterCopied,
       });
     } catch {
       pushToast({
         variant: 'error',
-        message: isFrench
-          ? 'Impossible de copier la lettre dans le presse-papiers.'
-          : 'Could not copy cover letter to clipboard.',
+        message: t.couldNotCopyCoverLetterClipboard,
       });
     }
   };

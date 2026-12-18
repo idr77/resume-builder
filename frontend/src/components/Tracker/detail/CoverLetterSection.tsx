@@ -7,6 +7,7 @@ import MarkdownRenderer from '../../Common/MarkdownRenderer';
 import { MODAL_TEXTAREA_CLASS } from '../../Common/Modal';
 import { ProBadge } from '../../Billing/ProBadge';
 import { CARD_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -36,7 +37,6 @@ interface Props {
 }
 
 export default function CoverLetterSection({
-  isFrench,
   language,
   coverLetterText,
   setCoverLetterText,
@@ -54,6 +54,7 @@ export default function CoverLetterSection({
   appNotes,
   canUseFeature,
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   return (
     <section
       data-testid="detail-cover-letter-section"
@@ -63,12 +64,10 @@ export default function CoverLetterSection({
         <div>
           <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
             <AppIcon icon={Mail} size={15} className="text-accent" />
-            <span>{isFrench ? 'Lettre de motivation' : 'Cover letter'}</span>
+            <span>{t.coverLetter}</span>
           </h3>
           <p className="text-caption text-ink-muted dark:text-gray-400 mt-0.5">
-            {isFrench
-              ? 'Rédigez ou générez une lettre alignée sur votre CV associé et cette offre.'
-              : 'Write or generate a letter tailored to your associated CV and this job offer.'}
+            {t.writeGenerateLetterTailoredAssociatedCvJob}
           </p>
         </div>
 
@@ -84,7 +83,7 @@ export default function CoverLetterSection({
               }`}
             >
               <AppIcon icon={Pencil} size={11} />
-              <span>{isFrench ? 'Modifier' : 'Edit'}</span>
+              <span>{t.edit}</span>
             </button>
             <button
               type="button"
@@ -96,7 +95,7 @@ export default function CoverLetterSection({
               }`}
             >
               <AppIcon icon={Eye} size={11} />
-              <span>{isFrench ? 'Aperçu' : 'Preview'}</span>
+              <span>{t.preview}</span>
             </button>
           </div>
 
@@ -113,12 +112,8 @@ export default function CoverLetterSection({
               />
               <span>
                 {copiedCoverLetter
-                  ? isFrench
-                    ? 'Copiée'
-                    : 'Copied'
-                  : isFrench
-                  ? 'Copier'
-                  : 'Copy'}
+                  ? t.copied
+                  : t.copy}
               </span>
             </button>
           )}
@@ -136,12 +131,8 @@ export default function CoverLetterSection({
             />
             <span>
               {isGeneratingLetter
-                ? isFrench
-                  ? 'Génération...'
-                  : 'Generating...'
-                : isFrench
-                ? 'Générer avec IA'
-                : 'Generate with AI'}
+                ? t.generating
+                : t.generateAi}
             </span>
             {!canUseFeature('cover_letter') && <ProBadge />}
           </button>
@@ -164,9 +155,7 @@ export default function CoverLetterSection({
           }
           className={`${MODAL_TEXTAREA_CLASS} h-52 text-xs resize-y`}
           placeholder={
-            isFrench
-              ? "Rédigez votre lettre ou cliquez sur 'Générer avec IA'..."
-              : "Write your cover letter or click 'Generate with AI'..."
+            t.writeCoverLetterClickGenerateAi
           }
         />
       ) : coverLetterText ? (
@@ -178,14 +167,12 @@ export default function CoverLetterSection({
           compact
           icon={Mail}
           lang={language}
-          title={isFrench ? 'Aucune lettre de motivation rédigée' : 'No cover letter yet'}
+          title={t.noCoverLetterYet}
           description={
-            isFrench
-              ? 'Générez une première version sur mesure avec l’IA ou passez en mode Modifier.'
-              : 'Generate a tailored first draft with AI or switch to Edit mode.'
+            t.generateTailoredFirstDraftAiSwitchEditMode
           }
           action={{
-            label: isFrench ? 'Générer avec IA' : 'Generate with AI',
+            label: t.generateAi,
             icon: Sparkles,
             onClick: handleGenerateCoverLetter,
           }}

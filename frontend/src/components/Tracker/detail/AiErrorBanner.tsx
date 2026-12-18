@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react';
 import { formatPedagogicalError } from '../../../utils/errorHelpers';
 import { ErrorState } from '../../Common/ErrorState';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   aiError: string;
@@ -13,10 +14,10 @@ interface Props {
 export default function AiErrorBanner({
   aiError,
   language,
-  isFrench,
   onOpenSettings,
   setAiError,
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   if (!aiError) return null;
   const resolved = formatPedagogicalError(aiError, language, 'ai');
   return (
@@ -29,7 +30,7 @@ export default function AiErrorBanner({
       action={
         resolved.preset === 'missingApiKey' && onOpenSettings
           ? {
-              label: isFrench ? 'Ouvrir les paramètres' : 'Open Settings',
+              label: t.openSettings,
               icon: Settings,
               onClick: onOpenSettings,
             }

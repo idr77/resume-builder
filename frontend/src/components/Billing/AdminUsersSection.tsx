@@ -5,6 +5,7 @@ import type { Language } from '../../types/resume';
 import { apiService } from '../../utils/apiService';
 import { AppIcon } from '../Common/AppIcon';
 import { MODAL_INPUT_CLASS, MODAL_SECONDARY_BTN_CLASS } from '../Common/Modal';
+import { getTranslation } from '../../i18n/translations';
 
 interface AdminUsersSectionProps {
   language: Language;
@@ -12,7 +13,7 @@ interface AdminUsersSectionProps {
 }
 
 export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, onPlanUpdated }) => {
-  const isFrench = language === 'fr';
+  const t = getTranslation(language).admin;
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [summary, setSummary] = useState<AdminUsageSummary | null>(null);
   const [search, setSearch] = useState('');
@@ -31,7 +32,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       setUsers(usersData);
       setSummary(summaryData);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (isFrench ? 'Impossible de charger les données admin.' : 'Failed to load admin data.'));
+      setError(err instanceof Error ? err.message : (t.failedLoadAdminData));
     } finally {
       setLoading(false);
     }
@@ -54,7 +55,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       await loadData(search);
       onPlanUpdated?.();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (isFrench ? 'Échec de mise à jour du plan.' : 'Plan update failed.'));
+      setError(err instanceof Error ? err.message : (t.planUpdateFailed));
     } finally {
       setBusyUserId(null);
     }
@@ -68,7 +69,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       await loadData(search);
       onPlanUpdated?.();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (isFrench ? 'Échec de mise à jour des tokens.' : 'Token update failed.'));
+      setError(err instanceof Error ? err.message : (t.tokenUpdateFailed));
     } finally {
       setBusyUserId(null);
     }
@@ -85,7 +86,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
         <div className="flex items-center gap-2">
           <AppIcon icon={Shield} size={16} className="text-accent shrink-0" />
           <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100">
-            {isFrench ? 'Administration Freemium & Quotas IA' : 'Freemium & AI Quotas Administration'}
+            {t.freemiumAiQuotasAdministration}
           </h3>
         </div>
         <button
@@ -95,7 +96,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
           className={`${MODAL_SECONDARY_BTN_CLASS} !px-2.5 !py-1 text-xs`}
         >
           <AppIcon icon={RefreshCw} size={13} className={loading ? 'animate-spin' : ''} />
-          <span>{isFrench ? 'Actualiser' : 'Refresh'}</span>
+          <span>{t.refresh}</span>
         </button>
       </div>
 
@@ -104,7 +105,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
         <div className="p-3 rounded-[var(--radius-control)] bg-white dark:bg-gray-900 border border-border-subtle dark:border-gray-800 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-ink-secondary dark:text-gray-300">
-              {isFrench ? 'Consommation IA globale du jour (clé serveur)' : 'Daily global AI usage (server key)'}
+              {t.dailyGlobalAiUsageServerKey}
             </span>
             <span className="font-mono text-ink-primary dark:text-gray-100">
               {summary.tokensConsumedToday.toLocaleString()} / {summary.globalDailyTokenCap.toLocaleString()} tokens ({dailyPct}%)
@@ -121,7 +122,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted dark:text-gray-400">
             <span className="inline-flex items-center gap-1">
               <AppIcon icon={Users} size={12} />
-              {summary.totalUsers} {isFrench ? 'comptes' : 'users'}
+              {summary.totalUsers} {t.users}
             </span>
             <span>
               Freemium: <strong className="text-ink-primary dark:text-gray-200">{summary.freemiumEnabled ? 'ON' : 'OFF'}</strong>
@@ -148,7 +149,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
             onKeyDown={(e) => {
               if (e.key === 'Enter') loadData(search);
             }}
-            placeholder={isFrench ? 'Rechercher par email...' : 'Search by email...'}
+            placeholder={t.searchEmail}
             className={`${MODAL_INPUT_CLASS} !pl-8`}
           />
         </div>
@@ -157,7 +158,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
           onClick={() => loadData(search)}
           className={`${MODAL_SECONDARY_BTN_CLASS} !py-2`}
         >
-          {isFrench ? 'Filtrer' : 'Filter'}
+          {t.filter}
         </button>
       </div>
 
@@ -190,13 +191,13 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
                     }`}
                   >
                     {row.planTier}
-                    {row.grantedByAdmin ? (isFrench ? ' (Offert)' : ' (Comp)') : ''}
+                    {row.grantedByAdmin ? (t.comp) : ''}
                   </span>
                 </div>
                 <div className="text-[11px] text-ink-muted dark:text-gray-400">
-                  {isFrench ? 'Solde :' : 'Balance:'} {(row.tokenBalance ?? 0).toLocaleString()} tokens
+                  {t.balance} {(row.tokenBalance ?? 0).toLocaleString()} tokens
                   {' · '}
-                  {isFrench ? 'Auj. :' : 'Today:'} {(row.tokensConsumedToday ?? 0).toLocaleString()}
+                  {t.today} {(row.tokensConsumedToday ?? 0).toLocaleString()}
                 </div>
               </div>
 
@@ -205,7 +206,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
                   type="button"
                   disabled={isBusy}
                   onClick={() => handleSetTokens(row, 0)}
-                  title={isFrench ? 'Mettre à 0 tokens (tester le blocage quota)' : 'Set to 0 tokens (test quota block)'}
+                  title={t.set0TokensTestQuotaBlock}
                   className="px-2 py-1 text-[11px] font-mono rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-subtle dark:bg-gray-850 text-ink-secondary dark:text-gray-300 hover:bg-surface-muted dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50"
                 >
                   0
@@ -214,7 +215,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
                   type="button"
                   disabled={isBusy}
                   onClick={() => handleSetTokens(row, isRowPro ? 500000 : 30000)}
-                  title={isFrench ? 'Recharger le quota par défaut' : 'Refill default token quota'}
+                  title={t.refillDefaultTokenQuota}
                   className="px-2 py-1 text-[11px] font-mono rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-subtle dark:bg-gray-850 text-ink-secondary dark:text-gray-300 hover:bg-surface-muted dark:hover:bg-gray-800 cursor-pointer disabled:opacity-50"
                 >
                   {isRowPro ? '+500k' : '+30k'}
@@ -236,12 +237,8 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
                   )}
                   <span>
                     {isRowPro
-                      ? isFrench
-                        ? 'Repasser Free'
-                        : 'Set Free'
-                      : isFrench
-                        ? 'Offrir Pro'
-                        : 'Grant Pro'}
+                      ? t.setFree
+                      : t.grantPro}
                   </span>
                 </button>
               </div>
@@ -250,7 +247,7 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
         })}
         {!loading && users.length === 0 && (
           <p className="text-xs text-ink-muted dark:text-gray-400 text-center py-3">
-            {isFrench ? 'Aucun compte trouvé.' : 'No users found.'}
+            {t.noUsersFound}
           </p>
         )}
       </div>

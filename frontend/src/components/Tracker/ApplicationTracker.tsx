@@ -51,6 +51,7 @@ import {
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import type { UiMode } from '../../utils/uiMode';
+import { getTranslation } from '../../i18n/translations';
 
 interface Props {
   activeResumeData: ResumeData;
@@ -84,6 +85,7 @@ export default function ApplicationTracker({
   initialApplications = [],
   uiMode = 'advanced',
 }: Props) {
+  const t = getTranslation(language).tracker;
   const isSimpleMode = uiMode === 'simple';
   const { entitlements, freemiumEnabled, isPro, openUpgradeModal } = useEntitlements();
   const [applications, setApplications] = useState<JobApplication[]>(() => {
@@ -174,9 +176,7 @@ export default function ApplicationTracker({
     } catch (e) {
       console.error('Error loading applications tracker', e);
       setTrackerError(
-        isFrench
-          ? 'Impossible de lire vos candidatures locales.'
-          : 'Unable to load your locally saved applications.'
+        t.unableLoadLocallySavedApplications
       );
     } finally {
       setIsLoading(false);
@@ -211,9 +211,7 @@ export default function ApplicationTracker({
     } catch {
       pushToast({
         variant: 'error',
-        message: isFrench
-          ? 'Impossible de charger le détail de la candidature'
-          : 'Unable to load application details',
+        message: t.unableLoadApplicationDetails,
       });
     } finally {
       setLoadingAppId((prev) => (prev === app.id ? null : prev));
@@ -230,17 +228,13 @@ export default function ApplicationTracker({
       if (err?.name === 'QuotaExceededError' || err?.code === 22 || err?.code === 1014) {
         pushToast({
           variant: 'error',
-          message: isFrench ? 'Mémoire locale saturée' : 'Local storage is full',
-          description: isFrench
-            ? 'Veuillez libérer de l’espace en supprimant d’anciennes versions de CV.'
-            : 'Please free up space by deleting older CV versions.',
+          message: t.localStorageFull,
+          description: t.pleaseFreeUpSpaceDeletingOlderCvVersions,
         });
       } else {
         pushToast({
           variant: 'error',
-          message: isFrench
-            ? 'Erreur lors de la sauvegarde locale.'
-            : 'Error saving applications locally.',
+          message: t.errorSavingApplicationsLocally,
         });
       }
       return false;
@@ -287,11 +281,9 @@ export default function ApplicationTracker({
         setShowAddForm(false);
         pushToast({
           variant: 'success',
-          message: isFrench
-            ? `Candidature « ${createdCompany} » ajoutée`
-            : `Application "${createdCompany}" added`,
+          message: t.applicationAdded.replace('{createdCompany}', String(createdCompany)),
           action: {
-            label: isFrench ? 'Ouvrir la fiche' : 'Open details',
+            label: t.openDetails,
             onClick: () => handleOpenApplication(savedApp),
           },
         });
@@ -310,12 +302,8 @@ export default function ApplicationTracker({
           setShowAddForm(false);
           pushToast({
             variant: 'warning',
-            message: isFrench
-              ? `Candidature « ${createdCompany} » enregistrée hors-ligne`
-              : `Application "${createdCompany}" saved offline`,
-            description: isFrench
-              ? 'Elle sera synchronisée automatiquement au retour de la connexion.'
-              : 'It will sync automatically when the connection returns.',
+            message: t.applicationSavedOffline.replace('{createdCompany}', String(createdCompany)),
+            description: t.syncAutomaticallyWhenConnectionReturns,
           });
         }
       } finally {
@@ -336,11 +324,9 @@ export default function ApplicationTracker({
     setShowAddForm(false);
     pushToast({
       variant: 'success',
-      message: isFrench
-        ? `Candidature « ${createdCompany} » ajoutée`
-        : `Application "${createdCompany}" added`,
+      message: t.applicationAdded.replace('{createdCompany}', String(createdCompany)),
       action: {
-        label: isFrench ? 'Ouvrir la fiche' : 'Open details',
+        label: t.openDetails,
         onClick: () => onSelectApplication(newApp),
       },
     });
@@ -363,12 +349,8 @@ export default function ApplicationTracker({
 
     pushToast({
       variant: 'warning',
-      message: isFrench
-        ? `Candidature « ${deletedApp.companyName} » supprimée`
-        : `Application "${deletedApp.companyName}" deleted`,
-      description: isFrench
-        ? 'Cliquez sur Annuler pour restaurer cette candidature.'
-        : 'Click Undo to restore this application.',
+      message: t.applicationDeleted.replace('{company}', String(deletedApp.companyName)),
+      description: t.clickUndoRestoreApplication,
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: () => {
         pendingCloudDeletesRef.current.delete(id);
@@ -410,9 +392,7 @@ export default function ApplicationTracker({
               );
               pushToast({
                 variant: 'error',
-                message: isFrench
-                  ? 'Échec de la suppression Cloud — candidature restaurée'
-                  : 'Cloud deletion failed — application restored',
+                message: t.cloudDeletionFailedApplicationRestored,
               });
             }
           }
@@ -439,10 +419,8 @@ export default function ApplicationTracker({
     document.body.removeChild(a);
     pushToast({
       variant: 'success',
-      message: isFrench ? 'Export JSON téléchargé' : 'JSON export downloaded',
-      description: isFrench
-        ? `${exportApps.length} candidature(s) exportée(s).`
-        : `${exportApps.length} application(s) exported.`,
+      message: t.jsonExportDownloaded,
+      description: t.applicationExported.replace('{count}', String(exportApps.length)),
     });
   };
 
@@ -459,15 +437,13 @@ export default function ApplicationTracker({
         } else {
           pushToast({
             variant: 'error',
-            message: isFrench
-              ? 'Format JSON invalide. Le fichier doit contenir un tableau.'
-              : 'Invalid JSON format. File must contain an array.',
+            message: t.invalidJsonFormatFileMustContainArray,
           });
         }
       } catch {
         pushToast({
           variant: 'error',
-          message: isFrench ? 'Échec de la lecture du fichier JSON.' : 'Error reading JSON file.',
+          message: t.errorReadingJsonFile,
         });
       }
     };
@@ -489,15 +465,11 @@ export default function ApplicationTracker({
         setApplications(cloudApps);
         pushToast({
           variant: 'success',
-          message: isFrench
-            ? `${cloudApps.length} candidature(s) importée(s)`
-            : `${cloudApps.length} application(s) imported`,
+          message: t.applicationImported.replace('{count}', String(cloudApps.length)),
         });
       } catch {
         setTrackerError(
-          isFrench
-            ? 'Erreur de synchronisation Cloud lors de l’import.'
-            : 'Cloud sync failed during import.'
+          t.cloudSyncFailedDuringImport
         );
       } finally {
         setIsLoading(false);
@@ -506,9 +478,7 @@ export default function ApplicationTracker({
       saveApplications(imported);
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? `${imported.length} candidature(s) importée(s)`
-          : `${imported.length} application(s) imported`,
+        message: t.applicationImported.replace('{count}', String(imported.length)),
       });
     }
   };
@@ -538,19 +508,19 @@ export default function ApplicationTracker({
     },
     {
       id: 'in_progress',
-      label: isFrench ? 'En cours' : 'In progress',
+      label: t.progress,
       count: statusCounts.inProgress,
       dotClass: 'bg-status-warning',
     },
     {
       id: 'offer',
-      label: isFrench ? 'Offres' : 'Offers',
+      label: t.offers,
       count: statusCounts.offers,
       dotClass: 'bg-status-success',
     },
     {
       id: 'rejected',
-      label: isFrench ? 'Refusées' : 'Rejected',
+      label: t.rejected,
       count: statusCounts.rejected,
       dotClass: 'bg-status-danger',
     },
@@ -592,7 +562,7 @@ export default function ApplicationTracker({
       {/* Applications / Career view switcher */}
       <div
         role="tablist"
-        aria-label={isFrench ? 'Vue du suivi' : 'Tracking view'}
+        aria-label={t.trackingView}
         className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
       >
         <button
@@ -607,7 +577,7 @@ export default function ApplicationTracker({
           }`}
         >
           <AppIcon icon={Briefcase} size={13} />
-          <span>{isFrench ? 'Candidatures' : 'Applications'}</span>
+          <span>{t.applications}</span>
         </button>
         <button
           type="button"
@@ -621,7 +591,7 @@ export default function ApplicationTracker({
           }`}
         >
           <AppIcon icon={TrendingUp} size={13} />
-          <span>{isFrench ? 'Carrière' : 'Career'}</span>
+          <span>{t.career}</span>
         </button>
       </div>
 
@@ -636,15 +606,15 @@ export default function ApplicationTracker({
               onClick={handleExportData}
               disabled={isLoading}
               className={SECONDARY_BUTTON_CLASS}
-              title={isFrench ? 'Exporter en JSON' : 'Export to JSON'}
+              title={t.exportJson}
             >
               <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400" />
-              <span>{isFrench ? 'Exporter' : 'Export'}</span>
+              <span>{t.export}</span>
             </button>
 
             <label className={SECONDARY_BUTTON_CLASS}>
               <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400" />
-              <span>{isFrench ? 'Importer' : 'Import'}</span>
+              <span>{t.import}</span>
               <input
                 type="file"
                 accept=".json"
@@ -658,9 +628,7 @@ export default function ApplicationTracker({
           <div className="flex items-center gap-2 text-xs font-medium text-ink-secondary dark:text-gray-300">
             <AppIcon icon={Briefcase} size={14} className="text-accent shrink-0" />
             <span>
-              {isFrench
-                ? `${applications.length} candidature(s)`
-                : `${applications.length} application(s)`}
+              {t.application.replace('{count}', String(applications.length))}
             </span>
           </div>
         )}
@@ -688,9 +656,7 @@ export default function ApplicationTracker({
               className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
             >
               <span>
-                {isFrench
-                  ? `Gratuit : ${applications.length}/${entitlements.maxApplications}`
-                  : `Free: ${applications.length}/${entitlements.maxApplications}`}
+                {t.free.replace('{count}', String(applications.length)).replace('{maxApplications}', String(entitlements.maxApplications))}
               </span>
             </button>
           )}
@@ -703,7 +669,7 @@ export default function ApplicationTracker({
             className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
           >
             <AppIcon icon={Plus} size={14} />
-            <span>{isFrench ? 'Nouvelle Candidature' : 'New Application'}</span>
+            <span>{t.newApplication}</span>
           </button>
         </div>
       </div>
@@ -732,14 +698,14 @@ export default function ApplicationTracker({
           <div className="flex items-center justify-between border-b border-border-subtle dark:border-gray-800 pb-2.5">
             <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
               <AppIcon icon={Briefcase} size={15} className="text-accent" />
-              <span>{isFrench ? 'Ajouter une candidature' : 'Add a new application'}</span>
+              <span>{t.addNewApplication}</span>
             </h3>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="tracker-new-company" className={MODAL_LABEL_CLASS}>
-                {isFrench ? 'Entreprise' : 'Company'}
+                {t.company}
               </label>
               <input
                 id="tracker-new-company"
@@ -754,7 +720,7 @@ export default function ApplicationTracker({
 
             <div>
               <label htmlFor="tracker-new-role" className={MODAL_LABEL_CLASS}>
-                {isFrench ? 'Intitulé du poste' : 'Role title'}
+                {t.roleTitle}
               </label>
               <input
                 id="tracker-new-role"
@@ -771,14 +737,14 @@ export default function ApplicationTracker({
           {!isSimpleMode && (
             <div>
               <label htmlFor="tracker-new-jd" className={MODAL_LABEL_CLASS}>
-                {isFrench ? 'Description de poste' : 'Job description'}
+                {t.jobDescription}
               </label>
               <textarea
                 id="tracker-new-jd"
                 rows={3}
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value)}
-                placeholder={isFrench ? 'Collez la description ici...' : 'Paste the job description here...'}
+                placeholder={t.pasteJobDescriptionHere}
                 className={`${MODAL_TEXTAREA_CLASS} resize-y`}
               />
             </div>
@@ -790,11 +756,11 @@ export default function ApplicationTracker({
               onClick={() => setShowAddForm(false)}
               className={MODAL_SECONDARY_BTN_CLASS}
             >
-              {isFrench ? 'Annuler' : 'Cancel'}
+              {t.cancel}
             </button>
             <button type="submit" className={MODAL_PRIMARY_BTN_CLASS}>
               <AppIcon icon={Plus} size={14} />
-              <span>{isFrench ? 'Ajouter' : 'Add Application'}</span>
+              <span>{t.addApplication}</span>
             </button>
           </div>
         </form>
@@ -813,8 +779,8 @@ export default function ApplicationTracker({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label={isFrench ? 'Rechercher une candidature' : 'Search applications'}
-              placeholder={isFrench ? 'Rechercher une entreprise, un poste...' : 'Search company, job...'}
+              aria-label={t.searchApplications}
+              placeholder={t.searchCompanyJob}
               className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]"
             />
           </div>
@@ -823,17 +789,17 @@ export default function ApplicationTracker({
             <select
               value={filter}
               onChange={(e) => setFilter(e.target.value as TrackerFilter)}
-              aria-label={isFrench ? 'Filtrer par statut' : 'Filter by status'}
+              aria-label={t.filterStatus}
               className="px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
             >
-              <option value="all">{isFrench ? 'Tous les statuts' : 'All Statuses'}</option>
-              <option value="in_progress">{isFrench ? 'En cours (Actives)' : 'In Progress (Active)'}</option>
-              <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
-              <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
-              <option value="interviewing">{isFrench ? 'Entretien en cours' : 'Interviewing'}</option>
-              <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
-              <option value="accepted">{isFrench ? 'Acceptée' : 'Accepted'}</option>
-              <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
+              <option value="all">{t.allStatuses}</option>
+              <option value="in_progress">{t.progressActive}</option>
+              <option value="draft">{t.draft}</option>
+              <option value="applied">{t.applied}</option>
+              <option value="interviewing">{t.interviewing}</option>
+              <option value="offer">{t.offerReceived}</option>
+              <option value="accepted">{t.accepted}</option>
+              <option value="rejected">{t.rejected2}</option>
             </select>
           )}
         </div>
@@ -843,7 +809,7 @@ export default function ApplicationTracker({
         <div
           role="group"
           data-testid="tracker-status-counters"
-          aria-label={isFrench ? 'Compteurs par statut' : 'Status counters'}
+          aria-label={t.statusCounters}
           className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2"
         >
           {counterItems.map((item) => {
@@ -891,9 +857,7 @@ export default function ApplicationTracker({
           <div className="flex items-center gap-2 text-xs font-semibold text-status-warning dark:text-amber-300">
             <AppIcon icon={Calendar} size={14} />
             <span>
-              {isFrench
-                ? `Relances à faire (${dueFollowUps.length})`
-                : `Follow-ups due (${dueFollowUps.length})`}
+              {t.followUpsDue.replace('{count}', String(dueFollowUps.length))}
             </span>
           </div>
           <ul className="space-y-1.5">
@@ -929,7 +893,7 @@ export default function ApplicationTracker({
           data-testid="tracker-loading-skeleton"
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"
           aria-busy="true"
-          aria-label={isFrench ? 'Chargement des candidatures...' : 'Loading applications...'}
+          aria-label={t.loadingApplications}
         >
           {[0, 1, 2].map((idx) => (
             <div
@@ -952,14 +916,12 @@ export default function ApplicationTracker({
         <EmptyState
           icon={Briefcase}
           lang={language}
-          title={isFrench ? 'Aucune candidature enregistrée' : 'No applications yet'}
+          title={t.noApplicationsYet}
           description={
-            isFrench
-              ? 'Centralisez vos candidatures, suivez chaque étape d’entretien et préparez vos négociations salariales.'
-              : 'Track your job applications, manage interview steps, and prepare salary negotiations in one place.'
+            t.trackJobApplicationsManageInterviewSteps
           }
           action={{
-            label: isFrench ? 'Nouvelle Candidature' : 'New Application',
+            label: t.newApplication,
             icon: Plus,
             onClick: () => setShowAddForm(true),
           }}
@@ -969,14 +931,12 @@ export default function ApplicationTracker({
           compact
           icon={Search}
           lang={language}
-          title={isFrench ? 'Aucun résultat pour ces critères' : 'No matching applications'}
+          title={t.noMatchingApplications}
           description={
-            isFrench
-              ? 'Aucune candidature ne correspond à votre recherche ou au filtre sélectionné.'
-              : 'No application matches your current search query or status filter.'
+            t.noApplicationMatchesCurrentSearchQueryStatus
           }
           action={{
-            label: isFrench ? 'Réinitialiser les filtres' : 'Reset filters',
+            label: t.resetFilters,
             icon: RotateCcw,
             onClick: () => {
               setFilter('all');
@@ -1051,9 +1011,7 @@ export default function ApplicationTracker({
                         aria-haspopup="menu"
                         aria-expanded={isMenuOpen}
                         aria-label={
-                          isFrench
-                            ? `Actions pour ${app.companyName}`
-                            : `Actions for ${app.companyName}`
+                          t.actions.replace('{company}', String(app.companyName))
                         }
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1080,7 +1038,7 @@ export default function ApplicationTracker({
                             className="w-full px-3 py-1.5 text-left text-xs font-medium text-ink-primary dark:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 flex items-center gap-2 cursor-pointer"
                           >
                             <AppIcon icon={ExternalLink} size={13} className="text-ink-muted dark:text-gray-400" />
-                            <span>{isFrench ? 'Ouvrir la fiche' : 'Open details'}</span>
+                            <span>{t.openDetails}</span>
                           </button>
 
                           <button
@@ -1094,7 +1052,7 @@ export default function ApplicationTracker({
                             className="w-full px-3 py-1.5 text-left text-xs font-medium text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/30 flex items-center gap-2 cursor-pointer disabled:opacity-50"
                           >
                             <AppIcon icon={Trash2} size={13} />
-                            <span>{isFrench ? 'Supprimer' : 'Delete'}</span>
+                            <span>{t.delete}</span>
                           </button>
                         </div>
                       )}
@@ -1126,7 +1084,7 @@ export default function ApplicationTracker({
                     {!isSimpleMode && hasSavedResume && (
                       <span
                         className="inline-flex items-center gap-1 text-ink-secondary dark:text-gray-300 shrink-0"
-                        title={isFrench ? 'CV associé' : 'Associated CV'}
+                        title={t.associatedCv}
                       >
                         <AppIcon icon={FileText} size={12} className="text-accent" />
                         <span>CV</span>
@@ -1156,12 +1114,12 @@ export default function ApplicationTracker({
                         <span className="tabular-nums">
                           {stepSummary.completed}/{stepSummary.total}
                         </span>
-                        <span>{isFrench ? 'entretiens' : 'interviews'}</span>
+                        <span>{t.interviews}</span>
                       </span>
                     </div>
                   ) : (
                     <span className="text-[11px] text-ink-muted dark:text-gray-500">
-                      {isFrench ? 'Aucune étape' : 'No steps yet'}
+                      {t.noStepsYet}
                     </span>
                   ))}
                 </div>
@@ -1179,7 +1137,7 @@ export default function ApplicationTracker({
           {acceptedApplications.length > 0 && (
             <div className={`${CARD_SURFACE_CLASS} p-4 space-y-2`}>
               <h3 className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-                {isFrench ? 'Postes acceptés' : 'Accepted roles'}
+                {t.acceptedRoles}
               </h3>
               <ul className="space-y-1.5">
                 {acceptedApplications.map((acceptedApp) => {
@@ -1213,7 +1171,7 @@ export default function ApplicationTracker({
                             </span>
                           )}
                           <span className="text-accent dark:text-indigo-300 font-medium">
-                            {isFrench ? 'Ouvrir le suivi →' : 'Open tracking →'}
+                            {t.openTracking}
                           </span>
                         </span>
                       </button>
@@ -1227,20 +1185,18 @@ export default function ApplicationTracker({
           <div className="space-y-1.5">
             <div className="px-1">
               <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                {isFrench ? 'Ma carrière (suivi général)' : 'My career (general tracking)'}
+                {t.myCareerGeneralTracking}
               </span>
               <p className="text-xs text-ink-muted dark:text-gray-400 mt-0.5">
-                {isFrench
-                  ? 'Compétences, objectifs et bilans, sans candidature liée.'
-                  : 'Skills, goals and reviews, not linked to any application.'}
+                {t.skillsGoalsReviewsNotLinkedAnyApplication}
               </p>
             </div>
             <CareerTrackingCard
               application={{
                 id: 'standalone-career-tracking',
-                companyName: isFrench ? 'Poste actuel' : 'Current Role',
+                companyName: t.currentRole,
                 roleTitle:
-                  activeResumeData.personalInfo?.jobTitle || (isFrench ? 'Mon Profil' : 'My Profile'),
+                  activeResumeData.personalInfo?.jobTitle || (t.myProfile),
                 jobDescription: '',
                 appliedDate: '',
                 status: 'accepted',
@@ -1269,7 +1225,7 @@ export default function ApplicationTracker({
       <Modal
         isOpen={pendingImportApps !== null}
         onClose={() => setPendingImportApps(null)}
-        title={isFrench ? 'Confirmer l’importation' : 'Confirm import'}
+        title={t.confirmImport}
         icon={Upload}
         size="md"
         language={language}
@@ -1280,22 +1236,20 @@ export default function ApplicationTracker({
               onClick={() => setPendingImportApps(null)}
               className={MODAL_SECONDARY_BTN_CLASS}
             >
-              {isFrench ? 'Annuler' : 'Cancel'}
+              {t.cancel}
             </button>
             <button
               type="button"
               onClick={confirmImportData}
               className={MODAL_PRIMARY_BTN_CLASS}
             >
-              {isFrench ? 'Importer et remplacer' : 'Import and replace'}
+              {t.importReplace}
             </button>
           </>
         }
       >
         <p className="text-body text-ink-secondary dark:text-gray-300 leading-relaxed">
-          {isFrench
-            ? `Vous êtes sur le point d'importer ${pendingImportApps?.length ?? 0} candidature(s). Cette action remplacera votre liste actuelle.`
-            : `You are about to import ${pendingImportApps?.length ?? 0} application(s). This will replace your current list.`}
+          {t.aboutImportApplicationReplaceCurrentList.replace('{count}', String(pendingImportApps?.length ?? 0))}
         </p>
       </Modal>
 

@@ -5,6 +5,7 @@ import { ArrowLeft, Save, Share2 } from 'lucide-react';
 import { AppIcon } from '../../Common/AppIcon';
 import { ProBadge } from '../../Billing/ProBadge';
 import { CARD_CLASS, COMPACT_SELECT_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -35,6 +36,7 @@ export default function ApplicationDetailTopBar({
   showOneNotePanel,
   setShowOneNotePanel,
 }: Props) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   return (
     <div
       className={`${CARD_CLASS} p-3 sm:px-4 flex flex-wrap justify-between items-center gap-3 text-xs`}
@@ -45,7 +47,7 @@ export default function ApplicationDetailTopBar({
         className="inline-flex items-center gap-1.5 text-ink-secondary dark:text-gray-200 hover:text-accent dark:hover:text-indigo-300 font-semibold transition-colors duration-[var(--duration-fast)] cursor-pointer"
       >
         <AppIcon icon={ArrowLeft} size={16} />
-        <span>{isFrench ? 'Retour aux candidatures' : 'Back to applications'}</span>
+        <span>{t.backApplications}</span>
       </button>
 
       <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
@@ -59,9 +61,9 @@ export default function ApplicationDetailTopBar({
                 : 'bg-status-danger-subtle text-status-danger border-rose-200 dark:border-rose-900/60'
             }`}
           >
-            {saveStatus === 'saving' && (isFrench ? 'Enregistrement...' : 'Saving...')}
-            {saveStatus === 'saved' && (isFrench ? 'Enregistré' : 'Saved')}
-            {saveStatus === 'error' && (isFrench ? 'Erreur' : 'Error')}
+            {saveStatus === 'saving' && (t.saving)}
+            {saveStatus === 'saved' && (t.saved)}
+            {saveStatus === 'error' && (t.error)}
           </span>
         )}
 
@@ -72,7 +74,7 @@ export default function ApplicationDetailTopBar({
             if (saved) {
               pushToast({
                 variant: 'success',
-                message: isFrench ? 'Candidature enregistrée' : 'Application saved',
+                message: t.applicationSaved,
               });
             }
           }}
@@ -80,12 +82,12 @@ export default function ApplicationDetailTopBar({
           className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
         >
           <AppIcon icon={Save} size={13} />
-          <span>{isFrench ? 'Enregistrer' : 'Save'}</span>
+          <span>{t.save}</span>
         </button>
 
         <div className="flex items-center gap-1.5">
           <label htmlFor="detail-app-status" className="text-ink-muted dark:text-gray-400 font-medium">
-            {isFrench ? 'Statut :' : 'Status:'}
+            {t.status2}
           </label>
           <select
             id="detail-app-status"
@@ -93,12 +95,12 @@ export default function ApplicationDetailTopBar({
             onChange={handleStatusChange}
             className={COMPACT_SELECT_CLASS}
           >
-            <option value="draft">{isFrench ? 'Brouillon' : 'Draft'}</option>
-            <option value="applied">{isFrench ? 'Candidaté' : 'Applied'}</option>
-            <option value="interviewing">{isFrench ? 'Entretien' : 'Interviewing'}</option>
-            <option value="offer">{isFrench ? 'Offre reçue' : 'Offer received'}</option>
-            <option value="accepted">{isFrench ? 'Acceptée' : 'Accepted'}</option>
-            <option value="rejected">{isFrench ? 'Refusé' : 'Rejected'}</option>
+            <option value="draft">{t.draft}</option>
+            <option value="applied">{t.applied}</option>
+            <option value="interviewing">{t.interviewing}</option>
+            <option value="offer">{t.offerReceived}</option>
+            <option value="accepted">{t.accepted}</option>
+            <option value="rejected">{t.rejected}</option>
           </select>
         </div>
 
@@ -120,7 +122,7 @@ export default function ApplicationDetailTopBar({
             }`}
           >
             <AppIcon icon={Share2} size={13} />
-            <span>{isFrench ? 'Export OneNote' : 'OneNote Export'}</span>
+            <span>{t.oneNoteExport}</span>
             {!canUseFeature('onenote_export') && <ProBadge />}
           </button>
         )}

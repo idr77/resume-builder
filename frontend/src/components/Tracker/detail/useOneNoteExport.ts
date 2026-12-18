@@ -3,6 +3,7 @@ import type { JobApplication } from '../../../types/tracker';
 import type { InterviewStep } from '../../../types/tracker';
 import type { ScopedToastResult } from '../../Common/ToastContext';
 import { parseMarkdownToHtml } from './parseMarkdownToHtml';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Args {
   application: JobApplication;
@@ -27,6 +28,7 @@ export function useOneNoteExport({
   isFrench,
   pushToast,
 }: Args) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   const [oneNotePrefix, setOneNotePrefix] = useState<
     'Opportunité' | 'Candidature' | 'Entretien' | 'custom'
   >('Opportunité');
@@ -52,7 +54,7 @@ export function useOneNoteExport({
 
   const getPrefixString = () => {
     if (oneNotePrefix === 'custom') {
-      return oneNoteCustomPrefix.trim() || (isFrench ? 'Candidature' : 'Application');
+      return oneNoteCustomPrefix.trim() || (t.application);
     }
     return oneNotePrefix;
   };
@@ -68,15 +70,13 @@ export function useOneNoteExport({
       setTimeout(() => setCopiedTitle(false), 2000);
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Titre OneNote copié' : 'OneNote title copied',
+        message: t.oneNoteTitleCopied,
       });
     } catch (err) {
       console.error('Failed to copy title', err);
       pushToast({
         variant: 'error',
-        message: isFrench
-          ? 'Impossible de copier le titre dans le presse-papiers.'
-          : 'Could not copy title to clipboard.',
+        message: t.couldNotCopyTitleClipboard,
       });
     }
   };
@@ -90,13 +90,13 @@ export function useOneNoteExport({
         ? `
       <div style="margin-bottom: 28px;">
         <h3 style="color: #80397b; font-size: 18px; font-weight: bold; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 16px; font-family: 'Segoe UI', sans-serif;">
-          🗓️ ${isFrench ? 'Étapes & Entretiens' : 'Recruitment Steps & Timeline'}
+          🗓️ ${t.recruitmentStepsTimeline}
         </h3>
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 13px; text-align: left; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; font-family: 'Segoe UI', sans-serif;">
           <thead>
             <tr style="background-color: #f3f4f6; border-bottom: 2px solid #e5e7eb;">
-              <th style="padding: 12px 16px; font-weight: bold; color: #374151; border: 1px solid #e5e7eb;">${isFrench ? 'Étape' : 'Step'}</th>
-              <th style="padding: 12px 16px; font-weight: bold; color: #374151; width: 120px; border: 1px solid #e5e7eb;">${isFrench ? 'Statut' : 'Status'}</th>
+              <th style="padding: 12px 16px; font-weight: bold; color: #374151; border: 1px solid #e5e7eb;">${t.step2}</th>
+              <th style="padding: 12px 16px; font-weight: bold; color: #374151; width: 120px; border: 1px solid #e5e7eb;">${t.status3}</th>
               <th style="padding: 12px 16px; font-weight: bold; color: #374151; border: 1px solid #e5e7eb;">Notes</th>
             </tr>
           </thead>
@@ -112,16 +112,16 @@ export function useOneNoteExport({
                   <span style="display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 11px; font-weight: bold; text-align: center; text-transform: uppercase; 
                     background-color: ${step.status === 'completed' ? '#d1fae5' : step.status === 'failed' ? '#fee2e2' : '#fef3c7'}; 
                     color: ${step.status === 'completed' ? '#065f46' : step.status === 'failed' ? '#991b1b' : '#92400e'}; border: 1px solid ${step.status === 'completed' ? '#bbf7d0' : step.status === 'failed' ? '#fecaca' : '#fef3c7'};">
-                    ${step.status === 'completed' ? (isFrench ? 'Complété' : 'Completed') : step.status === 'failed' ? (isFrench ? 'Échoué' : 'Failed') : isFrench ? 'À venir' : 'Pending'}
+                    ${step.status === 'completed' ? (t.completed) : step.status === 'failed' ? (t.failed) : t.pending}
                   </span>
                 </td>
                 <td style="padding: 14px 16px; color: #4b5563; line-height: 1.5; vertical-align: top; border: 1px solid #e5e7eb;">
-                  ${step.notes ? `<div style="margin-bottom: 8px;">${parseMarkdownToHtml(step.notes)}</div>` : `<span style="color: #9ca3af; font-style: italic;">${isFrench ? 'Aucune note' : 'No notes'}</span>`}
+                  ${step.notes ? `<div style="margin-bottom: 8px;">${parseMarkdownToHtml(step.notes)}</div>` : `<span style="color: #9ca3af; font-style: italic;">${t.noNotes}</span>`}
                   ${
                     step.aiPrep
                       ? `
                     <div style="margin-top: 12px; background-color: #f5f3ff; border: 1px dashed #c084fc; padding: 12px; border-radius: 6px; font-size: 12px;">
-                      <strong style="color: #6b21a8; display: block; margin-bottom: 4px;">✨ ${isFrench ? 'Coaching de Préparation IA' : 'AI Interview Coach'} :</strong>
+                      <strong style="color: #6b21a8; display: block; margin-bottom: 4px;">✨ ${t.aiInterviewCoach2} :</strong>
                       <div>${parseMarkdownToHtml(step.aiPrep)}</div>
                     </div>
                   `
@@ -156,7 +156,7 @@ export function useOneNoteExport({
             ? `
           <div style="margin-bottom: 28px;">
             <h3 style="color: #80397b; font-size: 18px; font-weight: bold; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; font-family: 'Segoe UI', sans-serif;">
-              📝 ${isFrench ? 'Notes Générales' : 'General Notes'}
+              📝 ${t.generalNotes}
             </h3>
             <div style="background-color: #fcfaff; border-left: 4px solid #80397b; padding: 14px 18px; border-radius: 0 8px 8px 0;">
               ${parseMarkdownToHtml(appNotes)}
@@ -175,7 +175,7 @@ export function useOneNoteExport({
             ? `
           <div style="margin-bottom: 28px;">
             <h3 style="color: #80397b; font-size: 18px; font-weight: bold; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; font-family: 'Segoe UI', sans-serif;">
-              💼 ${isFrench ? 'Dossier de Compétences & Notes Techniques' : 'Skills Dossier & Tech Notes'}
+              💼 ${t.skillsDossierTechNotes}
             </h3>
             <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px;">
               ${parseMarkdownToHtml(dossierText)}
@@ -191,7 +191,7 @@ export function useOneNoteExport({
             ? `
           <div style="margin-bottom: 28px;">
             <h3 style="color: #80397b; font-size: 18px; font-weight: bold; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; font-family: 'Segoe UI', sans-serif;">
-              ✉️ ${isFrench ? 'Lettre de Motivation' : 'Cover Letter'}
+              ✉️ ${t.coverLetter2}
             </h3>
             <div style="background-color: #fcfcfc; border: 1px solid #e5e7eb; padding: 20px; border-radius: 8px;">
               ${parseMarkdownToHtml(coverLetterText)}
@@ -207,7 +207,7 @@ export function useOneNoteExport({
             ? `
           <div style="margin-bottom: 28px;">
             <h3 style="color: #80397b; font-size: 18px; font-weight: bold; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 12px; font-family: 'Segoe UI', sans-serif;">
-              📋 ${isFrench ? 'Description du Poste' : 'Job Description'}
+              📋 ${t.jobDescription2}
             </h3>
             <div style="background-color: #fafafa; border: 1px solid #e5e7eb; padding: 16px; border-radius: 8px;">
               ${parseMarkdownToHtml(jdText)}
@@ -219,22 +219,22 @@ export function useOneNoteExport({
 
         <hr style="border: 0; border-top: 1px solid #e5e7eb; margin-top: 30px; margin-bottom: 10px;" />
         <p style="font-size: 11px; color: #9ca3af; text-align: right; font-style: italic; font-family: 'Segoe UI', sans-serif;">
-          ${isFrench ? 'Candidature exportée depuis ATS Resume Builder.' : 'Application exported from ATS Resume Builder.'}
+          ${t.applicationExportedAtsResumeBuilder}
         </p>
       </div>
     `;
 
     // 2. Generate clean markdown/plain text fallback
     let plainText = `# ${title}\n\n`;
-    plainText += `**${isFrench ? 'Statut' : 'Status'}**: ${appStatus.toUpperCase()}\n`;
+    plainText += `**${t.status3}**: ${appStatus.toUpperCase()}\n`;
     plainText += `**Date**: ${application.appliedDate}\n\n`;
 
     if (appNotes) {
-      plainText += `## 📝 ${isFrench ? 'Notes Générales' : 'General Notes'}\n${appNotes}\n\n`;
+      plainText += `## 📝 ${t.generalNotes}\n${appNotes}\n\n`;
     }
 
     if (currentSteps.length > 0) {
-      plainText += `## 🗓️ ${isFrench ? 'Étapes & Entretiens' : 'Recruitment Steps & Timeline'}\n`;
+      plainText += `## 🗓️ ${t.recruitmentStepsTimeline}\n`;
       currentSteps.forEach((s) => {
         plainText += `### ${s.title} [${s.status.toUpperCase()}]\n`;
         if (s.notes) plainText += `${s.notes}\n`;
@@ -244,15 +244,15 @@ export function useOneNoteExport({
     }
 
     if (dossierText) {
-      plainText += `## 💼 ${isFrench ? 'Dossier de Compétences' : 'Skills Dossier'}\n${dossierText}\n\n`;
+      plainText += `## 💼 ${t.skillsDossier2}\n${dossierText}\n\n`;
     }
 
     if (coverLetterText) {
-      plainText += `## ✉️ ${isFrench ? 'Lettre de Motivation' : 'Cover Letter'}\n${coverLetterText}\n\n`;
+      plainText += `## ✉️ ${t.coverLetter2}\n${coverLetterText}\n\n`;
     }
 
     if (jdText) {
-      plainText += `## 📋 ${isFrench ? 'Description du Poste' : 'Job Description'}\n${jdText}\n\n`;
+      plainText += `## 📋 ${t.jobDescription2}\n${jdText}\n\n`;
     }
 
     try {
@@ -267,9 +267,7 @@ export function useOneNoteExport({
       setTimeout(() => setCopiedContent(false), 2000);
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? 'Dossier OneNote copié dans le presse-papiers'
-          : 'OneNote dossier copied to clipboard',
+        message: t.oneNoteDossierCopiedClipboard,
       });
     } catch (err) {
       console.error('Failed to copy rich text: ', err);
@@ -279,16 +277,12 @@ export function useOneNoteExport({
         setTimeout(() => setCopiedContent(false), 2000);
         pushToast({
           variant: 'success',
-          message: isFrench
-            ? 'Dossier copié (texte brut)'
-            : 'Dossier copied (plain text)',
+          message: t.dossierCopiedPlainText,
         });
       } catch {
         pushToast({
           variant: 'error',
-          message: isFrench
-            ? 'Impossible de copier dans le presse-papiers.'
-            : 'Could not copy to clipboard.',
+          message: t.couldNotCopyClipboard,
         });
       }
     }

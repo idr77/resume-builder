@@ -29,6 +29,7 @@ import {
 } from '../Common/Modal';
 import { AdminUsersSection } from './AdminUsersSection';
 import { useEntitlements } from './EntitlementsContext';
+import { getTranslation } from '../../i18n/translations';
 
 interface AdminDashboardModalProps {
   isOpen: boolean;
@@ -38,30 +39,12 @@ interface AdminDashboardModalProps {
 
 type AdminTab = 'settings' | 'users' | 'sandbox';
 
-const FEATURE_LABELS: Record<FeatureKey, { fr: string; en: string }> = {
-  templates_premium: { fr: 'Templates Modern & Executive', en: 'Modern & Executive templates' },
-  colors_premium: { fr: 'Couleurs d’accent avancées', en: 'Extended accent colors' },
-  unlimited_versions: { fr: 'Versions Cloud illimitées', en: 'Unlimited Cloud versions' },
-  version_locking: { fr: 'Verrouillage & branchement CV', en: 'Version locking & branching' },
-  unlimited_applications: { fr: 'Candidatures illimitées', en: 'Unlimited applications' },
-  global_optimize: { fr: 'Optimisation globale IA (1 clic)', en: '1-click Global AI optimization' },
-  translate_cv: { fr: 'Traduction complète FR ↔ EN', en: 'Full FR ↔ EN AI translation' },
-  cover_letter: { fr: 'Lettre de motivation IA & PDF', en: 'AI cover letter & PDF' },
-  ats_advisor: { fr: 'Conseiller ATS IA approfondi', en: 'Deep AI ATS Advisor' },
-  interview_prep: { fr: 'Préparation entretien IA (STAR)', en: 'AI Interview Prep (STAR)' },
-  salary_estimate: { fr: 'Simulateur Salarial / TJM IA', en: 'AI Salary / Rate Estimator' },
-  skills_dossier: { fr: 'Dossier de compétences', en: 'Master Skills Dossier' },
-  onenote_export: { fr: 'Export formaté OneNote', en: 'Formatted OneNote export' },
-  chat_multimodal: { fr: 'Coach IA : pièces jointes PDF/Images', en: 'AI Coach multimodal attachments' },
-  advanced_ai_models: { fr: 'Modèles IA avancés (Gemini 4 Argon, GPT-4o, Claude Sonnet)', en: 'Advanced AI models (Gemini 4 Argon, GPT-4o, Claude Sonnet)' },
-};
-
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   isOpen,
   onClose,
   language,
 }) => {
-  const isFrench = language === 'fr';
+  const t = getTranslation(language).admin;
   const {
     isAdmin,
     adminSimulateFree,
@@ -91,7 +74,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     } catch (err: unknown) {
       setErrorMessage(
         (err instanceof Error ? err.message : null) ||
-          (isFrench ? 'Impossible de charger la configuration admin.' : 'Failed to load admin config.')
+          (t.failedLoadAdminConfig)
       );
     } finally {
       setLoading(false);
@@ -140,13 +123,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setSettings(updated);
       await refreshEntitlements();
       setStatusMessage(
-        isFrench
-          ? 'Réglages sauvegardés et appliqués en direct.'
-          : 'Settings saved and applied live.'
+        t.settingsSavedAppliedLive
       );
     } catch (err: unknown) {
       setErrorMessage(
-        (err instanceof Error ? err.message : null) || (isFrench ? 'Échec de la sauvegarde.' : 'Failed to save settings.')
+        (err instanceof Error ? err.message : null) || (t.failedSaveSettings)
       );
     } finally {
       setSaving(false);
@@ -162,13 +143,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       setSettings(defaults);
       await refreshEntitlements();
       setStatusMessage(
-        isFrench
-          ? 'Réglages réinitialisés depuis les valeurs par défaut (.env).'
-          : 'Settings reset to .env defaults.'
+        t.settingsResetEnvDefaults
       );
     } catch (err: unknown) {
       setErrorMessage(
-        (err instanceof Error ? err.message : null) || (isFrench ? 'Échec de réinitialisation.' : 'Reset failed.')
+        (err instanceof Error ? err.message : null) || (t.resetFailed)
       );
     } finally {
       setSaving(false);
@@ -178,17 +157,17 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Sliders }> = [
     {
       id: 'settings',
-      label: isFrench ? 'Réglages & Features Pro' : 'Settings & Pro Features',
+      label: t.settingsProFeatures,
       icon: Sliders,
     },
     {
       id: 'users',
-      label: isFrench ? 'Comptes & Quotas' : 'Users & Quotas',
+      label: t.usersQuotas,
       icon: Users,
     },
     {
       id: 'sandbox',
-      label: isFrench ? 'Mode Test & Diagnostic' : 'Test Mode & Diagnostics',
+      label: t.testModeDiagnostics,
       icon: FlaskConical,
     },
   ];
@@ -197,7 +176,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isFrench ? 'Centre d’Administration Freemium' : 'Freemium Admin Control Center'}
+      title={t.freemiumAdminControlCenter}
       icon={Shield}
       iconClassName="text-accent shrink-0"
       size="3xl"
@@ -212,7 +191,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               className={MODAL_SECONDARY_BTN_CLASS}
             >
               <AppIcon icon={RotateCcw} size={14} />
-              <span>{isFrench ? 'Réinitialiser (.env)' : 'Reset (.env)'}</span>
+              <span>{t.resetEnv}</span>
             </button>
             <button
               type="button"
@@ -225,12 +204,12 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
               ) : (
                 <AppIcon icon={Save} size={14} />
               )}
-              <span>{isFrench ? 'Appliquer en direct' : 'Apply live'}</span>
+              <span>{t.applyLive}</span>
             </button>
           </>
         ) : (
           <button type="button" onClick={onClose} className={MODAL_SECONDARY_BTN_CLASS}>
-            {isFrench ? 'Fermer' : 'Close'}
+            {t.close}
           </button>
         )
       }
@@ -282,7 +261,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
             {loading && !settings ? (
               <div className="flex items-center justify-center py-10 text-xs text-ink-muted dark:text-gray-400 gap-2">
                 <AppIcon icon={Loader2} size={16} className="animate-spin" />
-                <span>{isFrench ? 'Chargement...' : 'Loading...'}</span>
+                <span>{t.loading}</span>
               </div>
             ) : settings ? (
               <>
@@ -291,12 +270,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   <label className="flex items-start justify-between gap-3 p-3.5 rounded-[var(--radius-card)] bg-surface-subtle/60 dark:bg-gray-850 border border-border-default dark:border-gray-700 cursor-pointer">
                     <div>
                       <div className="text-xs font-semibold text-ink-primary dark:text-gray-100">
-                        {isFrench ? 'Modèle Freemium actif' : 'Freemium enabled'}
+                        {t.freemiumEnabled}
                       </div>
                       <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-                        {isFrench
-                          ? 'Active les limites Free vs Pro sur toute l’instance.'
-                          : 'Enforces Free vs Pro limits across the instance.'}
+                        {t.enforcesFreeVsProLimitsAcrossInstance}
                       </p>
                     </div>
                     <input
@@ -312,12 +289,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   <label className="flex items-start justify-between gap-3 p-3.5 rounded-[var(--radius-card)] bg-surface-subtle/60 dark:bg-gray-850 border border-border-default dark:border-gray-700 cursor-pointer">
                     <div>
                       <div className="text-xs font-semibold text-ink-primary dark:text-gray-100">
-                        {isFrench ? 'IA serveur sur les comptes Free' : 'Server AI for Free accounts'}
+                        {t.serverAiFreeAccounts}
                       </div>
                       <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-                        {isFrench
-                          ? 'Désactivez pour imposer une clé API perso aux comptes Free (0 € IA).'
-                          : 'Disable to require a personal API key for Free users ($0 AI cost).'}
+                        {t.disableRequirePersonalApiKeyFreeUsers0AiCost}
                       </p>
                     </div>
                     <input
@@ -335,7 +310,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3.5 rounded-[var(--radius-card)] bg-white dark:bg-gray-900 border border-border-subtle dark:border-gray-800">
                   <div>
                     <label className={MODAL_LABEL_CLASS}>
-                      {isFrench ? 'Versions max (Free)' : 'Max versions (Free)'}
+                      {t.maxVersionsFree}
                     </label>
                     <input
                       type="number"
@@ -350,7 +325,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
                   <div>
                     <label className={MODAL_LABEL_CLASS}>
-                      {isFrench ? 'Candidatures max (Free)' : 'Max applications (Free)'}
+                      {t.maxApplicationsFree}
                     </label>
                     <input
                       type="number"
@@ -365,7 +340,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
                   <div>
                     <label className={MODAL_LABEL_CLASS}>
-                      {isFrench ? 'Plafond IA / jour (global)' : 'Global daily AI cap'}
+                      {t.globalDailyAiCap}
                     </label>
                     <input
                       type="number"
@@ -380,7 +355,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
                   <div>
                     <label className={MODAL_LABEL_CLASS}>
-                      {isFrench ? 'Tokens découverte (Free)' : 'Free discovery tokens'}
+                      {t.freeDiscoveryTokens}
                     </label>
                     <input
                       type="number"
@@ -395,7 +370,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   </div>
                   <div>
                     <label className={MODAL_LABEL_CLASS}>
-                      {isFrench ? 'Tokens mensuels (Pro)' : 'Monthly tokens (Pro)'}
+                      {t.monthlyTokensPro}
                     </label>
                     <input
                       type="number"
@@ -414,9 +389,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 <div className="p-3.5 rounded-[var(--radius-card)] bg-surface-subtle/50 dark:bg-gray-850 border border-border-subtle dark:border-gray-800 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-ink-primary dark:text-gray-100">
-                      {isFrench
-                        ? 'Matrice des fonctionnalités (coché = réservé PRO, décoché = FREE)'
-                        : 'Feature matrix (checked = PRO only, unchecked = FREE)'}
+                      {t.featureMatrixCheckedProOnlyUncheckedFree}
                     </span>
                     <span className="text-[11px] text-ink-muted dark:text-gray-400">
                       {settings.proFeatures.length} / {settings.allFeatures.length} Pro
@@ -425,7 +398,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {settings.allFeatures.map((key) => {
                       const isProOnly = settings.proFeatures.includes(key);
-                      const label = FEATURE_LABELS[key]?.[isFrench ? 'fr' : 'en'] || key;
+                      const label = t.featureLabels[key] || key;
                       return (
                         <label
                           key={key}
@@ -480,15 +453,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   <div className="text-sm font-semibold text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
                     <AppIcon icon={adminSimulateFree ? EyeOff : Eye} size={16} />
                     <span>
-                      {isFrench
-                        ? 'Simuler un utilisateur Gratuit (Aperçu sans risque)'
-                        : 'Simulate Free User (Safe Preview)'}
+                      {t.simulateFreeUserSafePreview}
                     </span>
                   </div>
                   <p className="text-xs text-amber-900/80 dark:text-amber-300/80 mt-1">
-                    {isFrench
-                      ? 'Bascule temporairement ton interface en plan FREE pour tester tous les cadenas, limites et la modale Stripe, tout en gardant ton accès Admin pour revenir en 1 clic.'
-                      : 'Temporarily switches your UI to the FREE plan to test locks, limits, and Stripe modal while keeping Admin access to exit in 1 click.'}
+                    {t.temporarilySwitchesUiFreePlanTestLocksLimits}
                   </p>
                 </div>
                 <button
@@ -502,12 +471,8 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                   <AppIcon icon={adminSimulateFree ? Crown : Eye} size={14} />
                   <span>
                     {adminSimulateFree
-                      ? isFrench
-                        ? 'Revenir en Admin Pro'
-                        : 'Exit Free Preview'
-                      : isFrench
-                        ? 'Activer l’aperçu Free'
-                        : 'Enable Free Preview'}
+                      ? t.exitFreePreview
+                      : t.enableFreePreview}
                   </span>
                 </button>
               </div>
@@ -515,7 +480,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
 
             <div className="p-4 rounded-[var(--radius-card)] bg-white dark:bg-gray-900 border border-border-subtle dark:border-gray-800 space-y-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-ink-secondary dark:text-gray-300">
-                {isFrench ? 'Actions de test rapide' : 'Quick Test Actions'}
+                {t.quickTestActions}
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -528,7 +493,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                 >
                   <AppIcon icon={Crown} size={14} />
                   <span>
-                    {isFrench ? 'Ouvrir la modale Upgrade / Stripe' : 'Preview Upgrade / Stripe modal'}
+                    {t.previewUpgradeStripeModal}
                   </span>
                 </button>
               </div>

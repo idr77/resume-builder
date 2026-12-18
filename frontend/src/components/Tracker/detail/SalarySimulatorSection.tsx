@@ -6,6 +6,7 @@ import MarkdownRenderer from '../../Common/MarkdownRenderer';
 import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS } from '../../Common/Modal';
 import { ProBadge } from '../../Billing/ProBadge';
 import { CARD_CLASS, COMPACT_SELECT_CLASS, SUB_PANEL_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -32,7 +33,6 @@ interface Props {
 }
 
 export default function SalarySimulatorSection({
-  isFrench,
   language,
   canUseFeature,
   handleGenerateSalaryEstimate,
@@ -54,6 +54,7 @@ export default function SalarySimulatorSection({
   compDelta,
   compSalaryEstimateAiResult,
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   return (
     <section
       data-testid="detail-salary-simulator"
@@ -64,15 +65,11 @@ export default function SalarySimulatorSection({
           <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
             <AppIcon icon={Calculator} size={15} className="text-accent" />
             <span>
-              {isFrench
-                ? 'Simulateur & estimateur salarial / TJM'
-                : 'Salary & TJM simulator'}
+              {t.salaryTjmSimulator}
             </span>
           </h3>
           <p className="text-caption text-ink-muted dark:text-gray-400 mt-0.5">
-            {isFrench
-              ? 'Comparez vos attentes à la proposition reçue et estimez la fourchette de marché.'
-              : 'Compare your expectations against the offer and estimate market compensation.'}
+            {t.compareExpectationsAgainstOfferEstimate}
           </p>
         </div>
 
@@ -89,12 +86,8 @@ export default function SalarySimulatorSection({
           />
           <span>
             {isEstimatingSalary
-              ? isFrench
-                ? 'Analyse...'
-                : 'Analyzing...'
-              : isFrench
-              ? 'Estimer avec l’IA'
-              : 'Estimate with AI'}
+              ? t.analyzing
+              : t.estimateAi}
           </span>
           {!canUseFeature('salary_estimate') && <ProBadge />}
         </button>
@@ -104,7 +97,7 @@ export default function SalarySimulatorSection({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label htmlFor="comp-contract-type" className={MODAL_LABEL_CLASS}>
-            {isFrench ? 'Type de contrat' : 'Contract type'}
+            {t.contractType}
           </label>
           <select
             id="comp-contract-type"
@@ -114,7 +107,7 @@ export default function SalarySimulatorSection({
             }
             className={`w-full ${COMPACT_SELECT_CLASS} py-2`}
           >
-            <option value="">-- {isFrench ? 'Sélectionner' : 'Select'} --</option>
+            <option value="">-- {t.select} --</option>
             <option value="cdi">CDI</option>
             <option value="freelance">Freelance (TJM)</option>
           </select>
@@ -122,7 +115,7 @@ export default function SalarySimulatorSection({
 
         <div>
           <label htmlFor="comp-company-type" className={MODAL_LABEL_CLASS}>
-            {isFrench ? 'Type d’entreprise' : 'Company type'}
+            {t.companyType}
           </label>
           <select
             id="comp-company-type"
@@ -140,7 +133,7 @@ export default function SalarySimulatorSection({
             }
             className={`w-full ${COMPACT_SELECT_CLASS} py-2`}
           >
-            <option value="">-- {isFrench ? 'Sélectionner' : 'Select'} --</option>
+            <option value="">-- {t.select} --</option>
             <option value="startup">Startup</option>
             <option value="scaleup">Scaleup</option>
             <option value="pme">PME</option>
@@ -151,14 +144,14 @@ export default function SalarySimulatorSection({
 
         <div>
           <label htmlFor="comp-location" className={MODAL_LABEL_CLASS}>
-            {isFrench ? 'Localisation du poste' : 'Job location'}
+            {t.jobLocation}
           </label>
           <input
             id="comp-location"
             type="text"
             value={compLocation}
             onChange={(e) => setCompLocation(e.target.value)}
-            placeholder={isFrench ? 'ex : Paris, Remote...' : 'e.g. London, Remote...'}
+            placeholder={t.londonRemote}
             className={MODAL_INPUT_CLASS}
           />
         </div>
@@ -169,9 +162,7 @@ export default function SalarySimulatorSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="comp-salary-expectation" className={MODAL_LABEL_CLASS}>
-                {isFrench
-                  ? 'Mes attentes (annuel brut €)'
-                  : 'My expectations (annual gross €)'}
+                {t.myExpectationsAnnualGross}
               </label>
               <input
                 id="comp-salary-expectation"
@@ -188,9 +179,7 @@ export default function SalarySimulatorSection({
             </div>
             <div>
               <label htmlFor="comp-salary-offer" className={MODAL_LABEL_CLASS}>
-                {isFrench
-                  ? 'Proposition entreprise (annuel brut €)'
-                  : 'Company offer (annual gross €)'}
+                {t.companyOfferAnnualGross}
               </label>
               <input
                 id="comp-salary-offer"
@@ -207,14 +196,14 @@ export default function SalarySimulatorSection({
           {compDelta !== null && (
             <div className="flex items-center justify-between text-xs pt-2 border-t border-border-subtle dark:border-gray-800">
               <span className="text-ink-muted dark:text-gray-400">
-                {isFrench ? 'Écart proposition / attente :' : 'Offer vs expectation gap:'}
+                {t.offerVsExpectationGap}
               </span>
               <span
                 className={`font-semibold tabular-nums ${
                   compDelta >= 0 ? 'text-status-success' : 'text-status-warning'
                 }`}
               >
-                {compDelta >= 0 ? `+${compDelta}` : compDelta} € / {isFrench ? 'an' : 'yr'}
+                {compDelta >= 0 ? `+${compDelta}` : compDelta} € / {t.yr}
               </span>
             </div>
           )}
@@ -226,7 +215,7 @@ export default function SalarySimulatorSection({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="comp-tjm-expectation" className={MODAL_LABEL_CLASS}>
-                {isFrench ? 'Mon TJM souhaité (€/jour)' : 'My desired TJM (€/day)'}
+                {t.myDesiredTjmDay}
               </label>
               <input
                 id="comp-tjm-expectation"
@@ -241,7 +230,7 @@ export default function SalarySimulatorSection({
             </div>
             <div>
               <label htmlFor="comp-tjm-offer" className={MODAL_LABEL_CLASS}>
-                {isFrench ? 'Proposition de TJM (€/jour)' : 'Company TJM offer (€/day)'}
+                {t.companyTjmOfferDay}
               </label>
               <input
                 id="comp-tjm-offer"
@@ -258,14 +247,14 @@ export default function SalarySimulatorSection({
           {compDelta !== null && (
             <div className="flex items-center justify-between text-xs pt-2 border-t border-border-subtle dark:border-gray-800">
               <span className="text-ink-muted dark:text-gray-400">
-                {isFrench ? 'Écart TJM proposé / souhaité :' : 'Offer vs target TJM gap:'}
+                {t.offerVsTargetTjmGap}
               </span>
               <span
                 className={`font-semibold tabular-nums ${
                   compDelta >= 0 ? 'text-status-success' : 'text-status-warning'
                 }`}
               >
-                {compDelta >= 0 ? `+${compDelta}` : compDelta} € / {isFrench ? 'jour' : 'day'}
+                {compDelta >= 0 ? `+${compDelta}` : compDelta} € / {t.day}
               </span>
             </div>
           )}
@@ -278,9 +267,7 @@ export default function SalarySimulatorSection({
           <h4 className="font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-1.5">
             <AppIcon icon={Sparkles} size={14} className="text-accent" />
             <span>
-              {isFrench
-                ? 'Analyse comparative & estimation IA'
-                : 'AI comparative analysis & valuation'}
+              {t.aiComparativeAnalysisValuation}
             </span>
           </h4>
 
@@ -293,11 +280,9 @@ export default function SalarySimulatorSection({
               compact
               icon={Calculator}
               lang={language}
-              title={isFrench ? 'Aucune estimation générée' : 'No estimation generated yet'}
+              title={t.noEstimationGeneratedYet}
               description={
-                isFrench
-                  ? 'Renseignez vos attentes et cliquez sur « Estimer avec l’IA » pour obtenir une simulation nette et des arguments de négociation.'
-                  : 'Fill in your expectations and click "Estimate with AI" for a market range and negotiation strategy.'
+                t.fillExpectationsClickEstimateAiMarketRange
               }
             />
           )}
@@ -307,11 +292,9 @@ export default function SalarySimulatorSection({
           compact
           icon={Calculator}
           lang={language}
-          title={isFrench ? 'Sélectionnez un type de contrat' : 'Select a contract type'}
+          title={t.selectContractType}
           description={
-            isFrench
-              ? 'Choisissez CDI ou Freelance (TJM) pour renseigner vos attentes et lancer la simulation.'
-              : 'Choose CDI or Freelance (TJM) above to enter expectations and run the simulator.'
+            t.chooseCdiFreelanceTjmAboveEnterExpectations
           }
         />
       )}

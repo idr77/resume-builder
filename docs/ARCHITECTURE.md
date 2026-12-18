@@ -156,3 +156,9 @@ flowchart LR
 * **Dictionnaire unique :** les chaînes FR/EN des composants `Form/**`, `Auth/**`, `AppShell/**` et `Common/**` vivent exclusivement dans `frontend/src/i18n/translations.ts` (sous-espaces `form.resumeForm`, `form.versionManager`, `form.settings`, `form.importModal`, `form.aiRewrite`, `form.aiGlobalOptimize`, `form.sections`, `appShell`, `auth`, `common`), accédées via `getTranslation(language)`.
 * **Parité FR/EN garantie à la compilation :** le bloc `en` est déclaré `as const`, élargi en `TranslationShape` via `DeepWiden`, et le bloc `fr` est typé `TranslationShape` ; toute clé manquante ou excédente d'un côté fait échouer `tsc`.
 * **Portée :** les utils de prompts IA (`aiContext/`, `aiChatService`, `dossierMarkdownParser`) conservent leur sélection de langue de prompt, et les lots 9b/9c couvrent Tracker/Billing puis Preview/Chat.
+
+### Centralisation i18n des composants (Lot 9b)
+
+* **Dictionnaire unique :** les chaînes FR/EN des composants `Tracker/**` et `Billing/**` vivent exclusivement dans `frontend/src/i18n/translations.ts` (sous-espaces `tracker`, `trackerDetail`, `billing`, `admin`), accédées via `getTranslation(language)` (ou dérivé de `isFrench` pour les composants dont la prop publique reste un booléen).
+* **Parité FR/EN garantie à la compilation :** le bloc `fr` est typé `TranslationShape` (élargi depuis `enTranslations` `as const` via `DeepWiden`), y compris pour les sous-objets `billing.featureReasons`, `billing.proBenefits` et `admin.featureLabels` ; toute clé manquante d'un côté fait échouer `tsc`.
+* **Portée :** les signatures publiques, classes CSS, rôles/labels ARIA et textes rendus restent strictement identiques ; le lot 9c couvre Preview/Chat.

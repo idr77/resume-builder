@@ -24,6 +24,7 @@ import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiServi
 import { AppIcon } from '../Common/AppIcon';
 import { ProBadge } from '../Billing/ProBadge';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
+import { getTranslation } from '../../i18n/translations';
 
 interface CareerTrackingCardProps {
   application: JobApplication;
@@ -59,6 +60,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
   isFrench,
   onUpdateCareerTracking,
 }) => {
+  const t = getTranslation(isFrench ? 'fr' : 'en').tracker;
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isProAllowed = canUseFeature('salary_estimate');
 
@@ -152,9 +154,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
     const isCloudConnected = apiService.isLoggedIn();
     if (!isCloudConnected && !apiKey) {
       setErrorMsg(
-        isFrench
-          ? 'Clé API IA manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
-          : 'Missing AI API key. Configure it in Settings or sign in to Cloud.'
+        t.missingAiApiKeyConfigureSettingsSignCloud
       );
       return false;
     }
@@ -187,9 +187,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setErrorMsg(
-        isFrench
-          ? `Impossible de préparer la renégociation : ${message}`
-          : `Failed to prepare renegotiation: ${message}`
+        t.failedPrepareRenegotiation.replace('{message}', String(message))
       );
     } finally {
       setIsGeneratingAdvice(false);
@@ -230,9 +228,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setErrorMsg(
-        isFrench
-          ? `Impossible de générer le bilan de carrière : ${message}`
-          : `Failed to generate career review: ${message}`
+        t.failedGenerateCareerReview.replace('{message}', String(message))
       );
     } finally {
       setIsGeneratingReview(false);
@@ -275,7 +271,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
         type="button"
         onClick={() => handleRemoveSkill(field, skill)}
         className="hover:opacity-70 cursor-pointer"
-        aria-label={`${isFrench ? 'Retirer' : 'Remove'} ${skill}`}
+        aria-label={`${t.remove} ${skill}`}
       >
         <AppIcon icon={X} size={11} />
       </button>
@@ -325,7 +321,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
         <div className="flex items-center gap-2">
           <AppIcon icon={Briefcase} size={16} className="text-emerald-600 dark:text-emerald-400" />
           <span className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
-            {isFrench ? 'Suivi de carrière' : 'Career tracking'}
+            {t.careerTracking}
           </span>
           {!isProAllowed && <ProBadge />}
         </div>
@@ -353,12 +349,8 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
             <AppIcon icon={isExpanded ? ChevronUp : Pencil} size={12} />
             <span>
               {isExpanded
-                ? isFrench
-                  ? 'Réduire'
-                  : 'Collapse'
-                : isFrench
-                ? 'Modifier'
-                : 'Edit'}
+                ? t.collapse
+                : t.edit}
             </span>
           </button>
         </div>
@@ -375,9 +367,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
           }`}
         >
           <span className="font-medium">
-            {isFrench
-              ? 'Il est temps de faire le point sur ta carrière.'
-              : 'It is time to review your career.'}
+            {t.timeReviewCareer}
           </span>
           <button
             type="button"
@@ -386,7 +376,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-current/30 bg-white/70 dark:bg-gray-900/60 text-current font-medium hover:bg-white dark:hover:bg-gray-900 disabled:opacity-60 transition-colors cursor-pointer"
           >
             <AppIcon icon={Sparkles} size={12} />
-            <span>{isFrench ? 'Faire le bilan' : 'Run the review'}</span>
+            <span>{t.runReview}</span>
           </button>
         </div>
       )}
@@ -398,7 +388,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div className="rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-white/70 dark:bg-gray-900/50 px-3 py-2">
                 <div className="text-[11px] text-gray-500 dark:text-gray-400">
-                  {isFrench ? 'Compétences acquises' : 'Skills gained'}
+                  {t.skillsGained}
                 </div>
                 <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                   {developedSkills.length}
@@ -406,7 +396,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               </div>
               <div className="rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-white/70 dark:bg-gray-900/50 px-3 py-2">
                 <div className="text-[11px] text-gray-500 dark:text-gray-400">
-                  {isFrench ? 'Objectifs' : 'Goals'}
+                  {t.goals}
                 </div>
                 <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                   {goals.length}
@@ -414,18 +404,16 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               </div>
               <div className="col-span-2 sm:col-span-1 rounded-lg border border-emerald-100 dark:border-emerald-900/50 bg-white/70 dark:bg-gray-900/50 px-3 py-2">
                 <div className="text-[11px] text-gray-500 dark:text-gray-400">
-                  {isFrench ? 'Prochain bilan' : 'Next review'}
+                  {t.nextReview}
                 </div>
                 <div className="text-xs font-semibold text-gray-900 dark:text-gray-100">
-                  {current.nextReviewDate || (isFrench ? 'Non planifié' : 'Not scheduled')}
+                  {current.nextReviewDate || (t.notScheduled)}
                 </div>
               </div>
             </div>
           ) : (
             <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-              {isFrench
-                ? 'Note tes réussites, les compétences que tu développes et la suite que tu vises. Un bilan IA peut t’aider à y voir clair.'
-                : 'Track your wins, the skills you are building and where you want to go. An AI review can help you see clearly.'}
+              {t.trackWinsSkillsBuildingWhereWantGoAiReview}
             </p>
           )}
 
@@ -456,12 +444,8 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               />
               <span>
                 {isGeneratingReview
-                  ? isFrench
-                    ? 'Bilan en cours...'
-                    : 'Reviewing...'
-                  : isFrench
-                  ? 'Bilan de carrière IA'
-                  : 'AI career review'}
+                  ? t.reviewing
+                  : t.aiCareerReview}
               </span>
             </button>
             {!current.nextReviewDate && (
@@ -471,7 +455,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
               >
                 <AppIcon icon={Calendar} size={12} />
-                <span>{isFrench ? 'Planifier dans 6 mois' : 'Schedule in 6 months'}</span>
+                <span>{t.schedule6Months}</span>
               </button>
             )}
           </div>
@@ -485,11 +469,11 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
           <div className="space-y-2">
             <div className={SECTION_TITLE_CLASS}>
               <AppIcon icon={TrendingUp} size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>{isFrench ? 'Où j’en suis' : 'Where I stand'}</span>
+              <span>{t.whereStand}</span>
             </div>
 
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300">
-              {isFrench ? 'Compétences développées' : 'Developed skills'}
+              {t.developedSkills}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {developedSkills.map((skill) => renderSkillChip('developedSkills', skill, 'emerald'))}
@@ -498,21 +482,19 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               newDevelopedSkill,
               setNewDevelopedSkill,
               (value) => handleAddSkill('developedSkills', value),
-              isFrench ? 'Ex : Gestion de projet agile...' : 'e.g. Agile project management...',
-              isFrench ? 'Ajouter compétence développée' : 'Add developed skill'
+              t.agileProjectManagement,
+              t.addDevelopedSkill
             )}
 
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300 pt-1">
-              {isFrench ? 'Réalisations clés & impact' : 'Key achievements & impact'}
+              {t.keyAchievementsImpact}
             </label>
             <textarea
               value={current.achievements || ''}
               onChange={(e) => updateField('achievements', e.target.value)}
               rows={3}
               placeholder={
-                isFrench
-                  ? 'Projets livrés, résultats mesurables, reconnaissances...'
-                  : 'Shipped projects, measurable results, recognition...'
+                t.shippedProjectsMeasurableResultsRecognition
               }
               className={`${INPUT_CLASS} resize-y`}
             />
@@ -522,11 +504,11 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
           <div className="space-y-2 pt-1 border-t border-emerald-100 dark:border-emerald-900/50">
             <div className={SECTION_TITLE_CLASS}>
               <AppIcon icon={Calendar} size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>{isFrench ? 'Où je vais' : 'Where I am going'}</span>
+              <span>{t.whereAmGoing}</span>
             </div>
 
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300">
-              {isFrench ? 'Objectifs de carrière' : 'Career goals'}
+              {t.careerGoals}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {goals.map((goal) => (
@@ -539,7 +521,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                     type="button"
                     onClick={() => handleRemoveGoal(goal)}
                     className="hover:opacity-70 cursor-pointer"
-                    aria-label={`${isFrench ? 'Retirer' : 'Remove'} ${goal}`}
+                    aria-label={`${t.remove} ${goal}`}
                   >
                     <AppIcon icon={X} size={11} />
                   </button>
@@ -550,12 +532,12 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               newGoal,
               setNewGoal,
               handleAddGoal,
-              isFrench ? 'Ex : Devenir Tech Lead d’ici 18 mois...' : 'e.g. Become Tech Lead within 18 months...',
-              isFrench ? 'Ajouter objectif de carrière' : 'Add career goal'
+              t.becomeTechLeadWithin18Months,
+              t.addCareerGoal
             )}
 
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300 pt-1">
-              {isFrench ? 'Compétences à développer' : 'Skills to develop'}
+              {t.skillsDevelop}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {skillsToDevelop.map((skill) => renderSkillChip('skillsToDevelop', skill, 'amber'))}
@@ -564,8 +546,8 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               newSkillToDevelop,
               setNewSkillToDevelop,
               (value) => handleAddSkill('skillsToDevelop', value),
-              isFrench ? 'Ex : Prise de parole en public...' : 'e.g. Public speaking...',
-              isFrench ? 'Ajouter compétence à développer' : 'Add skill to develop'
+              t.publicSpeaking,
+              t.addSkillDevelop
             )}
 
             <div className="pt-1 max-w-xs">
@@ -573,7 +555,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 htmlFor="career-next-review-date"
                 className="block text-[11px] font-medium text-gray-600 dark:text-gray-300"
               >
-                {isFrench ? 'Prochain bilan' : 'Next review'}
+                {t.nextReview}
               </label>
               <input
                 id="career-next-review-date"
@@ -588,7 +570,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
               >
                 <AppIcon icon={Calendar} size={12} />
-                <span>{isFrench ? 'Planifier dans 6 mois' : 'Schedule in 6 months'}</span>
+                <span>{t.schedule6Months}</span>
               </button>
             </div>
           </div>
@@ -597,7 +579,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
           <div className="space-y-2 pt-1 border-t border-emerald-100 dark:border-emerald-900/50">
             <div className={SECTION_TITLE_CLASS}>
               <AppIcon icon={Sparkles} size={13} className="text-emerald-600 dark:text-emerald-400" />
-              <span>{isFrench ? 'Bilan & négociation' : 'Review & negotiation'}</span>
+              <span>{t.reviewNegotiation}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -614,12 +596,8 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 />
                 <span>
                   {isGeneratingReview
-                    ? isFrench
-                      ? 'Bilan en cours...'
-                      : 'Reviewing...'
-                    : isFrench
-                    ? 'Bilan de carrière IA'
-                    : 'AI career review'}
+                    ? t.reviewing
+                    : t.aiCareerReview}
                 </span>
               </button>
               <button
@@ -635,27 +613,21 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
                 />
                 <span>
                   {isGeneratingAdvice
-                    ? isFrench
-                      ? 'Préparation...'
-                      : 'Preparing...'
-                    : isFrench
-                    ? 'Préparer la renégociation'
-                    : 'Prepare renegotiation'}
+                    ? t.preparing
+                    : t.prepareRenegotiation}
                 </span>
               </button>
             </div>
 
             <label className="block text-[11px] font-medium text-gray-600 dark:text-gray-300 pt-1">
-              {isFrench ? 'Notes & arguments de négociation' : 'Negotiation notes & arguments'}
+              {t.negotiationNotesArguments}
             </label>
             <textarea
               value={current.salaryNegotiationNotes || ''}
               onChange={(e) => updateField('salaryNegotiationNotes', e.target.value)}
               rows={2}
               placeholder={
-                isFrench
-                  ? 'Grille, budget, avantages, retours RH...'
-                  : 'Salary bands, budget, benefits, HR feedback...'
+                t.salaryBandsBudgetBenefitsHrFeedback
               }
               className={`${INPUT_CLASS} resize-y`}
             />
@@ -663,7 +635,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
             {current.aiNegotiationAdvice && (
               <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-gray-800 p-3 space-y-2">
                 <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                  {isFrench ? 'Plan de renégociation IA' : 'AI Renegotiation Plan'}
+                  {t.aiRenegotiationPlan}
                 </span>
                 <div className="text-xs text-gray-800 dark:text-gray-200">
                   <MarkdownRenderer content={current.aiNegotiationAdvice} />
@@ -678,11 +650,11 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {isFrench ? 'Bilan de carrière IA' : 'AI Career Review'}
+                    {t.aiCareerReview2}
                   </span>
                   {current.lastReviewDate && (
                     <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                      {isFrench ? 'Réalisé le ' : 'Completed on '}
+                      {t.completed}
                       {current.lastReviewDate}
                     </span>
                   )}
@@ -704,11 +676,11 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              {isFrench ? 'Dernier bilan IA' : 'Latest AI review'}
+              {t.latestAiReview}
             </span>
             {current.lastReviewDate && (
               <span className="text-[11px] text-gray-500 dark:text-gray-400">
-                {isFrench ? 'Réalisé le ' : 'Completed on '}
+                {t.completed}
                 {current.lastReviewDate}
               </span>
             )}
@@ -722,7 +694,7 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
       {current.aiNegotiationAdvice && !isExpanded && (
         <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-gray-800 p-3 space-y-2">
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            {isFrench ? 'Plan de renégociation IA' : 'AI Renegotiation Plan'}
+            {t.aiRenegotiationPlan}
           </span>
           <div className="text-xs text-gray-800 dark:text-gray-200">
             <MarkdownRenderer content={current.aiNegotiationAdvice} />
