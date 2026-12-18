@@ -3,12 +3,14 @@ package com.resumebuilder.controller;
 import com.resumebuilder.config.JwtFilter;
 import com.resumebuilder.config.JwtUtils;
 import com.resumebuilder.config.SecurityConfig;
+import com.resumebuilder.dto.AdminUserUsageRow;
 import com.resumebuilder.dto.EntitlementsResponse;
 import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import com.resumebuilder.service.AdminUsageService;
 import com.resumebuilder.service.BillingService;
 import com.resumebuilder.service.FreemiumSettingsService;
 import com.resumebuilder.service.PlanEntitlementsService;
@@ -25,6 +27,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +69,9 @@ class AdminAndBillingWebMvcTest {
 
     @MockitoBean
     private FreemiumSettingsService freemiumSettingsService;
+
+    @MockitoBean
+    private AdminUsageService adminUsageService;
 
     @MockitoBean
     private JwtUtils jwtUtils;
@@ -128,6 +134,55 @@ class AdminAndBillingWebMvcTest {
                         .content("{\"planTier\":\"PRO\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void adminUsageUsersShouldRequireAdminRole() throws Exception {
+        UUID regularUserId = UUID.randomUUID();
+        mockMvc.perform(get("/api/admin/usage/users")
+                        .with(authentication(authFor(regularUserId, "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminUsageUsersShouldReturnPerUserAggregatesForAdmin() throws Exception {
+        UUID adminId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        AdminUserUsageRow row = new AdminUserUsageRow(
+                targetId.toString(),
+                "alice@example.com",
+                "ROLE_USER",
+                "PRO",
+                1500L,
+                12500L,
+                7L,
+                OffsetDateTime.parse("2026-12-18T09:30:00Z"),
+                500000,
+                487500,
+                OffsetDateTime.parse("2027-01-01T00:00:00Z")
+        );
+        when(adminUsageService.getUserUsageReport(null, 100)).thenReturn(List.of(row));
+        when(adminUsageService.getUserUsageReport("alice", 100)).thenReturn(List.of(row));
+
+        mockMvc.perform(get("/api/admin/usage/users")
+                        .with(authentication(authFor(adminId, "ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].userId").value(targetId.toString()))
+                .andExpect(jsonPath("$[0].email").value("alice@example.com"))
+                .andExpect(jsonPath("$[0].role").value("ROLE_USER"))
+                .andExpect(jsonPath("$[0].planTier").value("PRO"))
+                .andExpect(jsonPath("$[0].tokensUsedToday").value(1500))
+                .andExpect(jsonPath("$[0].tokensUsedMonth").value(12500))
+                .andExpect(jsonPath("$[0].requestCount").value(7))
+                .andExpect(jsonPath("$[0].lastActivity").exists())
+                .andExpect(jsonPath("$[0].monthlyTokenLimit").value(500000))
+                .andExpect(jsonPath("$[0].tokenBalance").value(487500));
+
+        mockMvc.perform(get("/api/admin/usage/users")
+                        .param("q", "alice")
+                        .with(authentication(authFor(adminId, "ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].email").value("alice@example.com"));
     }
 
     @Test

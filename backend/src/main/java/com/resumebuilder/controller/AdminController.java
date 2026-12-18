@@ -1,10 +1,12 @@
 package com.resumebuilder.controller;
 
+import com.resumebuilder.dto.AdminUserUsageRow;
 import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserTokensQuota;
 import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import com.resumebuilder.service.AdminUsageService;
 import com.resumebuilder.service.FreemiumSettingsService;
 import com.resumebuilder.service.PlanEntitlementsService;
 import com.resumebuilder.service.RateLimitService;
@@ -26,6 +28,7 @@ public class AdminController {
     private final PlanEntitlementsService entitlementsService;
     private final RateLimitService rateLimitService;
     private final FreemiumSettingsService settingsService;
+    private final AdminUsageService adminUsageService;
 
     @Value("${app.security.global-gemini-key:}")
     private String globalGeminiKey;
@@ -47,13 +50,15 @@ public class AdminController {
                            TokenUsageLogRepository tokenUsageLogRepository,
                            PlanEntitlementsService entitlementsService,
                            RateLimitService rateLimitService,
-                           FreemiumSettingsService settingsService) {
+                           FreemiumSettingsService settingsService,
+                           AdminUsageService adminUsageService) {
         this.userRepository = userRepository;
         this.quotaRepository = quotaRepository;
         this.tokenUsageLogRepository = tokenUsageLogRepository;
         this.entitlementsService = entitlementsService;
         this.rateLimitService = rateLimitService;
         this.settingsService = settingsService;
+        this.adminUsageService = adminUsageService;
     }
 
     @GetMapping("/users")
@@ -163,6 +168,17 @@ public class AdminController {
         summary.put("serverKeyConfigured", hasAnyServerKey());
         summary.put("totalUsers", totalUsers);
         return ResponseEntity.ok(summary);
+    }
+
+    /**
+     * Journal d'usage IA par utilisateur : tokens du jour, tokens et nombre de requêtes de la
+     * période de quota courante, dernière activité, quota mensuel et solde.
+     */
+    @GetMapping("/usage/users")
+    public ResponseEntity<List<AdminUserUsageRow>> getUserUsage(
+            @RequestParam(name = "q", required = false) String query,
+            @RequestParam(name = "limit", required = false, defaultValue = "100") int limit) {
+        return ResponseEntity.ok(adminUsageService.getUserUsageReport(query, limit));
     }
 
     private boolean hasAnyServerKey() {
