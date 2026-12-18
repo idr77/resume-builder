@@ -119,6 +119,7 @@ describe('editHistory — historique passé/présent/futur', () => {
     history = recordEdit(history, 'b', 0);
     history = recordEdit(history, 'c', 5000);
     history = undoEdit(history);
+    expect(history.future).toEqual(['c']);
     const reset = resetEditHistory('z');
     expect(reset.present).toBe('z');
     expect(reset.past).toEqual([]);
