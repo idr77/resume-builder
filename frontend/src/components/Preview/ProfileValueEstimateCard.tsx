@@ -73,21 +73,21 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
   };
 
   return (
-    <div className="mx-3 mt-2 mb-3 sm:mb-2 shrink-0 rounded-xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/50 dark:bg-indigo-950/20 px-3 py-2">
+    <div className="mx-3 mt-2 mb-2 shrink-0 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 px-2.5 py-1.5 sm:px-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="p-1 rounded-md bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 shrink-0">
+          <div className="p-1 rounded-md bg-accent-subtle dark:bg-indigo-950/50 text-accent shrink-0">
             <AppIcon icon={Coins} size={14} />
           </div>
-          <span className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate">
+          <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate">
             {t.title}
           </span>
           {!isProAllowed && <ProBadge />}
           <span
             className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
               hasAtsJob
-                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300'
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
+                ? 'bg-status-success-subtle text-status-success'
+                : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-300'
             }`}
           >
             {hasAtsJob ? t.adjustedToOffer : t.basedOnProfile}
@@ -99,7 +99,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
             type="button"
             onClick={handleEstimate}
             disabled={isEstimating}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-60 transition-colors cursor-pointer"
+            className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-control)] text-xs font-medium bg-accent hover:bg-accent-hover text-accent-foreground disabled:opacity-60 transition-colors cursor-pointer"
           >
             <AppIcon
               icon={isEstimating ? Loader2 : Sparkles}
@@ -125,7 +125,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
       </div>
 
       {isExpanded && (errorMsg || estimateResult) && (
-        <div className="mt-2 pt-2 border-t border-indigo-200/70 dark:border-indigo-800/50">
+        <div className="mt-2 pt-2 border-t border-border-subtle dark:border-gray-800">
           {errorMsg ? (
             <p className="text-xs text-red-700 dark:text-red-300">{errorMsg}</p>
           ) : (

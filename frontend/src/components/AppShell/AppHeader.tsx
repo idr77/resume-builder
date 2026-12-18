@@ -346,7 +346,7 @@ export function AppHeader({
           )}
 
           {cloudState === 'online' && isLoggedIn && (
-            <div className="flex items-center gap-1.5 bg-status-success-subtle border border-border-subtle dark:border-emerald-900/60 text-status-success px-2 py-1 rounded-full text-xs">
+            <div className="hidden sm:flex items-center gap-1.5 bg-status-success-subtle border border-border-subtle dark:border-emerald-900/60 text-status-success px-2 py-1 rounded-full text-xs">
               <AppIcon icon={Cloud} size={13} className="shrink-0" />
               <span className="hidden 2xl:inline max-w-[120px] truncate text-[11px] font-medium" title={apiService.getEmail()}>
                 {apiService.getEmail()}

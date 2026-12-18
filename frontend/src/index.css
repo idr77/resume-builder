@@ -178,6 +178,18 @@
   }
 }
 
+@layer utilities {
+  /* Masque la barre de défilement des rubans d'onglets/actions mobiles. */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* ==========================================================================
    Micro-interactions & Transitions fluides (US-F21)
    - Opacité & transformations GPU uniquement (aucun reflow / aucune latence)

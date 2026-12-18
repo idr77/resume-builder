@@ -637,14 +637,14 @@ export default function AIChatWidget({
 
   return (
     <>
-      {/* Floating Action Button */}
-      <div className="fixed bottom-16 right-4 lg:bottom-6 lg:right-6 z-40 flex items-center">
+      {/* Floating Action Button: compact circular icon on mobile, labeled pill on desktop */}
+      <div className="fixed bottom-16 right-4 sm:right-6 lg:bottom-6 lg:right-6 z-40 flex items-center">
         {!isOpen && !shouldRenderChatWindow && (
           <button
             type="button"
             onClick={() => setIsOpen(true)}
             data-testid="ai-chat-fab"
-            className="btn-press anim-section-enter group relative flex items-center gap-2 bg-accent hover:bg-accent-hover text-accent-foreground pl-3.5 pr-4 py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
+            className="btn-press anim-section-enter group relative flex h-11 w-11 sm:h-auto sm:w-auto items-center justify-center sm:justify-start gap-2 bg-accent hover:bg-accent-hover text-accent-foreground p-0 sm:pl-3.5 sm:pr-4 sm:py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
             title={t.openAssistantTitle}
             aria-label={t.assistantAria}
           >
@@ -658,7 +658,7 @@ export default function AIChatWidget({
             <span className="text-xs font-semibold tracking-tight hidden sm:inline">
               {t.assistantLabel}
             </span>
-            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/18 text-white">
+            <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/18 text-white">
               {selectedApplication ? t.jobBadge : 'CV'}
             </span>
           </button>

@@ -9,6 +9,7 @@ import {
   Calendar,
   CalendarPlus,
   CheckSquare,
+  ChevronDown,
   Cloud,
   Database,
   Download,
@@ -21,6 +22,7 @@ import {
   RotateCcw,
   Scale,
   Search,
+  SlidersHorizontal,
   Trash2,
   TrendingUp,
   Upload,
@@ -124,6 +126,7 @@ export default function ApplicationTracker({
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showMobileTools, setShowMobileTools] = useState(false);
   const [trackerView, setTrackerView] = useState<
     'applications' | 'career' | 'stats' | 'wishlist' | 'comparator' | 'contacts' | 'messages'
   >('applications');
@@ -672,20 +675,76 @@ export default function ApplicationTracker({
     };
   }, []);
 
+  const secondaryActionButtons = (
+    <>
+      <button
+        type="button"
+        onClick={handleExportData}
+        disabled={isLoading}
+        className={`${SECONDARY_BUTTON_CLASS} justify-center sm:justify-start`}
+        title={t.exportJson}
+      >
+        <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+        <span>{t.export}</span>
+      </button>
+
+      <label className={`${SECONDARY_BUTTON_CLASS} justify-center sm:justify-start`}>
+        <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+        <span>{t.import}</span>
+        <input
+          type="file"
+          accept=".json"
+          onChange={handleImportData}
+          className="hidden"
+          disabled={isLoading}
+        />
+      </label>
+
+      <button
+        type="button"
+        onClick={handleExportIcs}
+        disabled={isLoading}
+        className={`${SECONDARY_BUTTON_CLASS} justify-center sm:justify-start`}
+        title={reminderTexts.addToCalendar}
+      >
+        <AppIcon icon={CalendarPlus} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+        <span>{reminderTexts.addToCalendar}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={toggleReminders}
+        aria-pressed={remindersEnabled}
+        aria-label={reminderTexts.remindersAriaLabel}
+        title={reminderTexts.remindersAriaLabel}
+        className={`${SECONDARY_BUTTON_CLASS} justify-center sm:justify-start ${
+          remindersEnabled
+            ? 'border-accent-border dark:border-indigo-900/60 text-accent dark:text-indigo-300'
+            : ''
+        }`}
+      >
+        <AppIcon icon={Bell} size={13} className="shrink-0" />
+        <span>
+          {remindersEnabled ? reminderTexts.remindersEnabled : reminderTexts.remindersDisabled}
+        </span>
+      </button>
+    </>
+  );
+
   return (
     <div className="max-w-7xl mx-auto space-y-4 pb-6">
       {/* Applications / Career view switcher */}
       <div
         role="tablist"
         aria-label={t.trackingView}
-        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
+        className="flex max-w-full items-center gap-1 overflow-x-auto scrollbar-none p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)] sm:flex-wrap sm:overflow-visible"
       >
         <button
           type="button"
           role="tab"
           aria-selected={trackerView === 'applications'}
           onClick={() => setTrackerView('applications')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
             trackerView === 'applications'
               ? 'bg-accent text-accent-foreground'
               : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -699,7 +758,7 @@ export default function ApplicationTracker({
           role="tab"
           aria-selected={trackerView === 'career'}
           onClick={() => setTrackerView('career')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
             trackerView === 'career'
               ? 'bg-emerald-600 text-white'
               : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -713,7 +772,7 @@ export default function ApplicationTracker({
           role="tab"
           aria-selected={trackerView === 'stats'}
           onClick={() => setTrackerView('stats')}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
             trackerView === 'stats'
               ? 'bg-accent text-accent-foreground'
               : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -729,7 +788,7 @@ export default function ApplicationTracker({
               role="tab"
               aria-selected={trackerView === 'wishlist'}
               onClick={() => setTrackerView('wishlist')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
                 trackerView === 'wishlist'
                   ? 'bg-accent text-accent-foreground'
                   : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -743,7 +802,7 @@ export default function ApplicationTracker({
               role="tab"
               aria-selected={trackerView === 'comparator'}
               onClick={() => setTrackerView('comparator')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
                 trackerView === 'comparator'
                   ? 'bg-accent text-accent-foreground'
                   : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -757,7 +816,7 @@ export default function ApplicationTracker({
               role="tab"
               aria-selected={trackerView === 'contacts'}
               onClick={() => setTrackerView('contacts')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
                 trackerView === 'contacts'
                   ? 'bg-accent text-accent-foreground'
                   : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -771,7 +830,7 @@ export default function ApplicationTracker({
               role="tab"
               aria-selected={trackerView === 'messages'}
               onClick={() => setTrackerView('messages')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
                 trackerView === 'messages'
                   ? 'bg-accent text-accent-foreground'
                   : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -787,60 +846,10 @@ export default function ApplicationTracker({
       {trackerView === 'applications' && (
         <>
       {/* Tracker Top Controls */}
-      <div className={`${CARD_SURFACE_CLASS} p-3.5 sm:px-4 flex flex-wrap justify-between items-center gap-3`}>
+      <div className={`${CARD_SURFACE_CLASS} p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3`}>
         {!isSimpleMode ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportData}
-              disabled={isLoading}
-              className={SECONDARY_BUTTON_CLASS}
-              title={t.exportJson}
-            >
-              <AppIcon icon={Download} size={13} className="text-ink-muted dark:text-gray-400" />
-              <span>{t.export}</span>
-            </button>
-
-            <label className={SECONDARY_BUTTON_CLASS}>
-              <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400" />
-              <span>{t.import}</span>
-              <input
-                type="file"
-                accept=".json"
-                onChange={handleImportData}
-                className="hidden"
-                disabled={isLoading}
-              />
-            </label>
-
-            <button
-              type="button"
-              onClick={handleExportIcs}
-              disabled={isLoading}
-              className={SECONDARY_BUTTON_CLASS}
-              title={reminderTexts.addToCalendar}
-            >
-              <AppIcon icon={CalendarPlus} size={13} className="text-ink-muted dark:text-gray-400" />
-              <span>{reminderTexts.addToCalendar}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleReminders}
-              aria-pressed={remindersEnabled}
-              aria-label={reminderTexts.remindersAriaLabel}
-              title={reminderTexts.remindersAriaLabel}
-              className={`${SECONDARY_BUTTON_CLASS} ${
-                remindersEnabled
-                  ? 'border-accent-border dark:border-indigo-900/60 text-accent dark:text-indigo-300'
-                  : ''
-              }`}
-            >
-              <AppIcon icon={Bell} size={13} />
-              <span>
-                {remindersEnabled ? reminderTexts.remindersEnabled : reminderTexts.remindersDisabled}
-              </span>
-            </button>
+          <div className="hidden sm:flex flex-wrap items-center gap-2">
+            {secondaryActionButtons}
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs font-medium text-ink-secondary dark:text-gray-300">
@@ -851,45 +860,79 @@ export default function ApplicationTracker({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isLoading && <AppIcon icon={Loader2} size={15} className="animate-spin text-accent" />}
+        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {isLoading && <AppIcon icon={Loader2} size={15} className="animate-spin text-accent" />}
 
-          {!isSimpleMode && (
-            <div
-              className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-                isCloud
-                  ? 'bg-status-success-subtle text-status-success border-emerald-200 dark:border-emerald-900/60'
-                  : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
-              }`}
-            >
-              <AppIcon icon={isCloud ? Cloud : Database} size={12} />
-              <span>{isCloud ? 'Cloud' : 'Local'}</span>
-            </div>
-          )}
+            {!isSimpleMode && (
+              <div
+                className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2 sm:px-2.5 py-1 rounded-full border ${
+                  isCloud
+                    ? 'bg-status-success-subtle text-status-success border-emerald-200 dark:border-emerald-900/60'
+                    : 'bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 border-border-subtle dark:border-gray-700'
+                }`}
+              >
+                <AppIcon icon={isCloud ? Cloud : Database} size={12} />
+                <span>{isCloud ? 'Cloud' : 'Local'}</span>
+              </div>
+            )}
 
-          {freemiumEnabled && !isPro && entitlements.maxApplications > 0 && (
+            {!isSimpleMode && (
+              <button
+                type="button"
+                onClick={() => setShowMobileTools((prev) => !prev)}
+                aria-expanded={showMobileTools}
+                aria-controls="tracker-mobile-tools"
+                title={t.tools}
+                className="btn-press sm:hidden inline-flex items-center gap-1 text-xs font-medium bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border border-border-default dark:border-gray-700 px-2.5 py-1.5 rounded-[var(--radius-control)] hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
+              >
+                <AppIcon icon={SlidersHorizontal} size={13} className="shrink-0" />
+                <span>{t.tools}</span>
+                <AppIcon
+                  icon={ChevronDown}
+                  size={12}
+                  className={`shrink-0 transition-transform duration-[var(--duration-fast)] ${
+                    showMobileTools ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {freemiumEnabled && !isPro && entitlements.maxApplications > 0 && (
+              <button
+                type="button"
+                onClick={() => openUpgradeModal('unlimited_applications')}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+              >
+                <span>
+                  {t.free.replace('{count}', String(applications.length)).replace('{maxApplications}', String(entitlements.maxApplications))}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => openUpgradeModal('unlimited_applications')}
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/60 cursor-pointer"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              disabled={isLoading}
+              aria-expanded={showAddForm}
+              className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
             >
-              <span>
-                {t.free.replace('{count}', String(applications.length)).replace('{maxApplications}', String(entitlements.maxApplications))}
-              </span>
+              <AppIcon icon={Plus} size={14} />
+              <span>{t.newApplication}</span>
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            disabled={isLoading}
-            aria-expanded={showAddForm}
-            className="inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground px-3.5 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold shadow-2xs transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50"
-          >
-            <AppIcon icon={Plus} size={14} />
-            <span>{t.newApplication}</span>
-          </button>
+          </div>
         </div>
+
+        {!isSimpleMode && showMobileTools && (
+          <div
+            id="tracker-mobile-tools"
+            className="sm:hidden anim-section-enter grid grid-cols-2 gap-2 w-full"
+          >
+            {secondaryActionButtons}
+          </div>
+        )}
       </div>
 
       {!isSimpleMode && remindersNotice && (
@@ -999,9 +1042,9 @@ export default function ApplicationTracker({
       )}
 
       {/* Search Bar & Clickable Status Counters */}
-      <div className="space-y-2.5">
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
             <AppIcon
               icon={Search}
               size={15}
@@ -1022,7 +1065,7 @@ export default function ApplicationTracker({
               value={filter}
               onChange={(e) => setFilter(e.target.value as TrackerFilter)}
               aria-label={t.filterStatus}
-              className="px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
+              className="w-auto max-w-[45%] sm:max-w-none shrink-0 px-2.5 sm:px-3 py-2 text-xs sm:text-sm bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 shadow-[var(--shadow-card)] cursor-pointer transition-colors duration-[var(--duration-fast)]"
             >
               <option value="all">{t.allStatuses}</option>
               <option value="in_progress">{t.progressActive}</option>
@@ -1042,7 +1085,7 @@ export default function ApplicationTracker({
           role="group"
           data-testid="tracker-status-counters"
           aria-label={t.statusCounters}
-          className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2"
+          className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
         >
           {counterItems.map((item) => {
             const isActive = filter === item.id;
@@ -1052,7 +1095,7 @@ export default function ApplicationTracker({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => handleCounterClick(item.id)}
-                className={`inline-flex items-center justify-between sm:justify-start gap-2 px-3 py-1.5 rounded-[var(--radius-control)] border text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                className={`inline-flex shrink-0 items-center justify-start gap-2 whitespace-nowrap px-3 py-1.5 rounded-[var(--radius-control)] border text-xs font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                   isActive
                     ? 'bg-accent-subtle dark:bg-indigo-950/60 border-accent-border dark:border-indigo-700 text-accent dark:text-indigo-300 font-semibold'
                     : 'bg-surface-card dark:bg-gray-900 border-border-subtle dark:border-gray-800 text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-gray-100'

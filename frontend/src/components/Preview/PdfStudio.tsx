@@ -13,6 +13,7 @@ import {
   Mail,
   Palette,
   PenLine,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { ResumeData } from '../../types/resume';
 import PDFTemplate from './PDFTemplate';
@@ -103,6 +104,7 @@ export default function PdfStudio({
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isDcProAllowed = canUseFeature('skills_dossier');
   const [showContentFilter, setShowContentFilter] = useState(false);
+  const [showMobileTools, setShowMobileTools] = useState(false);
   const [exactPageCount, setExactPageCount] = useState<number | null>(null);
   const [rawContentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
     createDefaultPdfSelection(resumeData)
@@ -221,12 +223,18 @@ export default function PdfStudio({
         <header
           className={`${
             compactHeader ? 'px-3 sm:px-4 py-2' : 'px-3 sm:px-6 py-2.5 sm:py-3'
-          } border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 flex flex-wrap items-center justify-between gap-2 transition-colors`}
+          } border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 ${
+            compactHeader
+              ? 'flex flex-col gap-2'
+              : 'flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2'
+          } transition-colors`}
         >
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            {/* Tab switch: CV vs Cover Letter */}
+          {/* Document tabs: full-width segmented control in compact/side panes & mobile, inline in full preview */}
+          <div className={`min-w-0 ${compactHeader ? 'w-full' : 'w-full sm:w-auto'}`}>
             <div
-              className="inline-flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-800 p-0.5 rounded-[var(--radius-control)]"
+              className={`grid w-full grid-cols-3 items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-800 p-0.5 rounded-[var(--radius-control)] ${
+                compactHeader ? '' : 'sm:inline-flex sm:w-auto'
+              }`}
               role="tablist"
               aria-label={t.documentPreview}
             >
@@ -235,17 +243,18 @@ export default function PdfStudio({
                 role="tab"
                 aria-selected={previewTab === 'cv' && cvOrDc === 'cv'}
                 onClick={() => {
+                  setShowMobileTools(false);
                   setCvOrDc('cv');
                   onPreviewTabChange('cv');
                 }}
-                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                className={`btn-press inline-flex min-w-0 items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium cursor-pointer ${
                   previewTab === 'cv' && cvOrDc === 'cv'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
                 }`}
               >
                 <AppIcon icon={FileText} size={13} className="shrink-0" />
-                <span>{t.myCv}</span>
+                <span className="truncate">{t.myCv}</span>
               </button>
               <button
                 type="button"
@@ -256,41 +265,76 @@ export default function PdfStudio({
                     openUpgradeModal('skills_dossier');
                     return;
                   }
+                  setShowMobileTools(false);
                   setCvOrDc('dc');
                   onPreviewTabChange('cv');
                 }}
-                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                className={`btn-press inline-flex min-w-0 items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium cursor-pointer ${
                   previewTab === 'cv' && cvOrDc === 'dc'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
                 }`}
               >
                 <AppIcon icon={Briefcase} size={13} className="shrink-0" />
-                <span>{t.skillsDossierTab}</span>
-                {!isDcProAllowed && <ProBadge />}
+                <span className="truncate">{t.skillsDossierTab}</span>
+                {!isDcProAllowed && (
+                  <span className={`${compactHeader ? 'hidden' : 'hidden sm:inline-flex'} shrink-0`}>
+                    <ProBadge />
+                  </span>
+                )}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={previewTab === 'cl'}
-                onClick={() => onPreviewTabChange('cl')}
-                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                onClick={() => {
+                  setShowMobileTools(false);
+                  onPreviewTabChange('cl');
+                }}
+                className={`btn-press inline-flex min-w-0 items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-medium cursor-pointer ${
                   previewTab === 'cl'
                     ? 'bg-surface-card dark:bg-gray-800 text-accent shadow-2xs ring-1 ring-border-subtle dark:ring-gray-700 font-semibold'
                     : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100'
                 }`}
               >
                 <AppIcon icon={Mail} size={13} className="shrink-0" />
-                <span>{t.coverLetterTab}</span>
+                <span className="truncate">{t.coverLetterTab}</span>
               </button>
             </div>
+          </div>
+
+          <div className={`flex flex-wrap items-center gap-1.5 sm:gap-2 ${compactHeader ? 'w-full' : 'w-full sm:w-auto'}`}>
+            {/* Mobile & compact side pane: secondary tools & exports live behind a single Options toggle */}
+            {previewTab === 'cv' && (
+              <button
+                type="button"
+                aria-expanded={showMobileTools}
+                aria-controls="pdf-mobile-options"
+                onClick={() => setShowMobileTools((v) => !v)}
+                className={`btn-press ${compactHeader ? '' : 'sm:hidden'} inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
+                  showMobileTools
+                    ? 'bg-accent-subtle text-accent border-accent-border'
+                    : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
+                }`}
+              >
+                <AppIcon icon={SlidersHorizontal} size={13} className="shrink-0" />
+                <span>{t.options}</span>
+                <AppIcon
+                  icon={ChevronDown}
+                  size={12}
+                  className={`transition-transform duration-[var(--duration-fast)] ${
+                    showMobileTools ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+            )}
 
             {previewTab === 'cv' && (
               <button
                 type="button"
                 aria-expanded={showContentFilter}
                 onClick={() => setShowContentFilter((v) => !v)}
-                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
+                className={`btn-press ${compactHeader ? 'hidden' : 'hidden sm:inline-flex'} items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
                   showContentFilter
                     ? 'bg-accent-subtle text-accent border-accent-border'
                     : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -307,7 +351,7 @@ export default function PdfStudio({
                 type="button"
                 aria-expanded={showStyleControls}
                 onClick={onToggleStyleControls}
-                className={`btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
+                className={`btn-press ${compactHeader ? 'hidden' : 'hidden sm:inline-flex'} items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
                   showStyleControls
                     ? 'bg-accent-subtle text-accent border-accent-border'
                     : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -340,7 +384,7 @@ export default function PdfStudio({
                 }
                 data-testid="cv-page-count"
                 data-over-limit={pagination.isOverLimit ? 'true' : 'false'}
-                className={`anim-section-enter inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
+                className={`anim-section-enter inline-flex shrink-0 items-center gap-1 sm:gap-1.5 text-[11px] px-2 sm:px-2.5 py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
                   pagination.isOverLimit
                     ? 'text-status-warning bg-status-warning-subtle/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
                     : 'text-ink-secondary dark:text-gray-300 bg-surface-subtle dark:bg-gray-850 border-border-subtle dark:border-gray-800'
@@ -355,21 +399,33 @@ export default function PdfStudio({
                   {pagination.pageCount} {pagination.pageCount > 1 ? cvLayout.pages : cvLayout.page}
                 </span>
                 {pagination.isOverLimit && (
-                  <span className="hidden sm:inline font-normal">· {overLimitHint}</span>
+                  <span className={`${compactHeader ? 'hidden' : 'hidden sm:inline'} font-normal`}>
+                    · {overLimitHint}
+                  </span>
                 )}
               </span>
             )}
 
             {isGeneratingPreview && (
-              <span className="anim-section-enter inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2.5 py-0.5 rounded-full font-medium border border-accent-border">
+              <span
+                title={t.syncing}
+                aria-label={t.syncing}
+                className="anim-section-enter inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2 sm:px-2.5 py-1 sm:py-0.5 rounded-full font-medium border border-accent-border"
+              >
                 <AppIcon icon={Loader2} size={11} className="animate-spin shrink-0" />
-                <span>{t.syncing}</span>
+                <span className={compactHeader ? 'hidden' : 'hidden sm:inline'}>{t.syncing}</span>
               </span>
             )}
 
             {cvSaveStatus !== 'idle' && (
               <span
-                className={`anim-section-enter inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
+                title={
+                  cvSaveStatus === 'saving' ? t.saving : cvSaveStatus === 'saved' ? t.saved : t.error
+                }
+                aria-label={
+                  cvSaveStatus === 'saving' ? t.saving : cvSaveStatus === 'saved' ? t.saved : t.error
+                }
+                className={`anim-section-enter inline-flex items-center gap-1 text-[11px] px-2 sm:px-2.5 py-1 sm:py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
                   cvSaveStatus === 'saving'
                     ? 'text-status-warning bg-status-warning-subtle/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
                     : cvSaveStatus === 'saved'
@@ -380,62 +436,110 @@ export default function PdfStudio({
                 {cvSaveStatus === 'saving' && <AppIcon icon={Loader2} size={11} className="animate-spin" />}
                 {cvSaveStatus === 'saved' && <AppIcon icon={Check} size={11} className="anim-check-pop" />}
                 {cvSaveStatus === 'error' && <AppIcon icon={AlertCircle} size={11} />}
-                <span>
+                <span className={compactHeader ? 'hidden' : 'hidden sm:inline'}>
                   {cvSaveStatus === 'saving' && t.saving}
                   {cvSaveStatus === 'saved' && t.saved}
                   {cvSaveStatus === 'error' && t.error}
                 </span>
               </span>
             )}
-          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
             {previewTab === 'cv' && cvOrDc === 'cv' && (
-              <ExportDocumentButtons
-                data={filteredDebouncedData}
-                language={resumeData.language}
-                onNotify={pushToast}
-              />
-            )}
-          <PDFDownloadLink
-            document={memoizedPdfDocument}
-            fileName={
-              previewTab === 'cv'
-                ? `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Resume.pdf`
-                : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
-            }
-            onClick={handlePdfDownloadClick}
-            className={`btn-press inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold shrink-0 cursor-pointer ${
-              downloadedRecently
-                ? 'bg-status-success text-white'
-                : 'bg-accent hover:bg-accent-hover text-accent-foreground'
-            }`}
-          >
-            {({ loading }) => (
-              <>
-                <AppIcon
-                  icon={loading ? Loader2 : downloadedRecently ? Check : Download}
-                  size={13}
-                  className={
-                    loading
-                      ? 'animate-spin shrink-0'
-                      : downloadedRecently
-                      ? 'anim-check-pop shrink-0'
-                      : 'shrink-0'
-                  }
+              <div className={`${compactHeader ? 'hidden' : 'hidden sm:flex'} items-center gap-2`}>
+                <ExportDocumentButtons
+                  data={filteredDebouncedData}
+                  language={resumeData.language}
+                  onNotify={pushToast}
                 />
-                <span>
-                  {loading
-                    ? generatingPdfLabel
-                    : downloadedRecently
-                    ? t.downloaded
-                    : downloadPdfLabel}
-                </span>
-              </>
+              </div>
             )}
-          </PDFDownloadLink>
+            <PDFDownloadLink
+              document={memoizedPdfDocument}
+              fileName={
+                previewTab === 'cv'
+                  ? `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Resume.pdf`
+                  : `${resumeData.personalInfo.fullName.replace(/\s+/g, '_')}_Cover_Letter.pdf`
+              }
+              onClick={handlePdfDownloadClick}
+              className={`btn-press ml-auto ${compactHeader ? '' : 'sm:ml-0'} inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-4 rounded-[var(--radius-control)] shadow-2xs text-xs font-semibold shrink-0 cursor-pointer ${
+                downloadedRecently
+                  ? 'bg-status-success text-white'
+                  : 'bg-accent hover:bg-accent-hover text-accent-foreground'
+              }`}
+            >
+              {({ loading }) => (
+                <>
+                  <AppIcon
+                    icon={loading ? Loader2 : downloadedRecently ? Check : Download}
+                    size={13}
+                    className={
+                      loading
+                        ? 'animate-spin shrink-0'
+                        : downloadedRecently
+                        ? 'anim-check-pop shrink-0'
+                        : 'shrink-0'
+                    }
+                  />
+                  <span>
+                    {loading
+                      ? generatingPdfLabel
+                      : downloadedRecently
+                      ? t.downloaded
+                      : downloadPdfLabel}
+                  </span>
+                </>
+              )}
+            </PDFDownloadLink>
           </div>
         </header>
+
+        {previewTab === 'cv' && showMobileTools && (
+          <div
+            id="pdf-mobile-options"
+            className={`${compactHeader ? '' : 'sm:hidden'} anim-section-enter px-3 py-2.5 border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 grid grid-cols-2 gap-2`}
+          >
+            <button
+              type="button"
+              aria-expanded={showContentFilter}
+              onClick={() => {
+                setShowContentFilter((v) => !v);
+                setShowMobileTools(false);
+              }}
+              className={`btn-press inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border ${
+                showContentFilter
+                  ? 'bg-accent-subtle text-accent border-accent-border'
+                  : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700'
+              }`}
+            >
+              <AppIcon icon={Filter} size={13} className="shrink-0" />
+              <span>{t.content}</span>
+            </button>
+            <button
+              type="button"
+              aria-expanded={showStyleControls}
+              onClick={() => {
+                setShowMobileTools(false);
+                onToggleStyleControls();
+              }}
+              className="btn-press inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-[var(--radius-control)] text-xs font-medium cursor-pointer border bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700"
+            >
+              <AppIcon icon={Palette} size={13} className="text-accent shrink-0" />
+              <span>Style &amp; Design</span>
+            </button>
+            {cvOrDc === 'cv' && (
+              <div
+                className="col-span-2 grid grid-cols-2 gap-2"
+                onClick={() => setShowMobileTools(false)}
+              >
+                <ExportDocumentButtons
+                  data={filteredDebouncedData}
+                  language={resumeData.language}
+                  onNotify={pushToast}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {previewTab === 'cv' && showContentFilter && (
           <div className="px-4 py-3 border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 space-y-2.5 text-xs">

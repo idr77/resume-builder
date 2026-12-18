@@ -16,7 +16,7 @@ export interface ExportDocumentButtonsProps {
 }
 
 const BUTTON_CLASS =
-  'btn-press inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-medium border cursor-pointer bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed';
+  'btn-press inline-flex items-center justify-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-[var(--radius-control)] text-xs font-medium border cursor-pointer bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 disabled:opacity-60 disabled:cursor-not-allowed';
 
 /**
  * Boutons « Exporter DOCX » / « Exporter TXT » de la vue CV du Studio PDF (Lot 11).

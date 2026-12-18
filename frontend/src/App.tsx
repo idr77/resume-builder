@@ -601,9 +601,9 @@ function MainApp({
               showLivePreviewInEditor ? 'xl:w-1/2 xl:border-r border-border-subtle dark:border-gray-800' : 'w-full'
             }`}>
               <div className={showLivePreviewInEditor ? 'w-full' : 'max-w-4xl mx-auto w-full'}>
-                {/* Editor Header Bar with Quick Import/Export and Live Preview Toggle */}
-                <div className="mb-5 pb-3.5 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center flex-wrap gap-3">
-                  <div>
+                {/* Editor Header Bar with Compact Quick Actions and Live Preview Toggle */}
+                <div className="mb-4 pb-3 border-b border-border-subtle dark:border-gray-800 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0">
                     <h2 className="text-section-title font-semibold text-ink-primary dark:text-gray-100">
                       {resumeData.language === 'fr' ? 'Rédaction du CV' : 'CV Editor'}
                     </h2>
@@ -641,45 +641,73 @@ function MainApp({
                         <span className="hidden sm:inline">{tEditHistory.redo}</span>
                       </button>
                     </div>
-                    <label className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer">
-                      <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-                      <span>{resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}</span>
-                      <input type="file" accept=".json" className="hidden" onChange={handleFileUpload} />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleExport}
-                      className={`btn-press inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border cursor-pointer ${
-                        exportedRecently
-                          ? 'bg-status-success-subtle text-status-success border-emerald-300/80 dark:border-emerald-800/70'
-                          : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white'
-                      }`}
-                    >
-                      <AppIcon
-                        icon={exportedRecently ? Check : Download}
-                        size={13}
-                        className={
+                    <div className="flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)]">
+                      <label
+                        aria-label={resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}
+                        title={resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}
+                        className="btn-press inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-ink-secondary dark:text-gray-200 hover:bg-surface-card dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                      >
+                        <AppIcon icon={Upload} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+                        <span className="hidden sm:inline">
+                          {resumeData.language === 'fr' ? 'Importer JSON' : 'Import JSON'}
+                        </span>
+                        <input type="file" accept=".json" className="hidden" onChange={handleFileUpload} />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleExport}
+                        aria-label={
                           exportedRecently
-                            ? 'text-status-success anim-check-pop shrink-0'
-                            : 'text-ink-muted dark:text-gray-400 shrink-0'
+                            ? resumeData.language === 'fr'
+                              ? 'Exporté'
+                              : 'Exported'
+                            : resumeData.language === 'fr'
+                            ? 'Exporter JSON'
+                            : 'Export JSON'
                         }
-                      />
-                      <span>
-                        {exportedRecently
-                          ? resumeData.language === 'fr'
-                            ? 'Exporté'
-                            : 'Exported'
-                          : resumeData.language === 'fr'
-                          ? 'Exporter JSON'
-                          : 'Export JSON'}
-                      </span>
-                    </button>
+                        title={
+                          exportedRecently
+                            ? resumeData.language === 'fr'
+                              ? 'Exporté'
+                              : 'Exported'
+                            : resumeData.language === 'fr'
+                            ? 'Exporter JSON'
+                            : 'Export JSON'
+                        }
+                        className={`btn-press inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                          exportedRecently
+                            ? 'bg-status-success-subtle text-status-success'
+                            : 'text-ink-secondary dark:text-gray-200 hover:bg-surface-card dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white'
+                        }`}
+                      >
+                        <AppIcon
+                          icon={exportedRecently ? Check : Download}
+                          size={13}
+                          className={
+                            exportedRecently
+                              ? 'text-status-success anim-check-pop shrink-0'
+                              : 'text-ink-muted dark:text-gray-400 shrink-0'
+                          }
+                        />
+                        <span className="hidden sm:inline">
+                          {exportedRecently
+                            ? resumeData.language === 'fr'
+                              ? 'Exporté'
+                              : 'Exported'
+                            : resumeData.language === 'fr'
+                            ? 'Exporter JSON'
+                            : 'Export JSON'}
+                        </span>
+                      </button>
+                    </div>
                     {!isSimpleMode && (
                       <button
                         type="button"
                         data-testid="editor-quick-import-btn"
                         onClick={() => setShowImportOpen(true)}
-                        className="btn-press inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
+                        title={t.quickImport}
+                        aria-label={t.quickImport}
+                        className="btn-press hidden sm:inline-flex items-center gap-1.5 text-xs bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 px-2.5 py-1.5 rounded-[var(--radius-control)] font-medium border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white cursor-pointer"
                       >
                         <AppIcon icon={FileUp} size={13} className="text-accent shrink-0" />
                         <span>{t.quickImport}</span>

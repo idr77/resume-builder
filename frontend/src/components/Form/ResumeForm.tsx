@@ -228,39 +228,38 @@ export default function ResumeForm({
     : undefined;
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-3">
       {onOpenVersions ? (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-8 h-8 rounded-[var(--radius-control)] bg-accent-subtle dark:bg-indigo-950/60 border border-accent-border/70 dark:border-indigo-900/70 flex items-center justify-center text-accent shrink-0">
-              <AppIcon icon={FolderOpen} size={16} />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs text-ink-muted dark:text-gray-400">
-                  {t.resumeForm.activeVersionPrefix}
-                </span>
-                <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate">
-                  {activeVersion?.name || (t.resumeForm.currentCv)}
-                </span>
-                {activeVersion && activeVersion.isLocked && (
-                  <AppIcon
-                    icon={Lock}
-                    size={12}
-                    className="text-ink-muted dark:text-gray-400 shrink-0"
-                    aria-label={t.resumeForm.lockedVersion}
-                  />
-                )}
-              </div>
-              <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-                {t.resumeForm.autoSaved}
-              </p>
+        <div
+          title={t.resumeForm.autoSaved}
+          className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5 bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-card)] transition-colors duration-[var(--duration-fast)]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AppIcon icon={FolderOpen} size={14} className="text-accent shrink-0" />
+            <div className="min-w-0 flex flex-wrap items-baseline gap-x-1.5">
+              <span className="text-xs text-ink-muted dark:text-gray-400 shrink-0">
+                {t.resumeForm.activeVersionPrefix}
+              </span>
+              <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate max-w-[42vw] sm:max-w-[260px]">
+                {activeVersion?.name || (t.resumeForm.currentCv)}
+              </span>
+              {activeVersion && activeVersion.isLocked && (
+                <AppIcon
+                  icon={Lock}
+                  size={12}
+                  className="text-ink-muted dark:text-gray-400 shrink-0"
+                  aria-label={t.resumeForm.lockedVersion}
+                />
+              )}
+              <span className="hidden md:inline text-[11px] text-ink-muted dark:text-gray-400">
+                · {t.resumeForm.autoSaved}
+              </span>
             </div>
           </div>
           <button
             type="button"
             onClick={onOpenVersions}
-            className="btn-press px-3 py-1.5 text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
+            className="btn-press px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-[var(--radius-control)] bg-surface-subtle hover:bg-surface-muted/80 dark:bg-gray-800 dark:hover:bg-gray-750 text-ink-primary dark:text-gray-100 border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
           >
             {t.resumeForm.manageVersions}
           </button>
@@ -285,18 +284,20 @@ export default function ResumeForm({
             }
             setGlobalOptimizeOpen(true);
           }}
-          className="btn-press flex-1 flex justify-center items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
+          className="btn-press flex-1 flex justify-center items-center gap-2 px-4 py-2 sm:py-2.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer"
         >
-          <AppIcon icon={Sparkles} size={16} />
+          <AppIcon icon={Sparkles} size={15} />
           <span>{t.resumeForm.globalOptimize}</span>
           {!canUseFeature('global_optimize') && <ProBadge />}
         </button>
         <button
           type="button"
           onClick={() => setImportDossierOpen(true)}
-          className="btn-press inline-flex justify-center items-center gap-2 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
+          className={`btn-press inline-flex justify-center items-center gap-2 px-4 py-2 sm:py-2.5 bg-surface-card hover:bg-surface-subtle dark:bg-gray-900 dark:hover:bg-gray-850 text-ink-primary dark:text-gray-100 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] text-xs sm:text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0 ${
+            !isSimpleMode ? 'sm:hidden' : ''
+          }`}
         >
-          <AppIcon icon={FileText} size={16} className="text-accent" />
+          <AppIcon icon={FileText} size={15} className="text-accent" />
           <span>{t.resumeForm.importCvDossier}</span>
         </button>
       </div>
