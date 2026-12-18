@@ -114,7 +114,7 @@ export function buildResumePlainText(rawData: ResumeData): string {
       if (index > 0) lines.push('');
       lines.push(...experienceBlock(exp));
     });
-    blocks.push([...headingBlock(labels.experience), ...lines]);
+    blocks.push([...headingBlock(labels.professionalExperience), ...lines]);
   }
 
   if (data.education.length > 0) {

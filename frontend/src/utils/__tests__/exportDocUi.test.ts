@@ -12,6 +12,8 @@ vi.mock('@react-pdf/renderer', () => ({
   View: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
   Image: () => React.createElement('img'),
   Link: ({ children }: { children: React.ReactNode }) => React.createElement('a', null, children),
+  Svg: ({ children }: { children: React.ReactNode }) => React.createElement('svg', null, children),
+  Path: () => React.createElement('path'),
   Font: { registerHyphenationCallback: vi.fn() },
   StyleSheet: { create: (styles: Record<string, unknown>) => styles },
   PDFViewer: ({ children }: { children: React.ReactNode }) =>

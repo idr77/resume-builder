@@ -264,7 +264,7 @@ describe('plainTextExport — contenu TXT', () => {
     expect(txt).toContain('Jean Dupont');
     expect(txt).toContain('Développeur <Full Stack> & QA');
     expect(txt).toContain('jean.dupont@example.com | +33 6 12 34 56 78 | Paris, France');
-    expect(txt).toContain('PROFIL PROFESSIONNEL\n===================\nIngénieur logiciel avec 8 ans d’expérience ≤ 2026.');
+    expect(txt).toContain('PROFIL PROFESSIONNEL\n====================\nIngénieur logiciel avec 8 ans d’expérience ≤ 2026.');
     expect(txt).toContain('PARCOURS PROFESSIONNEL');
     expect(txt).toContain('Développeur Senior');
     expect(txt).toContain('R&D "Solutions" <Paris> - Paris');
@@ -289,7 +289,7 @@ describe('plainTextExport — contenu TXT', () => {
     const txt = buildResumePlainText(createResume());
     expect(txt).not.toContain('Entreprise Masquée');
     expect(txt).not.toContain('Diplôme masqué');
-    expect(txt).not.toContain('TypeScript,');
+    expect(txt).toContain('COMPÉTENCES TECHNIQUES\n======================\nReact, TypeScript\n');
     expect(txt).not.toContain(', \n');
   });
 

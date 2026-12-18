@@ -285,7 +285,7 @@ export function buildDocxDocumentXml(rawData: ResumeData): string {
   }
 
   if (data.experience.length > 0) {
-    body.push(paragraphXml('Heading1', labels.experience));
+    body.push(paragraphXml('Heading1', labels.professionalExperience));
     for (const exp of data.experience) {
       body.push(buildExperienceXml(exp));
     }
