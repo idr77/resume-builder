@@ -24,7 +24,6 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
   customMessage,
 }) => {
   const t = getTranslation(language).billing;
-  const isFrench = language === 'fr';
   const { stripeConfigured, isPro } = useEntitlements();
   const isLoggedIn = typeof window !== 'undefined' && apiService.isLoggedIn();
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle>('QUARTERLY');
