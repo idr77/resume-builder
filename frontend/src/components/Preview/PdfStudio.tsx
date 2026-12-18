@@ -89,7 +89,18 @@ export default function PdfStudio({
     try {
       // Laisse le navigateur peindre l'état « Export… » avant le calcul synchrone.
       await new Promise((resolve) => setTimeout(resolve, 0));
-      const data = filteredDebouncedData;
+      const source = filteredDebouncedData;
+      // Copie défensive : les builders d'export ne reçoivent jamais les objets mémoïsés du rendu.
+      const data: ResumeData = {
+        ...source,
+        personalInfo: { ...source.personalInfo },
+        experience: source.experience.map((e) => ({ ...e })),
+        education: source.education.map((e) => ({ ...e })),
+        skills: source.skills.map((s) => ({ ...s })),
+        resumeLanguages: source.resumeLanguages.map((l) => ({ ...l })),
+        interests: source.interests.map((i) => ({ ...i })),
+        projects: (source.projects ?? []).map((p) => ({ ...p })),
+      };
       const fileName = format === 'docx' ? buildResumeExportFileName(data, 'docx') : buildResumeTxtFileName(data);
       const blob =
         format === 'docx'

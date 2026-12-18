@@ -13,15 +13,24 @@ import { getTranslation } from '../i18n/translations';
  * (`preview.pdfTemplate` / `preview.dossier`) pour un rendu FR/EN cohérent.
  */
 
-const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+const INVALID_XML_CHAR_CODES = new Set([0xfffe, 0xffff]);
+
+function stripInvalidXmlChars(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const isControl = code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
+    if (!isControl && !INVALID_XML_CHAR_CODES.has(code)) out += value[i];
+  }
+  return out;
+}
 
 /**
  * Échappe une chaîne pour insertion dans un texte ou attribut XML.
  * Supprime au passage les caractères de contrôle interdits en XML 1.0.
  */
 export function escapeXml(value: string | undefined | null): string {
-  return (value ?? '')
-    .replace(INVALID_XML_CHARS, '')
+  return stripInvalidXmlChars(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -374,8 +383,8 @@ export function buildDocxBytes(rawData: ResumeData): Uint8Array {
  */
 export function buildResumeExportFileName(data: ResumeData, extension: 'docx' | 'txt'): string {
   const rawName = (data.personalInfo?.fullName ?? '').trim();
-  const cleaned = rawName
-    .replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ')
+  const cleaned = stripInvalidXmlChars(rawName)
+    .replace(/[\\/:*?"<>|]/g, ' ')
     .replace(/\s+/g, '_')
     .replace(/_+/g, '_')
     .replace(/^_+|_+$/g, '');
