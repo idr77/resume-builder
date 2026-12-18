@@ -84,6 +84,7 @@ export function AppHeader({
   const tUiMode = getTranslation(language).uiMode;
   const isSimpleMode = uiMode === 'simple';
   const workflowNavItems = getWorkflowNavItems(language);
+  return (
       <header className="px-3 sm:px-5 h-14 border-b border-border-subtle dark:border-gray-800 flex justify-between items-center gap-2 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 z-20 shrink-0">
         {/* Left: Brand Logo & Version Trigger */}
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -411,4 +412,5 @@ export function AppHeader({
           </div>
         </div>
       </header>
+  );
 }
