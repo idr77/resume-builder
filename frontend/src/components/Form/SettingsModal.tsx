@@ -142,7 +142,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
     try {
       const { url } = await apiService.createPortalSession();
       if (url) {
-        window.location.href = url;
+        window.location.assign(url);
       }
     } catch (err: unknown) {
       pushToast({
