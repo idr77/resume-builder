@@ -63,14 +63,14 @@ class AdminUsageServiceTest {
         when(userRepository.findAll()).thenReturn(users);
         when(quotaRepository.findByUserIdIn(anyCollection())).thenReturn(List.of());
         when(entitlementsService.getFreeTokenAllowance()).thenReturn(30000);
-        when(tokenUsageLogRepository.aggregateUsageByUsersSince(anyCollection(), any())).thenReturn(List.of(
+        when(tokenUsageLogRepository.aggregateUsageByUsersSince(anyCollection(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{bob.getId(), 400L, 2L, OffsetDateTime.now()},
                 new Object[]{alice.getId(), 900L, 3L, OffsetDateTime.now()}
         ));
-        when(tokenUsageLogRepository.sumTokensByUsersSince(anyCollection(), any())).thenReturn(List.of(
+        when(tokenUsageLogRepository.sumTokensByUsersSince(anyCollection(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{alice.getId(), 150L}
         ));
-        when(tokenUsageLogRepository.findLastActivityByUsers(anyCollection())).thenReturn(List.of(
+        when(tokenUsageLogRepository.findLastActivityByUsers(anyCollection())).thenReturn(List.<Object[]>of(
                 new Object[]{alice.getId(), OffsetDateTime.parse("2026-12-18T10:15:30Z")}
         ));
 
@@ -150,7 +150,7 @@ class AdminUsageServiceTest {
         when(userRepository.findAll()).thenReturn(List.of(first, second));
         when(quotaRepository.findByUserIdIn(anyCollection())).thenReturn(List.of());
         when(entitlementsService.getFreeTokenAllowance()).thenReturn(30000);
-        when(tokenUsageLogRepository.aggregateUsageByUsersSince(anyCollection(), any())).thenReturn(List.of(
+        when(tokenUsageLogRepository.aggregateUsageByUsersSince(anyCollection(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{first.getId(), 10L, 1L, OffsetDateTime.now()},
                 new Object[]{second.getId(), 50L, 1L, OffsetDateTime.now()}
         ));

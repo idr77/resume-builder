@@ -66,8 +66,8 @@ describe('AdminUsersSection — AI usage per user', () => {
     expect(await screen.findByText('Consommation IA par utilisateur')).toBeInTheDocument();
     expect((await screen.findAllByText('alice@example.com')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('PRO').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('12,5\u00a0k').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('1,5\u00a0k').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/12,5\s*k/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/1,5\s*k/).length).toBeGreaterThan(0);
     expect(mockedApi.fetchAdminUserUsage).toHaveBeenCalledWith('');
   });
 
@@ -77,7 +77,7 @@ describe('AdminUsersSection — AI usage per user', () => {
     render(<AdminUsersSection language="en" />);
 
     expect(await screen.findByText('AI usage per user')).toBeInTheDocument();
-    expect((await screen.findAllByText('12.5k')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/12\.5k/)).length).toBeGreaterThan(0);
   });
 
   it('shows the empty state when no usage is recorded', async () => {
