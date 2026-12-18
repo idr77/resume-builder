@@ -503,7 +503,7 @@ export default function ApplicationTracker({
   }> = [
     {
       id: 'all',
-      label: isFrench ? 'Total' : 'Total',
+      label: t.total,
       count: statusCounts.total,
     },
     {

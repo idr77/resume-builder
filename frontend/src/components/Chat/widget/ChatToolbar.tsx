@@ -12,6 +12,7 @@ import type { AiChatMode } from '../../../utils/aiChatActionService';
 import { getLlmProviderInfo, type LlmProviderId } from '../../../utils/llmApiService';
 import { AppIcon } from '../../Common/AppIcon';
 import type { ChatSessionSummary, WidgetSuggestion } from './chatWidgetTypes';
+import { getTranslation } from '../../../i18n/translations';
 
 interface ChatToolbarProps {
   isFr: boolean;
@@ -72,6 +73,7 @@ export function ChatToolbar({
   loading,
   onSendPrompt,
 }: ChatToolbarProps) {
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.toolbar;
   return (
     <>
       {/* Header */}
@@ -83,7 +85,7 @@ export function ChatToolbar({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="font-semibold text-xs text-ink-primary dark:text-gray-100 truncate">
-                {isFr ? 'Coach & Assistant IA' : 'AI Career Coach'}
+                {t.title}
               </h3>
               <span
                 aria-hidden="true"
@@ -101,29 +103,29 @@ export function ChatToolbar({
             (confirmClear ? (
               <div className="anim-section-enter flex items-center gap-1 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] px-1.5 py-0.5">
                 <span className="text-[10px] font-medium text-ink-secondary dark:text-gray-300 px-1">
-                  {isFr ? 'Effacer ?' : 'Clear?'}
+                  {t.clearConfirm}
                 </span>
                 <button
                   type="button"
                   onClick={onClearHistory}
                   className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-status-danger-subtle text-status-danger hover:opacity-90 transition-opacity cursor-pointer"
                 >
-                  {isFr ? 'Oui' : 'Yes'}
+                  {t.yes}
                 </button>
                 <button
                   type="button"
                   onClick={onCancelClear}
                   className="px-1.5 py-0.5 rounded text-[10px] font-medium text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200 transition-colors cursor-pointer"
                 >
-                  {isFr ? 'Non' : 'No'}
+                  {t.no}
                 </button>
               </div>
             ) : (
               <button
                 type="button"
                 onClick={onRequestClear}
-                title={isFr ? 'Effacer la discussion' : 'Clear conversation'}
-                aria-label={isFr ? 'Effacer la discussion' : 'Clear conversation'}
+                title={t.clearConversation}
+                aria-label={t.clearConversation}
                 className="h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle transition-colors duration-[var(--duration-fast)] cursor-pointer"
               >
                 <AppIcon icon={Trash2} size={15} />
@@ -137,8 +139,8 @@ export function ChatToolbar({
                 if (onOpenSettings) onOpenSettings();
                 else onToggleKeyInput();
               }}
-              title={isFr ? 'Clé API IA' : 'AI API Key'}
-              aria-label={isFr ? 'Clé API IA' : 'AI API Key'}
+              title={t.apiKey}
+              aria-label={t.apiKey}
               className={`h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
                 hasApiKey
                   ? 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800'
@@ -152,8 +154,8 @@ export function ChatToolbar({
           <button
             type="button"
             onClick={onClose}
-            title={isFr ? 'Fermer' : 'Close'}
-            aria-label={isFr ? 'Fermer l’assistant' : 'Close assistant'}
+            title={t.close}
+            aria-label={t.closeAssistant}
             className="h-7 w-7 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] cursor-pointer"
           >
             <AppIcon icon={X} size={16} />
@@ -168,7 +170,7 @@ export function ChatToolbar({
       >
         <div
           role="group"
-          aria-label={isFr ? 'Mode de conversation IA' : 'AI conversation mode'}
+          aria-label={t.conversationModeAria}
           className="inline-flex items-center p-0.5 rounded-[var(--radius-control)] bg-surface-muted/70 dark:bg-gray-800 border border-border-subtle dark:border-gray-700"
         >
           <button
@@ -183,7 +185,7 @@ export function ChatToolbar({
             }`}
           >
             <AppIcon icon={MessageSquare} size={11} />
-            <span>{isFr ? 'Conseil' : 'Coach'}</span>
+            <span>{t.coach}</span>
           </button>
           <button
             type="button"
@@ -197,17 +199,11 @@ export function ChatToolbar({
             }`}
           >
             <AppIcon icon={Wand2} size={11} />
-            <span>{isFr ? 'Action' : 'Action'}</span>
+            <span>{t.action}</span>
           </button>
         </div>
         <span className="text-[10px] text-ink-muted dark:text-gray-400 truncate">
-          {chatMode === 'action'
-            ? isFr
-              ? 'Édite CV, DC & Candidature'
-              : 'Edits CV, Dossier & Job'
-            : isFr
-              ? 'Analyse & conseils'
-              : 'Analysis & advice'}
+          {chatMode === 'action' ? t.actionModeHint : t.coachModeHint}
         </span>
       </div>
 
@@ -221,11 +217,11 @@ export function ChatToolbar({
                 onSelectSession(e.target.value);
               }
             }}
-            aria-label={isFr ? 'Sélectionner une conversation' : 'Select conversation'}
+            aria-label={t.selectConversation}
             className="flex-1 min-w-0 text-xs px-2 py-1 rounded-[var(--radius-control)] bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 focus:outline-none focus:ring-1 focus:ring-accent"
           >
             {chatSessions.length === 0 ? (
-              <option value="">{isFr ? 'Nouvelle conversation' : 'New conversation'}</option>
+              <option value="">{t.newConversation}</option>
             ) : (
               chatSessions.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -237,10 +233,10 @@ export function ChatToolbar({
           <button
             type="button"
             onClick={onNewChatSession}
-            title={isFr ? 'Nouveau chat' : 'New chat'}
+            title={t.newChat}
             className="px-2 py-1 rounded-[var(--radius-control)] text-xs font-medium bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-750 transition-colors cursor-pointer shrink-0"
           >
-            + {isFr ? 'Nouveau' : 'New'}
+            + {t.new}
           </button>
         </div>
       )}
@@ -256,21 +252,17 @@ export function ChatToolbar({
             />
             <div className="flex-1 text-ink-secondary dark:text-amber-100">
               <span className="font-semibold text-ink-primary dark:text-white">
-                {isFr ? 'Clé API requise :' : 'API Key required:'}
+                {t.apiKeyRequired}
               </span>{' '}
-              {isFr
-                ? `Pour discuter avec l'assistant, renseignez votre clé API ${getLlmProviderInfo(llmProvider).shortName}.`
-                : `Enter your ${getLlmProviderInfo(llmProvider).shortName} API key to chat with the assistant.`}
+              {t.apiKeyRequiredHint.replace('{provider}', getLlmProviderInfo(llmProvider).shortName)}
             </div>
           </div>
           <form onSubmit={onSaveInlineApiKey} className="flex gap-2">
             <input
               type="password"
-              placeholder={
-                isFr
-                  ? `Collez votre clé API ${getLlmProviderInfo(llmProvider).shortName} (${getLlmProviderInfo(llmProvider).keyPlaceholder})`
-                  : `Paste your ${getLlmProviderInfo(llmProvider).shortName} API key (${getLlmProviderInfo(llmProvider).keyPlaceholder})`
-              }
+              placeholder={t.apiKeyPlaceholder
+                .replace('{provider}', getLlmProviderInfo(llmProvider).shortName)
+                .replace('{placeholder}', getLlmProviderInfo(llmProvider).keyPlaceholder)}
               value={keyDraft}
               onChange={(e) => onKeyDraftChange(e.target.value)}
               className="flex-1 px-2.5 py-1.5 text-xs rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
@@ -279,7 +271,7 @@ export function ChatToolbar({
               type="submit"
               className="px-3 py-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] font-semibold text-xs transition-colors duration-[var(--duration-fast)] cursor-pointer"
             >
-              {isFr ? 'Valider' : 'Save'}
+              {t.save}
             </button>
           </form>
         </div>

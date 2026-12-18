@@ -12,6 +12,7 @@ import type { JobApplication } from '../../../types/tracker';
 import type { AiChatMode } from '../../../utils/aiChatActionService';
 import { getChatSuggestions } from '../../../utils/aiChatSuggestions';
 import type { WidgetSuggestion } from './chatWidgetTypes';
+import { getTranslation } from '../../../i18n/translations';
 
 // Quick suggestion prompts (contextual to mode + open application status)
 const SUGGESTION_ICONS: Record<string, typeof Sparkles> = {
@@ -50,11 +51,10 @@ export function buildChatContextBadge(
   selectedApplication: JobApplication | null | undefined,
   resumeData: ResumeData
 ): string {
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.suggestions;
   return selectedApplication
-    ? `${isFr ? 'Candidature' : 'Application'} : ${selectedApplication.companyName || (isFr ? 'En cours' : 'In progress')}`
+    ? `${t.applicationBadge} : ${selectedApplication.companyName || t.inProgress}`
     : resumeData.targetJobDescription
-    ? isFr
-      ? 'Offre ciblée définie'
-      : 'Target job set'
-    : `CV : ${resumeData.personalInfo.fullName || (isFr ? 'Profil général' : 'General profile')}`;
+    ? t.targetJobSet
+    : `CV : ${resumeData.personalInfo.fullName || t.generalProfile}`;
 }

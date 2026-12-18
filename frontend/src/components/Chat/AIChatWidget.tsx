@@ -48,6 +48,7 @@ import { ChatToolbar } from './widget/ChatToolbar';
 import { ChatMessageList } from './widget/ChatMessageList';
 import { ChatInputArea } from './widget/ChatInputArea';
 import { useChatAttachments } from './widget/useChatAttachments';
+import { getTranslation } from '../../i18n/translations';
 interface Props {
   resumeData: ResumeData;
   selectedApplication?: JobApplication | null;
@@ -73,6 +74,7 @@ export default function AIChatWidget({
   uiMode = 'advanced',
 }: Props) {
   const isFr = resumeData.language !== 'en';
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.root;
   const isSimpleMode = uiMode === 'simple';
   const { canUseFeature, canUseModel, openUpgradeModal } = useEntitlements();
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -272,11 +274,7 @@ export default function AIChatWidget({
     const rawText = (customPrompt || inputMessage).trim();
     if ((!rawText && attachmentsToSend.length === 0) || loading || attaching) return;
 
-    const textToSend =
-      rawText ||
-      (isFr
-        ? 'Analyse la pièce jointe par rapport à mon CV.'
-        : 'Analyze the attached file against my resume.');
+    const textToSend = rawText || t.attachmentAnalyzePrompt;
 
     if (!hasApiKey) {
       setShowKeyInput(true);
@@ -410,9 +408,7 @@ export default function AIChatWidget({
           const msgId = createTimestampId('assistant');
           pushToast({
             variant: 'success',
-            message: isFr
-              ? `${changes.length} modification(s) appliquée(s) par l'IA`
-              : `${changes.length} update(s) applied by AI`,
+            message: t.updatesAppliedByAi.replace('{count}', String(changes.length)),
             description: changes.map((c) => c.label).slice(0, 2).join(' · '),
             durationMs: UNDO_TOAST_DURATION_MS,
             onUndo: () => {
@@ -488,9 +484,7 @@ export default function AIChatWidget({
       if (activeSessionIdRef.current === targetSessionId) {
         setError(
           (err instanceof Error ? err.message : null) ||
-            (isFr
-              ? "Une erreur est survenue lors de l'appel IA."
-              : 'An error occurred while calling the AI.')
+            t.aiCallError
         );
       }
     } finally {
@@ -519,10 +513,8 @@ export default function AIChatWidget({
     if (previousMessages.length > 0) {
       pushToast({
         variant: 'warning',
-        message: isFr ? 'Conversation effacée' : 'Conversation cleared',
-        description: isFr
-          ? `${previousMessages.length} message(s) supprimé(s).`
-          : `${previousMessages.length} message(s) removed.`,
+        message: t.conversationCleared,
+        description: t.messagesRemoved.replace('{count}', String(previousMessages.length)),
         durationMs: UNDO_TOAST_DURATION_MS,
         onUndo: () => {
           setMessages((prev) => {
@@ -547,12 +539,12 @@ export default function AIChatWidget({
       setTimeout(() => setCopiedId(null), 2000);
       pushToast({
         variant: 'success',
-        message: isFr ? 'Réponse copiée dans le presse-papiers' : 'Reply copied to clipboard',
+        message: t.replyCopied,
       });
     } catch {
       pushToast({
         variant: 'error',
-        message: isFr ? 'Impossible de copier la réponse.' : 'Could not copy reply.',
+        message: t.copyReplyFailed,
       });
     }
   };
@@ -564,12 +556,8 @@ export default function AIChatWidget({
     pushToast({
       variant: 'info',
       message: next
-        ? isFr
-          ? `Mode Éco activé (${ECO_MODE_HISTORY_LIMIT} derniers messages + résumés)`
-          : `Eco Mode enabled (last ${ECO_MODE_HISTORY_LIMIT} messages + summaries)`
-        : isFr
-          ? 'Mode Éco désactivé (historique étendu)'
-          : 'Eco Mode disabled (extended history)',
+        ? t.ecoModeEnabled.replace('{limit}', String(ECO_MODE_HISTORY_LIMIT))
+        : t.ecoModeDisabled,
     });
   };
 
@@ -594,7 +582,7 @@ export default function AIChatWidget({
       }
       pushToast({
         variant: 'info',
-        message: isFr ? 'Modifications annulées' : 'Updates undone',
+        message: t.updatesUndone,
       });
     } else {
       if (meta.resumeSnapshotAfter && onUpdateResumeData) {
@@ -605,7 +593,7 @@ export default function AIChatWidget({
       }
       pushToast({
         variant: 'success',
-        message: isFr ? 'Modifications réappliquées' : 'Updates reapplied',
+        message: t.updatesReapplied,
       });
     }
 
@@ -628,7 +616,7 @@ export default function AIChatWidget({
     setError(null);
     pushToast({
       variant: 'success',
-      message: isFr ? "Clé API enregistrée" : 'API key saved',
+      message: t.apiKeySaved,
     });
   };
 
@@ -657,8 +645,8 @@ export default function AIChatWidget({
             onClick={() => setIsOpen(true)}
             data-testid="ai-chat-fab"
             className="btn-press anim-section-enter group relative flex items-center gap-2 bg-accent hover:bg-accent-hover text-accent-foreground pl-3.5 pr-4 py-2.5 rounded-full shadow-[var(--shadow-popover)] ring-1 ring-black/5 dark:ring-white/10 hover:-translate-y-0.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
-            title={isFr ? "Ouvrir l'assistant IA Carrière" : 'Open Career AI Assistant'}
-            aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
+            title={t.openAssistantTitle}
+            aria-label={t.assistantAria}
           >
             <div className="relative flex items-center justify-center">
               <AppIcon icon={Sparkles} size={17} />
@@ -668,10 +656,10 @@ export default function AIChatWidget({
               />
             </div>
             <span className="text-xs font-semibold tracking-tight hidden sm:inline">
-              {isFr ? 'Assistant IA' : 'AI Assistant'}
+              {t.assistantLabel}
             </span>
             <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/18 text-white">
-              {selectedApplication ? (isFr ? 'Candidature' : 'Job') : 'CV'}
+              {selectedApplication ? t.jobBadge : 'CV'}
             </span>
           </button>
         )}
@@ -680,7 +668,7 @@ export default function AIChatWidget({
       {shouldRenderChatWindow && (
         <div
           role="dialog"
-          aria-label={isFr ? 'Assistant IA Carrière' : 'Career AI Assistant'}
+          aria-label={t.assistantAria}
           data-testid="ai-chat-window"
           data-chat-state={isChatClosing ? 'closing' : 'open'}
           className={`fixed bottom-16 right-3 sm:right-6 lg:bottom-6 z-40 w-[calc(100vw-24px)] sm:w-[420px] md:w-[460px] h-[540px] max-h-[82vh] flex flex-col rounded-[var(--radius-modal)] shadow-[var(--shadow-modal)] border border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 overflow-hidden origin-bottom-right ${

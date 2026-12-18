@@ -19,6 +19,7 @@ import { AppIcon } from '../../Common/AppIcon';
 import { EmptyState } from '../../Common/EmptyState';
 import { ErrorState } from '../../Common/ErrorState';
 import type { WidgetSuggestion } from './chatWidgetTypes';
+import { getTranslation } from '../../../i18n/translations';
 
 interface ChatMessageListProps {
   isFr: boolean;
@@ -59,6 +60,7 @@ export function ChatMessageList({
   onDismissError,
   messagesEndRef,
 }: ChatMessageListProps) {
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.messageList;
   return (
     <>
       {/* Message History */}
@@ -70,12 +72,8 @@ export function ChatMessageList({
               icon={Sparkles}
               lang={language}
               className="w-full"
-              title={isFr ? "Posez vos questions à l'IA" : 'Ask the AI anything'}
-              description={
-                isFr
-                  ? "Interrogez l'assistant sur l'adéquation de votre CV avec l'offre ciblée, vos compétences ou une estimation de salaire / TJM."
-                  : 'Ask about how your CV matches the target role, missing skills, or salary / daily rate benchmarks.'
-              }
+              title={t.emptyTitle}
+              description={t.emptyDescription}
               action={
                 hasApiKey
                   ? {
@@ -84,7 +82,7 @@ export function ChatMessageList({
                       onClick: () => onSendPrompt(suggestions[0].prompt),
                     }
                   : {
-                      label: isFr ? 'Configurer la clé API' : 'Configure API Key',
+                      label: t.configureApiKey,
                       icon: Key,
                       onClick: () => (onOpenSettings ? onOpenSettings() : onShowKeyInput()),
                     }
@@ -121,13 +119,13 @@ export function ChatMessageList({
                     <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-border-subtle dark:border-gray-700/80 text-[10px] text-ink-muted dark:text-gray-400">
                       <span className="flex items-center gap-1 font-semibold text-accent dark:text-indigo-400">
                         <AppIcon icon={Bot} size={12} />
-                        {isFr ? 'Assistant IA' : 'AI Assistant'}
+                        {t.assistant}
                       </span>
                       <button
                         type="button"
                         onClick={() => onCopyMessage(msg.id, msg.content)}
-                        title={isFr ? 'Copier la réponse' : 'Copy reply'}
-                        aria-label={isFr ? 'Copier la réponse' : 'Copy reply'}
+                        title={t.copyReply}
+                        aria-label={t.copyReply}
                         className="text-ink-muted dark:text-gray-400 hover:text-accent dark:hover:text-indigo-300 transition-colors duration-[var(--duration-fast)] cursor-pointer p-0.5 rounded"
                       >
                         {copiedId === msg.id ? (
@@ -155,12 +153,8 @@ export function ChatMessageList({
                           >
                             <AppIcon icon={Wand2} size={11} />
                             {msg.actionMeta.undone
-                              ? isFr
-                                ? 'Modifications annulées'
-                                : 'Updates undone'
-                              : isFr
-                                ? `${msg.actionMeta.changes.length} modification(s) appliquée(s)`
-                                : `${msg.actionMeta.changes.length} update(s) applied`}
+                              ? t.updatesUndone
+                              : t.updatesApplied.replace('{count}', String(msg.actionMeta.changes.length))}
                           </span>
                           {(msg.actionMeta.resumeSnapshotBefore ||
                             msg.actionMeta.applicationSnapshotBefore) && (
@@ -175,13 +169,7 @@ export function ChatMessageList({
                                 size={10}
                               />
                               <span>
-                                {msg.actionMeta.undone
-                                  ? isFr
-                                    ? 'Réappliquer'
-                                    : 'Reapply'
-                                  : isFr
-                                    ? 'Annuler'
-                                    : 'Undo'}
+                                {msg.actionMeta.undone ? t.reapply : t.undo}
                               </span>
                             </button>
                           )}
@@ -193,11 +181,7 @@ export function ChatMessageList({
                               className="flex items-center gap-1.5 text-[10px] text-ink-secondary dark:text-gray-300"
                             >
                               <span className="px-1.5 py-0.2 rounded bg-accent-subtle dark:bg-indigo-950/60 text-accent dark:text-indigo-300 font-semibold uppercase text-[9px] shrink-0">
-                                {item.scope === 'application'
-                                  ? isFr
-                                    ? 'Cand.'
-                                    : 'Job'
-                                  : item.scope.toUpperCase()}
+                                {item.scope === 'application' ? t.jobScope : item.scope.toUpperCase()}
                               </span>
                               <span className="truncate">{item.label}</span>
                             </li>
@@ -254,13 +238,7 @@ export function ChatMessageList({
                 />
               </div>
               <span className="text-[11px] text-ink-muted dark:text-gray-400">
-                {chatMode === 'action'
-                  ? isFr
-                    ? "L'IA prépare les modifications..."
-                    : 'AI is preparing the updates...'
-                  : isFr
-                    ? "L'IA analyse le CV et le marché..."
-                    : 'AI is analyzing your CV and market...'}
+                {chatMode === 'action' ? t.preparingUpdates : t.analyzingCv}
               </span>
             </div>
           </div>
@@ -284,7 +262,7 @@ export function ChatMessageList({
                 action={
                   resolved.preset === 'missingApiKey'
                     ? {
-                        label: isFr ? 'Configurer la clé API' : 'Configure API Key',
+                        label: t.configureApiKey,
                         icon: Key,
                         onClick: () =>
                           onOpenSettings ? onOpenSettings() : onShowKeyInput(),

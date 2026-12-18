@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Image, Svg, Path, Font, Link } from '@react-pdf/renderer';
 import type { ResumeData } from '../../types/resume';
+import { getTranslation } from '../../i18n/translations';
 
 // Disable hyphenation to prevent unwanted word breaks in PDF rendering
 Font.registerHyphenationCallback((word) => [word]);
@@ -81,19 +82,9 @@ export default function PDFTemplate({ data: rawData }: Props) {
     experience: rawData.experience.filter((e) => e.showInCv !== false),
     education: rawData.education.filter((e) => e.showInCv !== false),
   };
-  const isFrench = data.language === 'fr';
+  const t = getTranslation(data.language).preview.pdfTemplate;
 
-  const strings = {
-    contact: isFrench ? 'Contact' : 'Contact',
-    phoneLabel: isFrench ? 'Téléphone' : 'Phone',
-    emailLabel: isFrench ? 'Email' : 'Email',
-    addressLabel: isFrench ? 'Adresse' : 'Address',
-    education: isFrench ? 'Formation' : 'Education',
-    skills: isFrench ? 'Compétences' : 'Skills',
-    experience: isFrench ? 'Experience' : 'Experience',
-    interests: isFrench ? "Centres d'intérêt" : 'Interests',
-    languages: isFrench ? 'Langues' : 'Languages',
-  };
+  const strings = t;
 
   // Get current styles from ResumeData
   const settings = data.styleSettings || {
@@ -550,7 +541,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
         <View style={{ width: '65%', paddingHorizontal: 30, display: 'flex', flexDirection: 'column', gap: size.spacing }}>
           {data.summary && (
             <View style={styles.mainSection}>
-              <Text style={styles.mainTitle}>{isFrench ? 'Profil' : 'Profile'}</Text>
+              <Text style={styles.mainTitle}>{t.profile}</Text>
               <Text style={styles.summary}>{data.summary}</Text>
             </View>
           )}
@@ -659,7 +650,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
       {/* Summary */}
       {data.summary && (
         <View style={styles.execSection}>
-          <Text style={styles.mainTitle}>{isFrench ? 'PROFIL PROFESSIONNEL' : 'PROFESSIONAL SUMMARY'}</Text>
+          <Text style={styles.mainTitle}>{t.professionalSummary}</Text>
           <Text style={styles.summary}>{data.summary}</Text>
         </View>
       )}
@@ -667,7 +658,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
       {/* Experience */}
       {data.experience.length > 0 && (
         <View style={styles.execSection}>
-          <Text style={styles.mainTitle}>{isFrench ? 'PARCOURS PROFESSIONNEL' : 'PROFESSIONAL EXPERIENCE'}</Text>
+          <Text style={styles.mainTitle}>{t.professionalExperience}</Text>
           {data.experience.map((exp, index) => (
             <View key={exp.id} wrap={index === 0 ? false : true} style={{ marginBottom: 15 }}>
               <View style={styles.execExpCompanyHeader}>
@@ -695,7 +686,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
       {/* Education */}
       {data.education.length > 0 && (
         <View style={styles.execSection}>
-          <Text style={styles.mainTitle}>{isFrench ? 'FORMATION Académique' : 'EDUCATION'}</Text>
+          <Text style={styles.mainTitle}>{t.educationAcademic}</Text>
           {data.education.map((edu) => (
             <View key={edu.id} wrap={false} style={{ marginBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <View>
@@ -711,7 +702,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
       {/* Skills */}
       {data.skills.filter(s => s.name.trim()).length > 0 && (
         <View style={styles.execSection} wrap={false}>
-          <Text style={styles.mainTitle}>{isFrench ? 'COMPÉTENCES TECHNIQUES' : 'KEY SKILLS'}</Text>
+          <Text style={styles.mainTitle}>{t.keySkills}</Text>
           <View style={styles.tagsContainer}>
             {data.skills.filter(s => s.name.trim()).map(skill => (
               <Text key={skill.id} style={styles.tagModern}>{skill.name}</Text>
@@ -727,7 +718,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
             <Text style={styles.mainTitle}>{strings.languages.toUpperCase()}</Text>
             {data.resumeLanguages.filter(l => l.name.trim()).map((lang) => (
               <Text key={lang.id} style={{ fontSize: size.base - 0.5, marginBottom: 4 }}>
-                <Text style={{ fontFamily: fontBold }}>{lang.name}</Text> : {lang.level === 3 ? (isFrench ? 'Courant' : 'Fluent') : lang.level === 2 ? (isFrench ? 'Intermédiaire' : 'Intermediate') : (isFrench ? 'Notions' : 'Basic')}
+                <Text style={{ fontFamily: fontBold }}>{lang.name}</Text> : {lang.level === 3 ? t.levelFluent : lang.level === 2 ? t.levelIntermediate : t.levelBasic}
               </Text>
             ))}
           </View>

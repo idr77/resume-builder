@@ -14,6 +14,7 @@ import {
 } from '../../../utils/llmApiService';
 import { AppIcon } from '../../Common/AppIcon';
 import { ProBadge } from '../../Billing/ProBadge';
+import { getTranslation } from '../../../i18n/translations';
 
 interface ChatInputAreaProps {
   isFr: boolean;
@@ -76,6 +77,7 @@ export function ChatInputArea({
   canUseModel,
   onRequestAdvancedModelsUpgrade,
 }: ChatInputAreaProps) {
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.inputArea;
   return (
     <>
       {/* Footer / Input Area */}
@@ -90,7 +92,7 @@ export function ChatInputArea({
             <button
               type="button"
               onClick={onDismissAttachmentError}
-              aria-label={isFr ? 'Fermer l’erreur de pièce jointe' : 'Dismiss attachment error'}
+              aria-label={t.dismissAttachmentError}
               className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
             >
               <AppIcon icon={X} size={12} />
@@ -128,7 +130,7 @@ export function ChatInputArea({
                     {att.kind === 'image'
                       ? ` → ${formatFileSize(att.processedBytes, language)}`
                       : att.extractedChars
-                      ? ` · ${att.extractedChars} ${isFr ? 'car.' : 'chars'}`
+                      ? ` · ${att.extractedChars} ${t.charsShort}`
                       : ''}
                   </span>
                 </div>
@@ -136,8 +138,8 @@ export function ChatInputArea({
                   type="button"
                   data-testid="chat-attachment-remove"
                   onClick={() => onRemoveAttachment(att.id)}
-                  aria-label={isFr ? `Retirer ${att.name}` : `Remove ${att.name}`}
-                  title={isFr ? 'Retirer la pièce jointe' : 'Remove attachment'}
+                  aria-label={t.removeAttachmentNamed.replace('{name}', att.name)}
+                  title={t.removeAttachment}
                   className="h-5 w-5 flex items-center justify-center rounded text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/50 transition-colors cursor-pointer shrink-0"
                 >
                   <AppIcon icon={X} size={12} />
@@ -146,7 +148,7 @@ export function ChatInputArea({
             ))}
             {attaching && (
               <span className="text-[11px] text-ink-muted dark:text-gray-400 px-1.5 py-1">
-                {isFr ? 'Extraction & compression…' : 'Extracting & compressing…'}
+                {t.extractingCompressing}
               </span>
             )}
           </div>
@@ -159,11 +161,7 @@ export function ChatInputArea({
             multiple
             accept={CHAT_ATTACHMENT_ACCEPT}
             data-testid="chat-file-input"
-            aria-label={
-              isFr
-                ? 'Joindre un document (PDF, DOCX, TXT, MD) ou une image'
-                : 'Attach a document (PDF, DOCX, TXT, MD) or image'
-            }
+            aria-label={t.attachAriaFile}
             onChange={(e) => { void onFilesSelected(e.target.files); }}
             className="hidden"
           />
@@ -178,20 +176,8 @@ export function ChatInputArea({
               fileInputRef.current?.click();
             }}
             disabled={loading || attaching}
-            title={
-              !canAttachDocuments
-                ? isFr
-                  ? 'Pièces jointes réservées au plan Pro'
-                  : 'Attachments require Pro plan'
-                : isFr
-                  ? 'Joindre une offre (PDF, DOCX, TXT, MD ou image)'
-                  : 'Attach job offer (PDF, DOCX, TXT, MD or image)'
-            }
-            aria-label={
-              isFr
-                ? 'Joindre un document ou une image'
-                : 'Attach document or image'
-            }
+            title={!canAttachDocuments ? t.attachProTitle : t.attachTitle}
+            aria-label={t.attachAria}
             className={`btn-press absolute left-1.5 bottom-1.5 p-1.5 rounded-[var(--radius-control)] transition-colors duration-[var(--duration-fast)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               !canAttachDocuments
                 ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/50'
@@ -207,15 +193,7 @@ export function ChatInputArea({
             onChange={(e) => onInputMessageChange(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            placeholder={
-              chatMode === 'action'
-                ? isFr
-                  ? 'Demandez une modification (CV, Dossier ou Candidature)...'
-                  : 'Request an edit (CV, Dossier or Application)...'
-                : isFr
-                  ? 'Posez une question ou joignez une offre (PDF, DOCX, image)...'
-                  : 'Ask a question or attach a job offer (PDF, DOCX, image)...'
-            }
+            placeholder={chatMode === 'action' ? t.actionPlaceholder : t.askPlaceholder}
             disabled={loading}
             className="w-full pl-9 pr-10 py-2 text-xs leading-relaxed rounded-[var(--radius-card)] border border-border-default dark:border-gray-700 bg-surface-subtle/60 dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-none max-h-36 transition-colors duration-[var(--duration-fast)] disabled:opacity-50"
           />
@@ -224,8 +202,8 @@ export function ChatInputArea({
             onClick={onSend}
             disabled={(!inputMessage.trim() && pendingAttachments.length === 0) || loading || attaching}
             className="btn-press absolute right-1.5 bottom-1.5 p-1.5 bg-accent hover:bg-accent-hover disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 text-accent-foreground rounded-[var(--radius-control)] cursor-pointer disabled:cursor-not-allowed"
-            title={isFr ? 'Envoyer (Entrée)' : 'Send (Enter)'}
-            aria-label={isFr ? 'Envoyer le message' : 'Send message'}
+            title={t.sendTitle}
+            aria-label={t.sendAria}
           >
             <AppIcon icon={Send} size={14} />
           </button>
@@ -242,12 +220,9 @@ export function ChatInputArea({
               aria-checked={ecoMode}
               data-testid="ai-eco-mode-toggle"
               onClick={onToggleEcoMode}
-              title={
-                isFr
-                  ? `Mode Éco (${ecoMode ? 'actif' : 'inactif'}) : limite l'historique API aux ${ECO_MODE_HISTORY_LIMIT} derniers messages et résume les anciens blocs JSON/textes bruts`
-                  : `Eco Mode (${ecoMode ? 'on' : 'off'}): limits API history to last ${ECO_MODE_HISTORY_LIMIT} messages and summarizes old JSON/raw texts`
-              }
-              aria-label={isFr ? 'Mode Éco IA' : 'AI Eco Mode'}
+              title={(ecoMode ? t.ecoModeTitleOn : t.ecoModeTitleOff)
+                .replace('{limit}', String(ECO_MODE_HISTORY_LIMIT))}
+              aria-label={t.ecoModeAria}
               className={`btn-press inline-flex items-center gap-1 px-2 py-0.5 rounded-[var(--radius-control)] border text-[10px] font-medium transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0 ${
                 ecoMode
                   ? 'bg-status-success-subtle dark:bg-emerald-950/50 text-status-success dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
@@ -255,20 +230,18 @@ export function ChatInputArea({
               }`}
             >
               <AppIcon icon={Leaf} size={11} />
-              <span>{isFr ? 'Mode Éco' : 'Eco Mode'}</span>
+              <span>{t.ecoMode}</span>
               <span className="font-semibold">
-                {ecoMode ? (isFr ? 'Actif' : 'On') : isFr ? 'Inactif' : 'Off'}
+                {ecoMode ? t.on : t.off}
               </span>
             </button>
             <span className="hidden md:inline truncate">
-              {isFr
-                ? 'Entrée · Maj+Entrée ↵'
-                : 'Enter · Shift+Enter ↵'}
+              {t.inputHint}
             </span>
           </div>
           <div className="flex items-center gap-1.5 ml-auto shrink-0">
             <select
-              aria-label={isFr ? 'Fournisseur IA' : 'AI provider'}
+              aria-label={t.provider}
               value={llmProvider}
               onChange={(e) => {
                 onProviderChange(e.target.value as LlmProviderId);
@@ -282,7 +255,7 @@ export function ChatInputArea({
               ))}
             </select>
             <select
-              aria-label={isFr ? 'Modèle IA' : 'AI model'}
+              aria-label={t.model}
               value={currentModel}
               onChange={(e) => {
                 const nextModel = e.target.value;

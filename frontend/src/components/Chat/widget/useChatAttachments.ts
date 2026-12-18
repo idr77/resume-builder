@@ -8,6 +8,7 @@ import {
   processChatAttachment,
   type ProcessedChatAttachment,
 } from '../../../utils/chatAttachmentService';
+import { getTranslation } from '../../../i18n/translations';
 
 interface UseChatAttachmentsOptions {
   isFr: boolean;
@@ -26,6 +27,7 @@ export function useChatAttachments({
   ecoMode,
   pushToast,
 }: UseChatAttachmentsOptions) {
+  const t = getTranslation(isFr ? 'fr' : 'en').chat.attachments;
   const [pendingAttachments, setPendingAttachments] = useState<ProcessedChatAttachment[]>([]);
   const [attaching, setAttaching] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -38,9 +40,7 @@ export function useChatAttachments({
 
     const remainingSlots = MAX_ATTACHMENTS_PER_MESSAGE - pendingAttachments.length;
     if (remainingSlots <= 0) {
-      const msg = isFr
-        ? `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} pièces jointes par message.`
-        : `Maximum ${MAX_ATTACHMENTS_PER_MESSAGE} attachments per message.`;
+      const msg = t.maxAttachments.replace('{max}', String(MAX_ATTACHMENTS_PER_MESSAGE));
       setAttachmentError(msg);
       pushToast({ variant: 'warning', message: msg });
       return;
@@ -48,9 +48,9 @@ export function useChatAttachments({
 
     const filesToProcess = incoming.slice(0, remainingSlots);
     if (incoming.length > remainingSlots) {
-      const msg = isFr
-        ? `Seuls les ${remainingSlots} premier(s) fichier(s) ont été conservés (max ${MAX_ATTACHMENTS_PER_MESSAGE}).`
-        : `Only the first ${remainingSlots} file(s) were kept (max ${MAX_ATTACHMENTS_PER_MESSAGE}).`;
+      const msg = t.onlyFirstKept
+        .replace('{count}', String(remainingSlots))
+        .replace('{max}', String(MAX_ATTACHMENTS_PER_MESSAGE));
       pushToast({ variant: 'warning', message: msg });
     }
 
@@ -69,9 +69,7 @@ export function useChatAttachments({
         const msg =
           err instanceof AttachmentProcessingError || err instanceof Error
             ? err.message
-            : isFr
-            ? `Impossible de joindre « ${file.name} ».`
-            : `Could not attach "${file.name}".`;
+            : t.attachFailed.replace('{name}', file.name);
         errors.push(msg);
       }
     }

@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer';
 import type { ResumeData } from '../../types/resume';
+import { getTranslation } from '../../i18n/translations';
 
 // Disable hyphenation to prevent unwanted word breaks in PDF rendering
 Font.registerHyphenationCallback((word) => [word]);
@@ -117,24 +118,22 @@ interface Props {
 
 export default function CoverLetterPDFTemplate({ data }: Props) {
   const isFrench = data.language === 'fr';
+  const t = getTranslation(isFrench ? 'fr' : 'en').preview.coverLetter;
   const currentDate = new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
     year: 'numeric',
     month: 'long',
     day: 'numeric'
   });
 
-  const subjectText = isFrench 
-    ? `Objet : Candidature au poste de ${data.personalInfo.jobTitle || 'Ingénieur'}`
-    : `Subject: Application for the position of ${data.personalInfo.jobTitle || 'Engineer'}`;
+  const subjectText = t.subject.replace(
+    '{title}',
+    data.personalInfo.jobTitle || t.defaultJobTitle
+  );
 
   // Parse paragraphs from cover letter text
   const paragraphs = data.coverLetter
     ? data.coverLetter.split('\n').map(p => p.trim()).filter(Boolean)
-    : [
-        isFrench 
-          ? "Veuillez générer votre lettre de motivation en utilisant le bouton 'Générer avec IA' dans la section correspondante du formulaire."
-          : "Please generate your cover letter using the 'Generate with AI' button in the cover letter form section."
-      ];
+    : [t.emptyBody];
 
   return (
     <Document>
@@ -167,10 +166,10 @@ export default function CoverLetterPDFTemplate({ data }: Props) {
           {/* Recipient on top right */}
           <View style={styles.recipientBlock}>
             <Text style={styles.recipientTitle}>
-              {isFrench ? "À l'attention de l'équipe de recrutement" : "To the Hiring Team"}
+              {t.recipient}
             </Text>
             <Text style={styles.recipientText}>
-              {isFrench ? "Département des Ressources Humaines" : "Human Resources Department"}
+              {t.department}
             </Text>
           </View>
         </View>
@@ -178,7 +177,7 @@ export default function CoverLetterPDFTemplate({ data }: Props) {
         {/* Date block on the right */}
         <View style={styles.dateContainer}>
           <Text style={styles.dateText}>
-            {isFrench ? `Le ${currentDate}` : `Date: ${currentDate}`}
+            {t.date.replace('{date}', currentDate)}
           </Text>
         </View>
 
@@ -197,7 +196,7 @@ export default function CoverLetterPDFTemplate({ data }: Props) {
         {/* Signature at bottom right */}
         <View style={styles.signatureContainer}>
           <Text style={styles.signatureGreeting}>
-            {isFrench ? "Cordialement," : "Sincerely,"}
+            {t.greeting}
           </Text>
           <Text style={styles.signatureName}>{data.personalInfo.fullName}</Text>
         </View>
