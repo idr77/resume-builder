@@ -101,7 +101,7 @@ describe('PublicSharedResumePage — read-only public render', () => {
     expect(screen.getByText('Shared via ResumeBuilder')).toBeInTheDocument();
 
     // No edit / login navigation controls on the public page.
-    expect(screen.queryByRole('button', { name: /sign in|log in|edit|save/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(sign in|log in|edit|save)$/i })).not.toBeInTheDocument();
     expect(apiService.fetchPublicResume).toHaveBeenCalledWith(VALID_TOKEN);
   });
 

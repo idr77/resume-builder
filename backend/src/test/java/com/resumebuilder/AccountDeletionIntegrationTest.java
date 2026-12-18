@@ -151,7 +151,7 @@ class AccountDeletionIntegrationTest {
         shareLink.setUser(victim);
         shareLink.setResumeVersion(version);
         shareLink.setTokenHash("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
-        shareLinkRepository.save(shareLink);
+        resumeShareLinkRepository.save(shareLink);
 
         entityManager.flush();
         entityManager.clear();
