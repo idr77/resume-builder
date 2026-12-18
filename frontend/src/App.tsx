@@ -237,6 +237,7 @@ function App({
 
   // Debounce resumeData changes for heavy PDF generation to prevent input lag
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- indicateur de debounce intentionnel, comportement préservé
     setIsGeneratingPreview(true);
     const timer = setTimeout(() => {
       setDebouncedResumeData(resumeData);

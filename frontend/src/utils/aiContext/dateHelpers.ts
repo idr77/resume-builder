@@ -71,7 +71,7 @@ const PRESENT_TOKENS = new Set([
 const stripAccents = (value: string): string =>
   value.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const normalizeWhitespace = (value?: string | null): string =>
+export const normalizeWhitespace = (value?: string | null): string =>
   (value || '').replace(/\s+/g, ' ').trim();
 
 const isPresentDateString = (raw?: string | null): boolean => {

@@ -395,7 +395,6 @@ export function useResumeSync({
       activeRevisionRef.current = undefined;
       setActiveVersion({ id: 'initial', name: resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version', isLocked: false });
     };
-  };
 
   const handleKeepLocalConflict = async (conflict: SyncConflict) => {
     setIsResolvingConflict(true);
