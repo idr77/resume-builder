@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CloudLoginPage from '../Auth/CloudLoginPage';
 import { apiService } from '../../utils/apiService';
 
@@ -46,6 +47,10 @@ beforeEach(() => {
   vi.mocked(apiService.validateResetToken).mockResolvedValue({ valid: true });
   vi.mocked(apiService.login).mockResolvedValue({ token: 't', email: 'user@example.com', response: '' });
   vi.mocked(apiService.signup).mockResolvedValue({ token: 't', email: 'user@example.com', response: '' });
+});
+
+afterEach(() => {
+  cleanup();
 });
 
 describe('Auth/CloudLoginPage — parcours de connexion Cloud', () => {

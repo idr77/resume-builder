@@ -8,7 +8,9 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   test: {
-    environment: 'jsdom',
+    // Les tests unitaires existants restent en environnement Node ;
+    // les tests de composants optent pour jsdom via `// @vitest-environment jsdom`.
     setupFiles: ['./src/test/setup.ts'],
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })

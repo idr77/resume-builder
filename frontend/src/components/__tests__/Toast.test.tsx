@@ -1,10 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Toast, { ToastContainer } from '../Common/Toast';
 import { ToastProvider, useScopedToast } from '../Common/ToastContext';
 import type { ToastItem } from '../../utils/toastQueue';
 
 afterEach(() => {
+  cleanup();
   vi.clearAllTimers();
   vi.useRealTimers();
 });
