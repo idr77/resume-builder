@@ -30,6 +30,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-25** | 2026-12-18 | Tests frontend | Environnement Node 26 / Vitest | `localStorage` expérimental non initialisé masquant celui de jsdom et faisant échouer les tests composants |
 | **BUG-26** | 2026-12-18 | Déploiement / Auth | Backend CORS + Nginx | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
 | **BUG-27** | 2026-12-18 | Frontend / Données CV | `types/resume.ts`, `useResumeSync.ts`, `App.tsx`, `SettingsModal.tsx`, `ResumeForm.tsx`, `utils/demoData.ts` | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes / redéploiements ; remplacées par un état vide par défaut et un mode démo activable/supprimable en un clic |
+| **BUG-28** | 2026-12-18 | `814baaa` | UI / Dark Mode | `frontend/src/index.css` | Champ e-mail (et autres champs) restant sur fond blanc en thème sombre lors de l'autofill navigateur |
 
 ---
 
@@ -211,3 +212,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * `initializeData` crée désormais une « Version Initiale » vide pour un nouveau compte, filtre les versions locales de démo/placeholder héritées pour ne jamais les restaurer ni les pousser vers le cloud, et supprime les versions cloud correspondant à l'ancien profil de démo même lorsqu'elles cohabitent avec de vraies versions ; `ats_default_cv_version_id` est purgé s'il pointait vers une démo. En cas de bascule hors-ligne pendant un déploiement, le fallback n'affiche que les vraies versions locales (ou un CV vide) et la reconnexion du backend recharge/fusionne automatiquement les versions cloud ; `autoSaveActive` n'écrit jamais de données vides ou de démo.
   * **Mode démo réversible :** bouton « Charger le CV de démonstration » dans `SettingsModal` et CTA sur un CV vide dans `ResumeForm`, bannière permanente « Mode démo actif » avec bouton « Quitter la démo ». Le CV/version réels sont mémorisés dans un snapshot et restaurés en un clic (ou l'état vide s'il n'y avait rien) ; l'auto-save est suspendu tant que la démo est active et un changement de compte/session abandonne proprement la démo.
 * **Garde-fou :** Tests Vitest `utils/__tests__/demoData.test.ts` (état initial vide, clone/langue de la démo, détection placeholder/contenu, CTA et réglage démo) + suite frontend complète (`npm test -- --run`) et build TypeScript/Vite.
+
+### BUG-28 — Champ e-mail blanc en thème sombre sur la page de Login
+* **Symptôme :** En thème sombre, la saisie de l'adresse e-mail sur la page de Login laissait le champ avec un fond blanc, malgré les classes `bg-white dark:bg-gray-950` correctement appliquées.
+* **Cause racine :** L'autofill du navigateur (Chrome/Edge/Safari) applique ses propres styles `:-webkit-autofill` (fond blanc/jaune et texte sombre) qui priment sur les classes Tailwind du champ, dès que le navigateur propose/remplit l'e-mail ou le mot de passe.
+* **Correctif :** Ajout dans `frontend/src/index.css` (`@layer base`) de règles globales `input/textarea/select:-webkit-autofill` (et `:autofill` standard) utilisant un `box-shadow` interne et `-webkit-text-fill-color` avec les tokens dynamiques `--surface-subtle` et `--ink-primary`, respectant ainsi les thèmes clair et sombre.
+* **Garde-fou :** Suite frontend (`npm test -- --run`, 570 tests) et build TypeScript/Vite validés.
