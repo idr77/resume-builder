@@ -46,5 +46,6 @@ test('smoke: ajout d’une expérience et état vide du tracker', async ({ page 
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('button', { name: 'Tracker' }).click();
   await expect(page.getByRole('heading', { name: 'No applications yet' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New Application' })).toBeVisible();
+  const emptyState = page.locator('[data-component="empty-state"]');
+  await expect(emptyState.getByRole('button', { name: 'New Application' })).toBeVisible();
 });
