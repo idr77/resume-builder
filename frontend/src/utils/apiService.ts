@@ -15,6 +15,7 @@ import {
   type BillingCycle,
   type EntitlementsResponse,
 } from '../types/billing';
+import { mapExtractedJobOffer, type ExtractedJobOffer } from './jobOfferImport';
 
 const getDefaultApiBaseUrl = (): string => {
   if (typeof window !== 'undefined') {
@@ -861,6 +862,23 @@ class ApiService {
     }
     this.clearSession();
     return data as unknown as { message?: string };
+  }
+
+  // Job Offer URL import (server-side fetch, Cloud mode)
+  async extractJobOffer(url: string): Promise<ExtractedJobOffer> {
+    const response = await this.apiFetch(`/jobs/extract`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ url }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(
+        data.error || `Impossible d'importer l'offre depuis cette URL (HTTP ${response.status})`
+      );
+    }
+    return mapExtractedJobOffer(data, url);
   }
 }
 

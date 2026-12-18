@@ -28,6 +28,7 @@ import {
   ChevronDown,
   Copy,
   Eye,
+  Link2,
   FileSearch,
   FileText,
   Loader2,
@@ -46,7 +47,12 @@ import { EmptyState } from '../Common/EmptyState';
 import { ErrorState } from '../Common/ErrorState';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
-import { formatPedagogicalError } from '../../utils/errorHelpers';
+import { classifyErrorPreset, formatPedagogicalError } from '../../utils/errorHelpers';
+import {
+  applyJobOfferImport,
+  normalizeJobOfferUrl,
+  resolveJobOfferImportErrorMessage,
+} from '../../utils/jobOfferImport';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { createRandomId } from '../../utils/idHelpers';
 import { getTranslation } from '../../i18n/translations';
@@ -86,6 +92,9 @@ export default function OptimizationDashboard({
   const isSimpleMode = uiMode === 'simple';
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [isExtracting, setIsExtracting] = useState(false);
+  const [importUrl, setImportUrl] = useState('');
+  const [isImportingOffer, setIsImportingOffer] = useState(false);
+  const [importError, setImportError] = useState('');
   const [extractError, setExtractError] = useState<string>('');
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(defaultDiagnosticOpen);
   const [isCoverLetterOpen, setIsCoverLetterOpen] = useState(false);
@@ -241,6 +250,54 @@ export default function OptimizationDashboard({
     }
   };
 
+  const handleImportJobOffer = async () => {
+    setImportError('');
+    const normalizedUrl = normalizeJobOfferUrl(importUrl);
+    if (!normalizedUrl) {
+      setImportError(t.importFromUrlInvalid);
+      return;
+    }
+
+    const online = await apiService.checkHealth();
+    const isCloudConnected = online && apiService.isLoggedIn();
+    if (!isCloudConnected) {
+      setImportError(t.importFromUrlCloudOnly);
+      return;
+    }
+
+    setIsImportingOffer(true);
+    try {
+      const offer = await apiService.extractJobOffer(normalizedUrl);
+      const previousDescription = data.targetJobDescription || '';
+      const previousTargetTitle = data.targetJobTitle || '';
+      onChange(applyJobOfferImport(data, offer));
+      const offerSummary = [offer.title, offer.company].filter(Boolean).join(' — ');
+      pushToast({
+        variant: 'success',
+        message: t.importFromUrlSuccess,
+        description: offerSummary || t.importFromUrlSuccessDesc,
+        onUndo: () => {
+          const current = latestDataRef.current;
+          onChange({
+            ...current,
+            targetJobDescription: previousDescription,
+            targetJobTitle: previousTargetTitle || undefined,
+          });
+        },
+      });
+    } catch (err: unknown) {
+      setImportError(
+        resolveJobOfferImportErrorMessage(err, {
+          generic: t.genericError,
+          emptyResult: t.importFromUrlEmpty,
+          manualFallback: t.importFromUrlManualFallback,
+        })
+      );
+    } finally {
+      setIsImportingOffer(false);
+    }
+  };
+
   const alignJobTitle = () => {
     if (result.titleAnalysis && result.titleAnalysis.targetTitle) {
       const targetTitle = result.titleAnalysis.targetTitle;
@@ -319,6 +376,13 @@ export default function OptimizationDashboard({
   const resolvedExtractError = extractError
     ? formatPedagogicalError(extractError, lang, 'ai')
     : null;
+  const resolvedImportError = importError
+    ? {
+        preset: classifyErrorPreset(importError, 'general'),
+        title: t.importFromUrlErrorTitle,
+        description: importError,
+      }
+    : null;
   const resolvedAdviceError = adviceError
     ? formatPedagogicalError(adviceError, lang, 'ai')
     : null;
@@ -364,6 +428,63 @@ export default function OptimizationDashboard({
           }}
         />
 
+        {/* Import from a URL (Cloud mode, server-side fetch) */}
+        <div className="mt-3 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/50 dark:bg-gray-850/60 p-3">
+          <label
+            htmlFor="ats-job-offer-url"
+            className="block text-xs font-semibold text-ink-secondary dark:text-gray-200 mb-1.5"
+          >
+            {t.importFromUrlLabel}
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              id="ats-job-offer-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              aria-describedby="ats-job-offer-url-hint"
+              className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 font-sans transition-colors"
+              placeholder={t.importFromUrlPlaceholder}
+              value={importUrl}
+              onChange={(e) => {
+                if (importError) setImportError('');
+                setImportUrl(e.target.value);
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleImportJobOffer}
+              disabled={isImportingOffer || !importUrl.trim()}
+              aria-busy={isImportingOffer}
+              className="btn-press inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-[var(--radius-control)] border border-accent-border dark:border-indigo-800 bg-accent-subtle/60 dark:bg-indigo-950/50 text-accent dark:text-indigo-300 hover:bg-accent-subtle dark:hover:bg-indigo-950 disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:border-border-subtle dark:disabled:border-gray-800 disabled:cursor-not-allowed cursor-pointer transition-colors"
+            >
+              <AppIcon
+                icon={isImportingOffer ? Loader2 : Link2}
+                size={14}
+                className={isImportingOffer ? 'animate-spin' : undefined}
+              />
+              <span>{isImportingOffer ? t.importingFromUrl : t.importFromUrlButton}</span>
+            </button>
+          </div>
+          <p
+            id="ats-job-offer-url-hint"
+            className="mt-1.5 text-caption text-ink-muted dark:text-gray-400"
+          >
+            {t.importFromUrlHint}
+          </p>
+          {resolvedImportError && (
+            <div className="mt-2">
+              <ErrorState
+                compact
+                lang={lang}
+                preset={resolvedImportError.preset}
+                title={resolvedImportError.title}
+                description={resolvedImportError.description}
+                onDismiss={() => setImportError('')}
+              />
+            </div>
+          )}
+        </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
           <p className="text-caption text-ink-muted dark:text-gray-400">
             {t.extractionHint}
