@@ -73,6 +73,20 @@ export interface AdminUsageSummary {
   totalUsers: number;
 }
 
+export interface AdminUserUsageRow {
+  userId: string;
+  email: string;
+  role: string;
+  planTier: PlanTier;
+  tokensUsedToday: number;
+  tokensUsedMonth: number;
+  requestCount: number;
+  lastActivity: string | null;
+  monthlyTokenLimit: number;
+  tokenBalance: number;
+  quotaResetAt: string | null;
+}
+
 export interface AdminFreemiumSettings {
   freemiumEnabled: boolean;
   freeGlobalAiEnabled: boolean;

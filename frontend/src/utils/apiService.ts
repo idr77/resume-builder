@@ -12,6 +12,7 @@ import {
   type AdminFreemiumSettings,
   type AdminUsageSummary,
   type AdminUserRow,
+  type AdminUserUsageRow,
   type BillingCycle,
   type EntitlementsResponse,
 } from '../types/billing';
@@ -665,6 +666,29 @@ class ApiService {
       throw new Error(data.error || 'Impossible de charger le résumé d’utilisation IA');
     }
     return data as unknown as AdminUsageSummary;
+  }
+
+  /**
+   * Journal d'usage IA par utilisateur : `GET /api/admin/usage/users?q=...&limit=...`.
+   */
+  async fetchAdminUserUsage(query = '', limit = 100): Promise<AdminUserUsageRow[]> {
+    const params = new URLSearchParams();
+    if (query.trim()) {
+      params.set('q', query.trim());
+    }
+    if (Number.isFinite(limit) && limit > 0) {
+      params.set('limit', String(Math.min(100, Math.round(limit))));
+    }
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const response = await this.apiFetch(`/admin/usage/users${qs}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      throw new Error(data.error || 'Impossible de charger l’usage IA par utilisateur');
+    }
+    return data as unknown as AdminUserUsageRow[];
   }
 
   async getAdminSettings(): Promise<AdminFreemiumSettings> {
