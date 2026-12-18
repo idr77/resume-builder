@@ -2,6 +2,7 @@ import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Image, Svg, Path, Font, Link } from '@react-pdf/renderer';
 import type { ResumeData } from '../../types/resume';
 import { getTranslation } from '../../i18n/translations';
+import { resolveShowPhoto } from '../../utils/cvPagination';
 
 // Disable hyphenation to prevent unwanted word breaks in PDF rendering
 Font.registerHyphenationCallback((word) => [word]);
@@ -98,6 +99,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
   const size = fontSizes[settings.fontSize] || fontSizes.medium;
   const font = settings.fontFamily;
   const fontBold = `${font}-Bold`;
+  const showPhoto = resolveShowPhoto(settings);
 
   // Dynamic Stylesheet construction
   const styles = StyleSheet.create({
@@ -407,8 +409,8 @@ export default function PDFTemplate({ data: rawData }: Props) {
       {/* === SIDEBAR (LEFT VISUALLY, BUT RENDERED SECOND FOR ATS) === */}
       <View style={styles.sidebar}>
         
-        {/* Photo */}
-        {data.personalInfo.photoUrl && (
+        {/* Photo (masquée si désactivée dans les réglages ou profil international par défaut) */}
+        {showPhoto && data.personalInfo.photoUrl && (
           <View style={styles.photoContainer}>
             <Image src={data.personalInfo.photoUrl} style={styles.photo} />
           </View>

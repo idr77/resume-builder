@@ -1,8 +1,9 @@
-import { Palette, Layout, Type, X, Lock } from 'lucide-react';
+import { Palette, Layout, Type, X, Lock, Globe, Image as ImageIcon } from 'lucide-react';
 import type { ResumeStyleSettings } from '../../types/resume';
 import { AppIcon } from '../Common/AppIcon';
 import { useEntitlements } from '../Billing/EntitlementsContext';
 import { getTranslation } from '../../i18n/translations';
+import { resolveMarketProfile, resolveShowPhoto } from '../../utils/cvPagination';
 
 interface Props {
   settings: ResumeStyleSettings;
@@ -10,6 +11,8 @@ interface Props {
   language: 'en' | 'fr';
   onClose?: () => void;
   className?: string;
+  /** Affiche le contrôle photo uniquement lorsqu'une photo est renseignée dans le profil. */
+  hasPhoto?: boolean;
 }
 
 const colorMap: Record<
@@ -32,9 +35,13 @@ export default function StyleControls({
   language,
   onClose,
   className = '',
+  hasPhoto = false,
 }: Props) {
   const t = getTranslation(language).pdfStudio.styleControls;
+  const cvLayout = getTranslation(language).cvLayout;
   const { canUseTemplate, canUseColor, openUpgradeModal } = useEntitlements();
+  const marketProfile = resolveMarketProfile(settings);
+  const showPhoto = resolveShowPhoto(settings);
 
   const updateSetting = <K extends keyof ResumeStyleSettings>(
     key: K,
@@ -186,6 +193,61 @@ export default function StyleControls({
             <option value="large">{t.large}</option>
           </select>
         </div>
+
+        {/* Market profile */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="pdf-style-market-profile"
+            className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
+          >
+            <AppIcon icon={Globe} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span>{cvLayout.marketProfile}</span>
+          </label>
+          <select
+            id="pdf-style-market-profile"
+            value={marketProfile}
+            onChange={(e) =>
+              updateSetting(
+                'marketProfile',
+                e.target.value === 'international' ? 'international' : 'fr'
+              )
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="fr">{cvLayout.marketFr}</option>
+            <option value="international">{cvLayout.marketInternational}</option>
+          </select>
+        </div>
+
+        {/* Photo toggle (visible only when the profile has a photo) */}
+        {hasPhoto && (
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300">
+              <AppIcon icon={ImageIcon} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
+              <span>{cvLayout.photo}</span>
+            </span>
+            <label
+              htmlFor="pdf-style-show-photo"
+              className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-control)] bg-surface-subtle/70 dark:bg-gray-850 border border-border-subtle dark:border-gray-800 text-xs text-ink-primary dark:text-gray-100 cursor-pointer"
+            >
+              <input
+                id="pdf-style-show-photo"
+                type="checkbox"
+                checked={showPhoto}
+                onChange={(e) => updateSetting('showPhoto', e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-border-default dark:border-gray-600 text-accent cursor-pointer"
+              />
+              <span className="leading-snug">{cvLayout.showPhoto}</span>
+            </label>
+          </div>
+        )}
+
+        {/* Market usage hint */}
+        <p className="sm:col-span-2 text-[11px] leading-snug text-ink-muted dark:text-gray-400">
+          {marketProfile === 'international'
+            ? cvLayout.marketHintInternational
+            : cvLayout.marketHintFr}
+        </p>
       </div>
     </div>
   );

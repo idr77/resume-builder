@@ -1201,6 +1201,21 @@ const enTranslations = {
     icsInterviewDescription: 'Step “{title}” for the {role} role at {company}.',
     icsNoEvents: 'No upcoming follow-up or interview to export.',
   },
+  cvLayout: {
+    page: 'page',
+    pages: 'pages',
+    pageCountAria: 'Number of pages in the CV',
+    pageCountExactTitle: 'Actual page count of the generated PDF',
+    pageCountEstimatedTitle: 'Estimated page count (refined once the PDF is generated)',
+    overLimitHint: 'aim for {max} page(s) — trim some content',
+    photo: 'Photo',
+    showPhoto: 'Show photo (not recommended in some markets)',
+    marketProfile: 'Market profile',
+    marketFr: 'France',
+    marketInternational: 'International (US / UK)',
+    marketHintFr: 'French market: photo allowed, 2 pages recommended max.',
+    marketHintInternational: 'International market: no photo, no date of birth, 1-page CV.',
+  },
 } as const;
 
 type TranslationShape = DeepWiden<typeof enTranslations>;
@@ -2397,6 +2412,21 @@ const frTranslations: TranslationShape = {
     icsInterviewSummary: 'Entretien — {title} ({company})',
     icsInterviewDescription: 'Étape « {title} » pour le poste {role} chez {company}.',
     icsNoEvents: 'Aucune relance ni entretien à venir à exporter.',
+  },
+  cvLayout: {
+    page: 'page',
+    pages: 'pages',
+    pageCountAria: 'Nombre de pages du CV',
+    pageCountExactTitle: 'Nombre de pages réel du PDF généré',
+    pageCountEstimatedTitle: 'Nombre de pages estimé (affiné une fois le PDF généré)',
+    overLimitHint: 'visez {max} page(s) — allégez le contenu',
+    photo: 'Photo',
+    showPhoto: 'Afficher la photo (déconseillé sur certains marchés)',
+    marketProfile: 'Profil marché',
+    marketFr: 'France',
+    marketInternational: 'International (US / UK)',
+    marketHintFr: 'Marché français : photo autorisée, 2 pages conseillées maximum.',
+    marketHintInternational: 'Marché international : pas de photo, pas de date de naissance, CV d’une page.',
   },
 };
 
