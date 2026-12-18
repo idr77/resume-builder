@@ -80,7 +80,11 @@ describe('Tracker/TrackerStats — rendu', () => {
     expect(screen.getByTestId('tracker-stats-funnel-conversion-interviewing')).toHaveTextContent(
       '50 % de conversion'
     );
-    expect(screen.queryByTestId('tracker-stats-funnel-conversion-offer')).toBeNull();
+    // 0 offre pour 1 candidature en entretien → 0 % ; aucune offre → conversion « accepted » non calculable.
+    expect(screen.getByTestId('tracker-stats-funnel-conversion-offer')).toHaveTextContent(
+      '0 % de conversion'
+    );
+    expect(screen.queryByTestId('tracker-stats-funnel-conversion-accepted')).toBeNull();
 
     // Répartitions
     expect(screen.getByTestId('tracker-stats-contract-breakdown')).toHaveTextContent('CDI');

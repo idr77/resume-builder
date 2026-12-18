@@ -267,8 +267,9 @@ describe('trackerStats — dates, statuts exotiques et divisions par zéro', () 
     expect(stats.sent).toBe(3);
     expect(stats.responseRate).toBe(0);
     expect(stats.invalidDateCount).toBe(1);
-    // Seule la date héritée DD/MM/YYYY est exploitable (5 décembre 2026).
-    expect(stats.monthlyVolume[5]).toEqual({ month: '2026-12', count: 1 });
+    // Les trois candidatures de décembre (statut inconnu compris) alimentent le volume ;
+    // seule la date héritée DD/MM/YYYY est exploitable pour l'ancienneté.
+    expect(stats.monthlyVolume[5]).toEqual({ month: '2026-12', count: 3 });
     // Ancienneté : 13 jours pour le 05/12/2026.
     expect(stats.averagePendingAgeDays).toBe(13);
   });
