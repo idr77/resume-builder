@@ -43,6 +43,7 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers("/api/auth/refresh", "/api/auth/logout").permitAll()
                 .requestMatchers("/api/auth/**", "/api/health", "/api/webhooks/stripe", "/error").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()
@@ -62,10 +63,14 @@ public class SecurityConfig {
         if (origins.isEmpty()) {
             origins = Arrays.asList(DEFAULT_ALLOWED_ORIGINS.split(","));
         }
+        boolean allowsWildcard = origins.contains("*");
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control", "Accept"));
         configuration.setExposedHeaders(List.of("Authorization"));
+        // Required so the HttpOnly refresh cookie is sent/accepted on cross-origin dev requests
+        // (localhost:5173 -> localhost:8080). Must stay false when a wildcard origin is configured.
+        configuration.setAllowCredentials(!allowsWildcard);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

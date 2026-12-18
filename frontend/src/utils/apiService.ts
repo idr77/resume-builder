@@ -44,6 +44,8 @@ class ApiService {
   private serverFreemiumEnabled = false;
   private serverStripeConfigured = false;
 
+  private refreshPromise: Promise<boolean> | null = null;
+
   private getHeaders(): HeadersInit {
     const token = localStorage.getItem('ats_backend_jwt');
     return {
@@ -52,14 +54,109 @@ class ApiService {
     };
   }
 
+  private dispatchAuthChanged() {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('ats_auth_changed'));
+    }
+  }
+
+  /**
+   * Clears the local session (access token + profile hints) without calling the server.
+   * Notifies the UI so it can fall back to the Cloud login screen.
+   */
+  private clearSession() {
+    this.invalidateApplicationCaches();
+    localStorage.removeItem('ats_backend_jwt');
+    localStorage.removeItem('ats_backend_email');
+    localStorage.removeItem('ats_backend_role');
+    this.dispatchAuthChanged();
+  }
+
+  private async performRefresh(): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) return false;
+      const data = await this.parseJsonSafe(response);
+      if (!data?.token) return false;
+      localStorage.setItem('ats_backend_jwt', data.token);
+      if (data.email) localStorage.setItem('ats_backend_email', data.email);
+      if (data.role) localStorage.setItem('ats_backend_role', data.role);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Single-flight silent refresh using the HttpOnly refresh cookie.
+   * Concurrent 401 responses share the same in-flight refresh request.
+   */
+  private async tryRefreshSession(): Promise<boolean> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.performRefresh().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
+  /**
+   * Restores the Cloud session from the HttpOnly refresh cookie (silent refresh at startup).
+   * Preserves the local/offline mode: returns false when no valid cookie is present.
+   */
+  async restoreSession(): Promise<boolean> {
+    if (this.isLoggedIn()) return true;
+    const restored = await this.tryRefreshSession();
+    if (restored) this.dispatchAuthChanged();
+    return restored;
+  }
+
+  /**
+   * Performs an API call with credentials included. On 401 (for non-auth endpoints),
+   * tries a single silent refresh then replays the request once. If refresh fails,
+   * the local session is purged so the UI returns to the login screen.
+   */
+  private async apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    const url = path.startsWith('http') ? path : `${API_BASE_URL}${path}`;
+    const requestInit: RequestInit = { ...init, credentials: 'include' };
+    const response = await fetch(url, requestInit);
+    if (response.status !== 401 || path.startsWith('/auth/')) {
+      return response;
+    }
+
+    const refreshed = await this.tryRefreshSession();
+    if (!refreshed) {
+      this.clearSession();
+      return response;
+    }
+
+    const retryHeaders = new Headers(init.headers ?? undefined);
+    const token = localStorage.getItem('ats_backend_jwt');
+    if (token) {
+      retryHeaders.set('Authorization', `Bearer ${token}`);
+    } else {
+      retryHeaders.delete('Authorization');
+    }
+    const retryResponse = await fetch(url, { ...requestInit, headers: retryHeaders });
+    if (retryResponse.status === 401) {
+      this.clearSession();
+    }
+    return retryResponse;
+  }
+
   // Fast connection check (strictly validates JSON status=UP to avoid SPA HTML rewrite false positives)
   async checkHealth(): Promise<boolean> {
     try {
       const controller = new AbortController();
       const id = setTimeout(() => controller.abort(), 1500); // 1.5s timeout for fast response
 
-      const response = await fetch(`${API_BASE_URL}/health`, {
+      const response = await this.apiFetch(`/health`, {
         method: 'GET',
+        credentials: 'include',
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
@@ -101,13 +198,13 @@ class ApiService {
 
   private handleAuthFailure(response: Response, errorCode?: string) {
     if (response.status === 401 || (response.status === 403 && !isEntitlementErrorCode(errorCode))) {
-      this.logout();
+      this.clearSession();
     }
   }
 
   // Auth Methods
   async login(email: string, password: string): Promise<any> {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    const response = await this.apiFetch('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -119,12 +216,12 @@ class ApiService {
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
     if (data.role) localStorage.setItem('ats_backend_role', data.role);
-    window.dispatchEvent(new Event('ats_auth_changed'));
+    this.dispatchAuthChanged();
     return data;
   }
 
   async signup(email: string, password: string): Promise<any> {
-    const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+    const response = await this.apiFetch('/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -136,16 +233,21 @@ class ApiService {
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
     if (data.role) localStorage.setItem('ats_backend_role', data.role);
-    window.dispatchEvent(new Event('ats_auth_changed'));
+    this.dispatchAuthChanged();
     return data;
   }
 
-  logout() {
-    this.invalidateApplicationCaches();
-    localStorage.removeItem('ats_backend_jwt');
-    localStorage.removeItem('ats_backend_email');
-    localStorage.removeItem('ats_backend_role');
-    window.dispatchEvent(new Event('ats_auth_changed'));
+  async logout(): Promise<void> {
+    try {
+      await this.apiFetch(`/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+    } catch {
+      // Server unreachable: still clear the local session below.
+    }
+    this.clearSession();
   }
 
   invalidateApplicationCaches() {
@@ -180,7 +282,7 @@ class ApiService {
   }
 
   async requestPasswordReset(email: string, language: 'fr' | 'en' = 'fr'): Promise<{ message: string }> {
-    const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+    const response = await this.apiFetch(`/auth/forgot-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, language }),
@@ -193,7 +295,7 @@ class ApiService {
   }
 
   async validateResetToken(token: string): Promise<{ valid: boolean; error?: string }> {
-    const response = await fetch(`${API_BASE_URL}/auth/reset-password/validate`, {
+    const response = await this.apiFetch(`/auth/reset-password/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token }),
@@ -206,7 +308,7 @@ class ApiService {
   }
 
   async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
-    const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+    const response = await this.apiFetch(`/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, newPassword }),
@@ -228,7 +330,7 @@ class ApiService {
 
   // Resume Versions Cloud CRUD
   async fetchVersions(): Promise<SavedVersion[]> {
-    const response = await fetch(`${API_BASE_URL}/resumes/versions`, {
+    const response = await this.apiFetch(`/resumes/versions`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -240,7 +342,7 @@ class ApiService {
   }
 
   async saveVersion(versionName: string, resumeData: ResumeData, isLocked?: boolean): Promise<SavedVersion> {
-    const response = await fetch(`${API_BASE_URL}/resumes/versions`, {
+    const response = await this.apiFetch(`/resumes/versions`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify({ versionName, resumeData, isLocked }),
@@ -263,7 +365,7 @@ class ApiService {
   }
 
   async deleteVersion(id: string): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/resumes/versions/${id}`, {
+    const response = await this.apiFetch(`/resumes/versions/${id}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
@@ -272,7 +374,7 @@ class ApiService {
   }
 
   async syncVersions(localVersions: any[]): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/resumes/sync`, {
+    const response = await this.apiFetch(`/resumes/sync`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(localVersions),
@@ -283,7 +385,7 @@ class ApiService {
 
   // Job Applications Cloud CRUD
   async fetchApplications(): Promise<JobApplication[]> {
-    const response = await fetch(`${API_BASE_URL}/applications`, {
+    const response = await this.apiFetch(`/applications`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -300,7 +402,7 @@ class ApiService {
   }
 
   async fetchApplicationsSummary(): Promise<JobApplication[]> {
-    const response = await fetch(`${API_BASE_URL}/applications?summary=true`, {
+    const response = await this.apiFetch(`/applications?summary=true`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -314,7 +416,7 @@ class ApiService {
   }
 
   async fetchApplicationById(id: string): Promise<JobApplication> {
-    const response = await fetch(`${API_BASE_URL}/applications/${encodeURIComponent(id)}`, {
+    const response = await this.apiFetch(`/applications/${encodeURIComponent(id)}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -328,7 +430,7 @@ class ApiService {
   }
 
   async saveApplication(app: JobApplication): Promise<JobApplication> {
-    const response = await fetch(`${API_BASE_URL}/applications`, {
+    const response = await this.apiFetch(`/applications`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(app),
@@ -354,7 +456,7 @@ class ApiService {
 
   // Standalone (general) career tracking profile — stored per user in the cloud
   async getCareerTrackingProfile(): Promise<CareerTrackingData | null> {
-    const response = await fetch(`${API_BASE_URL}/career-tracking`, {
+    const response = await this.apiFetch(`/career-tracking`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -369,7 +471,7 @@ class ApiService {
   }
 
   async saveCareerTrackingProfile(careerTracking: CareerTrackingData): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/career-tracking`, {
+    const response = await this.apiFetch(`/career-tracking`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: JSON.stringify({ careerTracking }),
@@ -382,7 +484,7 @@ class ApiService {
   }
 
   async deleteApplication(id: string): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/applications/${encodeURIComponent(id)}`, {
+    const response = await this.apiFetch(`/applications/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
@@ -397,7 +499,7 @@ class ApiService {
   }
 
   async syncApplications(localApps: JobApplication[]): Promise<boolean> {
-    const response = await fetch(`${API_BASE_URL}/applications/sync`, {
+    const response = await this.apiFetch(`/applications/sync`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(localApps),
@@ -409,7 +511,7 @@ class ApiService {
   // Save Personal API Key to Backend Vault
   async saveApiKey(apiKey: string, provider = 'GEMINI'): Promise<boolean> {
     if (!apiKey.trim()) return false;
-    const response = await fetch(`${API_BASE_URL}/llm/apikey`, {
+    const response = await this.apiFetch(`/llm/apikey`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify({ apiKey: apiKey.trim(), provider }),
@@ -419,7 +521,7 @@ class ApiService {
 
   // Billing & Entitlements
   async getEntitlements(): Promise<EntitlementsResponse> {
-    const response = await fetch(`${API_BASE_URL}/billing/entitlements`, {
+    const response = await this.apiFetch(`/billing/entitlements`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -432,7 +534,7 @@ class ApiService {
   }
 
   async createCheckoutSession(billingCycle: BillingCycle): Promise<{ url: string }> {
-    const response = await fetch(`${API_BASE_URL}/billing/checkout-session`, {
+    const response = await this.apiFetch(`/billing/checkout-session`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify({ billingCycle }),
@@ -450,7 +552,7 @@ class ApiService {
   }
 
   async createPortalSession(): Promise<{ url: string }> {
-    const response = await fetch(`${API_BASE_URL}/billing/portal-session`, {
+    const response = await this.apiFetch(`/billing/portal-session`, {
       method: 'POST',
       headers: this.getHeaders(),
     });
@@ -469,7 +571,7 @@ class ApiService {
   // Admin Management
   async getAdminUsers(query = ''): Promise<AdminUserRow[]> {
     const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-    const response = await fetch(`${API_BASE_URL}/admin/users${qs}`, {
+    const response = await this.apiFetch(`/admin/users${qs}`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -484,7 +586,7 @@ class ApiService {
     userId: string,
     payload: { planTier?: 'FREE' | 'PRO'; tokenBalance?: number }
   ): Promise<any> {
-    const response = await fetch(`${API_BASE_URL}/admin/users/${encodeURIComponent(userId)}/plan`, {
+    const response = await this.apiFetch(`/admin/users/${encodeURIComponent(userId)}/plan`, {
       method: 'PATCH',
       headers: this.getHeaders(),
       body: JSON.stringify(payload),
@@ -497,7 +599,7 @@ class ApiService {
   }
 
   async getAdminUsageSummary(): Promise<AdminUsageSummary> {
-    const response = await fetch(`${API_BASE_URL}/admin/usage/summary`, {
+    const response = await this.apiFetch(`/admin/usage/summary`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -509,7 +611,7 @@ class ApiService {
   }
 
   async getAdminSettings(): Promise<AdminFreemiumSettings> {
-    const response = await fetch(`${API_BASE_URL}/admin/settings`, {
+    const response = await this.apiFetch(`/admin/settings`, {
       method: 'GET',
       headers: this.getHeaders(),
     });
@@ -521,7 +623,7 @@ class ApiService {
   }
 
   async updateAdminSettings(payload: Partial<AdminFreemiumSettings>): Promise<AdminFreemiumSettings> {
-    const response = await fetch(`${API_BASE_URL}/admin/settings`, {
+    const response = await this.apiFetch(`/admin/settings`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: JSON.stringify(payload),
@@ -534,7 +636,7 @@ class ApiService {
   }
 
   async resetAdminSettings(): Promise<AdminFreemiumSettings> {
-    const response = await fetch(`${API_BASE_URL}/admin/settings/reset`, {
+    const response = await this.apiFetch(`/admin/settings/reset`, {
       method: 'POST',
       headers: this.getHeaders(),
     });
@@ -572,7 +674,7 @@ class ApiService {
     if (attachments && attachments.length > 0) {
       payload.attachments = attachments;
     }
-    const response = await fetch(`${API_BASE_URL}/llm/proxy`, {
+    const response = await this.apiFetch(`/llm/proxy`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(payload),
@@ -595,7 +697,7 @@ class ApiService {
   }
 
   async listChatSessions(): Promise<Array<{ id: string; title: string; createdAt: string; updatedAt: string }>> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions`, {
+    const response = await this.apiFetch(`/chat/sessions`, {
       headers: this.getHeaders(),
     });
     const data = await this.parseJsonSafe(response);
@@ -607,7 +709,7 @@ class ApiService {
   }
 
   async createChatSession(title?: string): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions`, {
+    const response = await this.apiFetch(`/chat/sessions`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify(title ? { title } : {}),
@@ -621,7 +723,7 @@ class ApiService {
   }
 
   async getChatMessages(sessionId: string): Promise<Array<{ id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string }>> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages`, {
+    const response = await this.apiFetch(`/chat/sessions/${sessionId}/messages`, {
       headers: this.getHeaders(),
     });
     const data = await this.parseJsonSafe(response);
@@ -637,7 +739,7 @@ class ApiService {
     role: 'user' | 'assistant',
     content: string
   ): Promise<{ id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string }> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}/messages`, {
+    const response = await this.apiFetch(`/chat/sessions/${sessionId}/messages`, {
       method: 'POST',
       headers: this.getHeaders(),
       body: JSON.stringify({ role, content }),
@@ -651,7 +753,7 @@ class ApiService {
   }
 
   async renameChatSession(sessionId: string, title: string): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}`, {
+    const response = await this.apiFetch(`/chat/sessions/${sessionId}`, {
       method: 'PATCH',
       headers: this.getHeaders(),
       body: JSON.stringify({ title }),
@@ -665,7 +767,7 @@ class ApiService {
   }
 
   async deleteChatSession(sessionId: string): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/chat/sessions/${sessionId}`, {
+    const response = await this.apiFetch(`/chat/sessions/${sessionId}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });

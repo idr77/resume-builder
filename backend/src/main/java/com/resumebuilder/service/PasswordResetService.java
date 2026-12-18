@@ -39,6 +39,7 @@ public class PasswordResetService {
 
     private final UserRepository userRepository;
     private final PasswordResetTokenRepository tokenRepository;
+    private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
     private final SecureRandom secureRandom;
@@ -54,6 +55,7 @@ public class PasswordResetService {
     public PasswordResetService(
             UserRepository userRepository,
             PasswordResetTokenRepository tokenRepository,
+            RefreshTokenService refreshTokenService,
             PasswordEncoder passwordEncoder,
             ObjectProvider<JavaMailSender> mailSenderProvider,
             @Value("${app.auth.reset-token-expiration-minutes:30}") long expirationMinutes,
@@ -65,6 +67,7 @@ public class PasswordResetService {
         this(
                 userRepository,
                 tokenRepository,
+                refreshTokenService,
                 passwordEncoder,
                 mailSenderProvider.getIfAvailable(),
                 Clock.systemUTC(),
@@ -79,6 +82,7 @@ public class PasswordResetService {
     PasswordResetService(
             UserRepository userRepository,
             PasswordResetTokenRepository tokenRepository,
+            RefreshTokenService refreshTokenService,
             PasswordEncoder passwordEncoder,
             JavaMailSender mailSender,
             Clock clock,
@@ -90,6 +94,7 @@ public class PasswordResetService {
     ) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
+        this.refreshTokenService = refreshTokenService;
         this.passwordEncoder = passwordEncoder;
         this.mailSender = mailSender;
         this.secureRandom = new SecureRandom();
@@ -191,6 +196,7 @@ public class PasswordResetService {
         resetToken.setUsedAt(now);
         tokenRepository.save(resetToken);
         invalidateActiveTokensForUser(user.getId(), now);
+        refreshTokenService.revokeAllForUser(user.getId());
     }
 
     private void invalidateActiveTokensForUser(java.util.UUID userId, OffsetDateTime now) {
