@@ -99,19 +99,42 @@ public class JobOfferUrlGuard {
         if (normalizedHost.isBlank() || isBlockedHostname(normalizedHost)) {
             throw JobOfferExtractionException.forbiddenTarget("Cette adresse cible un hôte local ou privé, non autorisé.");
         }
+        boolean numericHost = normalizedHost.matches("[0-9.]+")
+                || normalizedHost.contains(":")
+                || normalizedHost.startsWith("[");
         InetAddress[] addresses;
-        try {
-            addresses = resolver.resolve(normalizedHost);
-        } catch (UnknownHostException e) {
-            throw JobOfferExtractionException.fetchFailed("Impossible de résoudre le nom de domaine de cette URL.");
-        }
-        if (addresses == null || addresses.length == 0) {
-            throw JobOfferExtractionException.fetchFailed("Impossible de résoudre le nom de domaine de cette URL.");
+        if (numericHost) {
+            InetAddress literal = tryParseLiteral(normalizedHost);
+            if (literal == null) {
+                throw JobOfferExtractionException.forbiddenTarget("Cette adresse cible un hôte local ou privé, non autorisé.");
+            }
+            addresses = new InetAddress[] { literal };
+        } else {
+            try {
+                addresses = resolver.resolve(normalizedHost);
+            } catch (UnknownHostException e) {
+                throw JobOfferExtractionException.fetchFailed("Impossible de résoudre le nom de domaine de cette URL.");
+            }
+            if (addresses == null || addresses.length == 0) {
+                throw JobOfferExtractionException.fetchFailed("Impossible de résoudre le nom de domaine de cette URL.");
+            }
         }
         for (InetAddress address : addresses) {
             if (isBlockedAddress(address)) {
                 throw JobOfferExtractionException.forbiddenTarget("Cette adresse cible un hôte local ou privé, non autorisé.");
             }
+        }
+    }
+
+    private static InetAddress tryParseLiteral(String host) {
+        String candidate = host;
+        if (candidate.startsWith("[") && candidate.endsWith("]")) {
+            candidate = candidate.substring(1, candidate.length() - 1);
+        }
+        try {
+            return InetAddress.getByName(candidate);
+        } catch (UnknownHostException e) {
+            return null;
         }
     }
 
