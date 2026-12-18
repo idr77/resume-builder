@@ -15,7 +15,6 @@ import {
 } from '../formStyles';
 
 interface Props {
-  isFr: boolean;
   t: FormTranslation;
   data: ResumeData;
   missingKeywords: string[];
@@ -47,7 +46,6 @@ interface Props {
 }
 
 export default function SkillsSection({
-  isFr,
   t,
   data,
   missingKeywords,
@@ -119,8 +117,8 @@ export default function SkillsSection({
                       handleFieldChange('skills', updated);
                     }}
                     className="text-accent/70 hover:text-accent dark:text-indigo-400 dark:hover:text-indigo-200 transition-colors duration-[var(--duration-fast)] focus:outline-none cursor-pointer"
-                    title={isFr ? 'Supprimer' : 'Delete'}
-                    aria-label={isFr ? `Supprimer ${skill.name}` : `Delete ${skill.name}`}
+                    title={t.sections.deleteSkill}
+                    aria-label={t.sections.deleteSkillAria.replace('{name}', skill.name)}
                   >
                     <AppIcon icon={X} size={12} />
                   </button>
@@ -128,7 +126,7 @@ export default function SkillsSection({
               ))}
               {data.skills.length === 0 && (
                 <span className="text-xs text-ink-muted dark:text-gray-500 italic px-1 py-0.5">
-                  {isFr ? 'Aucune compétence ajoutée.' : 'No skills added yet.'}
+                  {t.sections.noSkills}
                 </span>
               )}
             </div>
@@ -171,7 +169,7 @@ export default function SkillsSection({
                         }
                       }
                     }}
-                    placeholder={isFr ? 'Saisir une compétence (ex: React, Management...)' : 'Enter a skill (e.g. React, Management...)'}
+                    placeholder={t.sections.skillPlaceholder}
                     className={INPUT_CLASS}
                   />
                 </div>
@@ -184,7 +182,7 @@ export default function SkillsSection({
                   }}
                   className="btn-press px-4 py-2 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-sm font-semibold shadow-[var(--shadow-card)] cursor-pointer shrink-0"
                 >
-                  {isFr ? 'Ajouter' : 'Add'}
+                  {t.sections.add}
                 </button>
               </div>
 
@@ -204,7 +202,7 @@ export default function SkillsSection({
                     >
                       <span>{suggestion}</span>
                       <span className="text-[11px] text-ink-muted dark:text-gray-400 font-normal">
-                        {isFr ? 'Suggéré' : 'Suggested'}
+                        {t.sections.suggested}
                       </span>
                     </button>
                   ))}
@@ -215,9 +213,9 @@ export default function SkillsSection({
                       onMouseDown={() => handleAddSkill(skillInput.trim())}
                       className="w-full text-left px-3 py-2 text-xs text-accent dark:text-indigo-400 hover:bg-surface-subtle dark:hover:bg-gray-800 transition-colors duration-[var(--duration-fast)] font-medium flex items-center justify-between cursor-pointer"
                     >
-                      <span>{isFr ? `Créer "${skillInput.trim()}"` : `Create "${skillInput.trim()}"`}</span>
+                      <span>{t.sections.createCustom.replace('{name}', skillInput.trim())}</span>
                       <span className="text-[11px] text-ink-muted dark:text-gray-400">
-                        {isFr ? 'Personnalisé' : 'Custom'}
+                        {t.sections.custom}
                       </span>
                     </button>
                   )}
@@ -229,7 +227,7 @@ export default function SkillsSection({
             {!skillInput.trim() && (
               <div className="mt-3.5">
                 <span className="text-[11px] font-semibold text-ink-muted dark:text-gray-400 uppercase tracking-wider block mb-1.5">
-                  {isFr ? 'Suggestions rapides' : 'Quick recommendations'}
+                  {t.sections.quickRecommendations}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {getQuickRecommendations().map(recSkill => (
@@ -250,7 +248,7 @@ export default function SkillsSection({
             {!skillInput.trim() && missingKeywords && missingKeywords.length > 0 && (
               <div className="mt-3.5">
                 <span className="text-[11px] font-semibold text-status-danger uppercase tracking-wider block mb-1.5">
-                  {isFr ? "Mots-clés manquants de l'annonce" : 'Missing Keywords from JD'}
+                  {t.sections.missingKeywords}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {missingKeywords.map(keyword => (
@@ -259,7 +257,7 @@ export default function SkillsSection({
                       type="button"
                       onClick={() => handleAddSkill(keyword)}
                       className="btn-press text-xs bg-status-danger-subtle hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-status-danger border border-rose-200 dark:border-rose-900/70 px-2.5 py-1 rounded-md cursor-pointer font-medium"
-                      title={isFr ? `Ajouter "${keyword}"` : `Add "${keyword}"`}
+                      title={t.sections.addKeyword.replace('{name}', keyword)}
                     >
                       + {keyword}
                     </button>
@@ -276,7 +274,7 @@ export default function SkillsSection({
                 className={AI_SECONDARY_BTN_CLASS}
               >
                 <AppIcon icon={Sparkles} size={13} />
-                <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
+                <span>{t.sections.optimizeWithAi}</span>
               </button>
               <button
                 type="button"
@@ -297,16 +295,10 @@ export default function SkillsSection({
                 />
                 <span>
                   {isGeneratingSkills
-                    ? isFr
-                      ? 'Extraction IA...'
-                      : 'Extracting...'
+                    ? t.sections.extractingAi
                     : skillsGeneratedRecently
-                    ? isFr
-                      ? 'Compétences extraites'
-                      : 'Skills extracted'
-                    : isFr
-                    ? 'Générer depuis les expériences'
-                    : 'Generate from Experience'}
+                    ? t.sections.skillsExtracted
+                    : t.sections.generateFromExperience}
                 </span>
               </button>
             </div>
@@ -321,9 +313,7 @@ export default function SkillsSection({
                   <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
                 </span>
                 <span>
-                  {isFr
-                    ? 'Analyse de vos expériences par l’IA en cours...'
-                    : 'AI is analyzing your experience...'}
+                  {t.sections.analyzingAi}
                 </span>
               </div>
             )}
@@ -333,9 +323,7 @@ export default function SkillsSection({
             <div className="pt-4 border-t border-border-subtle dark:border-gray-800">
               <label className={`${LABEL_CLASS} flex items-center gap-1.5`}>
                 <span>
-                  {isFr
-                    ? 'Compétences fonctionnelles (Dossier de compétences)'
-                    : 'Functional skills (Skills Dossier)'}
+                  {t.sections.functionalSkillsLabel}
                 </span>
                 {!isDcProAllowed && <ProBadge />}
               </label>
@@ -355,8 +343,8 @@ export default function SkillsSection({
                       )
                     }
                     className="text-accent/70 hover:text-accent dark:text-indigo-400 dark:hover:text-indigo-200 transition-colors duration-[var(--duration-fast)] focus:outline-none cursor-pointer"
-                    title={isFr ? 'Supprimer' : 'Delete'}
-                    aria-label={isFr ? `Supprimer ${fs}` : `Remove ${fs}`}
+                    title={t.sections.deleteSkill}
+                    aria-label={t.sections.removeAria.replace('{name}', fs)}
                   >
                     <AppIcon icon={X} size={12} />
                   </button>
@@ -364,7 +352,7 @@ export default function SkillsSection({
               ))}
               {(data.functionalSkills || []).length === 0 && (
                 <span className="text-xs text-ink-muted dark:text-gray-500 italic px-1 py-0.5">
-                  {isFr ? 'Aucune compétence fonctionnelle ajoutée.' : 'No functional skills added yet.'}
+                  {t.sections.noFunctionalSkills}
                 </span>
               )}
             </div>
@@ -384,9 +372,7 @@ export default function SkillsSection({
                   }
                 }}
                 placeholder={
-                  isFr
-                    ? "Ajouter une compétence fonctionnelle (Entrée)..."
-                    : 'Add functional skill (Enter)...'
+                  t.sections.functionalPlaceholder
                 }
                 className={INPUT_CLASS}
               />
@@ -439,8 +425,8 @@ export default function SkillsSection({
                     type="button"
                     onClick={() => removeArrayItem('resumeLanguages', lang.id)}
                     className={`absolute right-0 top-1/2 -translate-y-1/2 ${DELETE_ICON_BTN_CLASS}`}
-                    title={isFr ? 'Supprimer cette langue' : 'Delete language'}
-                    aria-label={isFr ? 'Supprimer cette langue' : 'Delete language'}
+                    title={t.sections.deleteLanguage}
+                    aria-label={t.sections.deleteLanguage}
                   >
                     <AppIcon icon={Trash2} size={15} />
                   </button>
@@ -477,7 +463,7 @@ export default function SkillsSection({
                         )
                       }
                       className="text-ink-muted hover:text-status-danger transition-colors"
-                      aria-label={isFr ? `Supprimer ${item.name}` : `Remove ${item.name}`}
+                      aria-label={t.sections.removeAria.replace('{name}', item.name)}
                     >
                       <AppIcon icon={X} size={12} />
                     </button>

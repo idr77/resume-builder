@@ -20,7 +20,6 @@ import {
 } from '../formStyles';
 
 interface Props {
-  isFr: boolean;
   t: FormTranslation;
   data: ResumeData;
   openSection: string | null;
@@ -33,7 +32,6 @@ interface Props {
 }
 
 export default function EducationSection({
-  isFr,
   t,
   data,
   openSection,
@@ -74,8 +72,8 @@ export default function EducationSection({
                 type="button"
                 onClick={() => removeArrayItem('education', edu.id)}
                 className={`absolute top-3 right-3 ${DELETE_ICON_BTN_CLASS}`}
-                title={isFr ? 'Supprimer cette formation' : 'Delete education'}
-                aria-label={isFr ? 'Supprimer cette formation' : 'Delete education'}
+                title={t.sections.deleteEducation}
+                aria-label={t.sections.deleteEducation}
               >
                 <AppIcon icon={Trash2} size={15} />
               </button>
@@ -130,7 +128,7 @@ export default function EducationSection({
                         className={getSegmentedBtnClass(eduModes[edu.id] !== 'preview')}
                       >
                         <AppIcon icon={Pencil} size={11} />
-                        <span>{isFr ? 'Modifier' : 'Edit'}</span>
+                        <span>{t.sections.edit}</span>
                       </button>
                       <button
                         type="button"
@@ -138,7 +136,7 @@ export default function EducationSection({
                         className={getSegmentedBtnClass(eduModes[edu.id] === 'preview')}
                       >
                         <AppIcon icon={Eye} size={11} />
-                        <span>{isFr ? 'Aperçu' : 'Preview'}</span>
+                        <span>{t.sections.preview}</span>
                       </button>
                     </div>
                   </div>
@@ -149,7 +147,7 @@ export default function EducationSection({
                         <MarkdownRenderer content={edu.description} />
                       ) : (
                         <span className="text-ink-muted dark:text-gray-500 italic text-xs">
-                          {isFr ? 'Aucune description rédigée.' : 'No description written.'}
+                          {t.sections.noDescription}
                         </span>
                       )}
                     </div>

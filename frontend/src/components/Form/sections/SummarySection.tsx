@@ -14,7 +14,6 @@ import {
 } from '../formStyles';
 
 interface Props {
-  isFr: boolean;
   t: FormTranslation;
   data: ResumeData;
   openSection: string | null;
@@ -25,7 +24,6 @@ interface Props {
 }
 
 export default function SummarySection({
-  isFr,
   t,
   data,
   openSection,
@@ -59,7 +57,7 @@ export default function SummarySection({
                 className={getSegmentedBtnClass(summaryMode === 'edit')}
               >
                 <AppIcon icon={Pencil} size={12} />
-                <span>{isFr ? 'Modifier' : 'Edit'}</span>
+                <span>{t.sections.edit}</span>
               </button>
               <button
                 type="button"
@@ -67,7 +65,7 @@ export default function SummarySection({
                 className={getSegmentedBtnClass(summaryMode === 'preview')}
               >
                 <AppIcon icon={Eye} size={12} />
-                <span>{isFr ? 'Aperçu' : 'Preview'}</span>
+                <span>{t.sections.preview}</span>
               </button>
             </div>
           </div>
@@ -86,7 +84,7 @@ export default function SummarySection({
                 <MarkdownRenderer content={data.summary} />
               ) : (
                 <span className="text-ink-muted dark:text-gray-500 italic text-xs">
-                  {isFr ? 'Aucun résumé rédigé.' : 'No summary written.'}
+                  {t.sections.noSummary}
                 </span>
               )}
             </div>

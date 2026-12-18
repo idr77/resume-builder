@@ -21,6 +21,7 @@ import {
   type ImportMergeMode,
 } from '../../utils/aiDocumentImportService';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
+import { getTranslation } from '../../i18n/translations';
 import { AppIcon } from '../Common/AppIcon';
 import { ErrorState } from '../Common/ErrorState';
 import {
@@ -49,7 +50,7 @@ export default function ImportModal({
   onApplyResume,
   language,
 }: ImportModalProps) {
-  const isFr = language === 'fr';
+  const t = getTranslation(language).form.importModal;
   const [rawText, setRawText] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [mergeMode, setMergeMode] = useState<ImportMergeMode>('merge');
@@ -139,9 +140,7 @@ export default function ImportModal({
       }
     } catch {
       setError(
-        isFr
-          ? 'Impossible de récupérer le contenu du DC depuis le cloud.'
-          : 'Unable to fetch skills dossier content from cloud.'
+        t.fetchDossierFailed
       );
     } finally {
       setIsLoadingFileOrDetail(false);
@@ -216,7 +215,7 @@ export default function ImportModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isFr ? 'Importer un CV ou Dossier de Compétences (IA)' : 'Import CV or Skills Dossier (AI)'}
+      title={t.title}
       icon={FileUp}
       size="2xl"
       language={language}
@@ -230,7 +229,7 @@ export default function ImportModal({
             disabled={isAnalyzing || isLoadingFileOrDetail}
             className={MODAL_SECONDARY_BTN_CLASS}
           >
-            {isFr ? 'Annuler' : 'Cancel'}
+            {t.cancel}
           </button>
 
           {!preview ? (
@@ -243,17 +242,17 @@ export default function ImportModal({
               {isAnalyzing ? (
                 <>
                   <AppIcon icon={Loader2} size={15} className="animate-spin" />
-                  <span>{isFr ? 'Analyse IA en cours...' : 'AI analyzing...'}</span>
+                  <span>{t.analyzing}</span>
                 </>
               ) : isJsonInput ? (
                 <>
                   <AppIcon icon={Check} size={15} />
-                  <span>{isFr ? 'Importer le JSON' : 'Import JSON'}</span>
+                  <span>{t.importJson}</span>
                 </>
               ) : (
                 <>
                   <AppIcon icon={Sparkles} size={15} />
-                  <span>{isFr ? "Analyser avec l'IA" : 'Analyze with AI'}</span>
+                  <span>{t.analyzeWithAi}</span>
                 </>
               )}
             </button>
@@ -264,23 +263,21 @@ export default function ImportModal({
               className={MODAL_PRIMARY_BTN_CLASS}
             >
               <AppIcon icon={Check} size={15} />
-              <span>{isFr ? 'Appliquer au profil' : 'Apply to profile'}</span>
+              <span>{t.applyToProfile}</span>
             </button>
           )}
         </>
       }
     >
       <p className="text-xs text-ink-secondary dark:text-gray-300 leading-relaxed">
-        {isFr
-          ? "Importez un fichier (PDF, Word .docx, Markdown, Texte ou JSON) ou collez votre CV / Dossier de Compétences. L'IA extrait automatiquement votre profil, compétences, expériences, contextes, missions détaillées, projets et formations."
-          : 'Upload a file (PDF, Word .docx, Markdown, Text, or JSON) or paste your CV / Skills Dossier. AI automatically extracts your profile, skills, experiences, context, detailed missions, projects, and education.'}
+        {t.description}
       </p>
 
       {/* Tracker saved dossiers (if any) */}
       {!isLoadingApps && applications.length > 0 && (
         <div>
           <label className="block text-xs font-semibold text-ink-primary dark:text-gray-200 mb-1.5">
-            {isFr ? 'Depuis vos candidatures (optionnel)' : 'From your applications (optional)'}
+            {t.fromApplications}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-32 overflow-y-auto pr-1">
             {applications.map((app) => {
@@ -300,7 +297,7 @@ export default function ImportModal({
                     {app.companyName} — {app.roleTitle}
                   </div>
                   <div className="text-[11px] text-ink-muted dark:text-gray-400 truncate mt-0.5">
-                    {app.skillsDossierFileName || (isFr ? 'DC enregistré' : 'Saved dossier')}
+                    {app.skillsDossierFileName || (t.savedDossier)}
                   </div>
                 </button>
               );
@@ -314,7 +311,7 @@ export default function ImportModal({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
           <label className="text-xs font-semibold text-ink-primary dark:text-gray-200 inline-flex items-center gap-1.5">
             <AppIcon icon={FileText} size={14} className="text-accent" />
-            <span>{isFr ? 'Document CV / DC ou texte brut' : 'CV / Dossier document or raw text'}</span>
+            <span>{t.documentLabel}</span>
             {uploadedFileName && (
               <span className="text-[11px] font-normal px-2 py-0.5 rounded-full bg-accent-subtle text-accent border border-accent-border">
                 {uploadedFileName}
@@ -323,7 +320,7 @@ export default function ImportModal({
           </label>
           <label className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:text-accent-hover cursor-pointer px-2.5 py-1 rounded-[var(--radius-control)] bg-accent-subtle/60 border border-accent-border">
             <AppIcon icon={Upload} size={13} />
-            <span>{isFr ? 'Charger PDF, Word, MD, TXT...' : 'Upload PDF, Word, MD, TXT...'}</span>
+            <span>{t.uploadCta}</span>
             <input
               type="file"
               accept={IMPORT_FILE_ACCEPT}
@@ -336,7 +333,7 @@ export default function ImportModal({
         {isLoadingFileOrDetail ? (
           <div className="flex items-center justify-center h-44 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-850 text-xs text-ink-muted dark:text-gray-400 gap-2">
             <AppIcon icon={Loader2} size={15} className="animate-spin" />
-            <span>{isFr ? 'Extraction du document...' : 'Extracting document...'}</span>
+            <span>{t.extracting}</span>
           </div>
         ) : (
           <textarea
@@ -349,9 +346,7 @@ export default function ImportModal({
             }}
             className={`${MODAL_TEXTAREA_CLASS} h-44 font-mono`}
             placeholder={
-              isFr
-                ? 'Collez le texte de votre CV ou Dossier de Compétences ici, ou chargez un fichier (.pdf, .docx, .md, .txt, .json)...'
-                : 'Paste your CV or Skills Dossier text here, or upload a file (.pdf, .docx, .md, .txt, .json)...'
+              t.textareaPlaceholder
             }
           />
         )}
@@ -370,12 +365,10 @@ export default function ImportModal({
             }`}
           >
             <div className="font-semibold">
-              {isFr ? 'Enrichir / Fusionner (sans écraser)' : 'Enrich / Merge (non-destructive)'}
+              {t.mergeTitle}
             </div>
             <div className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-              {isFr
-                ? 'Idéal pour importer un Dossier de Compétences en complément de votre CV.'
-                : 'Best for importing a Skills Dossier alongside your existing CV.'}
+              {t.mergeDesc}
             </div>
           </button>
           <button
@@ -388,12 +381,10 @@ export default function ImportModal({
             }`}
           >
             <div className="font-semibold">
-              {isFr ? 'Remplacer le profil complet' : 'Replace full profile'}
+              {t.replaceTitle}
             </div>
             <div className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5">
-              {isFr
-                ? 'Idéal pour démarrer depuis un nouveau CV ou DC complet.'
-                : 'Best when starting fresh from a new CV or full Dossier.'}
+              {t.replaceDesc}
             </div>
           </button>
         </div>
@@ -402,7 +393,7 @@ export default function ImportModal({
       {error && (
         <ErrorState
           compact
-          title={isFr ? "Erreur d'importation" : 'Import error'}
+          title={t.importError}
           description={error}
         />
       )}
@@ -414,9 +405,7 @@ export default function ImportModal({
             <div className="flex items-center gap-1.5 text-xs font-semibold text-ink-primary dark:text-gray-100">
               <AppIcon icon={Sparkles} size={14} className="text-accent" />
               <span>
-                {isFr
-                  ? 'Extraction IA prête — Aperçu des champs détectés :'
-                  : 'AI extraction ready — Preview of detected fields:'}
+                {t.extractionReady}
               </span>
             </div>
             <button
@@ -424,73 +413,73 @@ export default function ImportModal({
               onClick={() => setExtracted(null)}
               className="text-[11px] text-accent hover:underline cursor-pointer"
             >
-              {isFr ? 'Relancer' : 'Re-analyze'}
+              {t.reanalyze}
             </button>
           </div>
           <ul className="text-xs text-ink-secondary dark:text-gray-300 grid grid-cols-1 sm:grid-cols-2 gap-1">
             {preview.stats.personalInfoUpdated && (
-              <li>• {isFr ? 'Informations personnelles' : 'Personal information'}</li>
+              <li>• {t.statPersonalInfo}</li>
             )}
             {preview.stats.yearsUpdated && (
-              <li>• {isFr ? "Années d'expérience" : 'Years of experience'}</li>
+              <li>• {t.statYears}</li>
             )}
             {preview.stats.summaryUpdated && (
-              <li>• {isFr ? 'Profil / Synthèse' : 'Summary / Profile'}</li>
+              <li>• {t.statSummary}</li>
             )}
             {preview.stats.experiencesUpdated > 0 && (
               <li>
                 • {preview.stats.experiencesUpdated}{' '}
-                {isFr ? 'expérience(s) enrichie(s)' : 'experience(s) enriched'}
+                {t.statExperiencesEnriched}
               </li>
             )}
             {preview.stats.experiencesAdded > 0 && (
               <li>
                 • {preview.stats.experiencesAdded}{' '}
-                {isFr ? 'expérience(s) ajoutée(s)' : 'experience(s) added'}
+                {t.statExperiencesAdded}
               </li>
             )}
             {preview.stats.missionsAdded > 0 && (
               <li>
                 • {preview.stats.missionsAdded}{' '}
-                {isFr ? 'mission(s) détaillée(s)' : 'detailed mission(s)'}
+                {t.statMissionsAdded}
               </li>
             )}
             {preview.stats.skillsAdded > 0 && (
               <li>
                 • {preview.stats.skillsAdded}{' '}
-                {isFr ? 'compétence(s) CV' : 'CV skill(s)'}
+                {t.statSkillsAdded}
               </li>
             )}
             {preview.stats.dossierSkillsAdded > 0 && (
               <li>
                 • {preview.stats.dossierSkillsAdded}{' '}
-                {isFr ? 'compétence(s) techniques DC' : 'technical dossier skill(s)'}
+                {t.statDossierSkillsAdded}
               </li>
             )}
             {preview.stats.functionalSkillsAdded > 0 && (
               <li>
                 • {preview.stats.functionalSkillsAdded}{' '}
-                {isFr ? 'compétence(s) fonctionnelle(s)' : 'functional skill(s)'}
+                {t.statFunctionalSkillsAdded}
               </li>
             )}
             {preview.stats.projectsAdded > 0 && (
               <li>
-                • {preview.stats.projectsAdded} {isFr ? 'projet(s)' : 'project(s)'}
+                • {preview.stats.projectsAdded} {t.statProjectsAdded}
               </li>
             )}
             {preview.stats.educationAdded > 0 && (
               <li>
-                • {preview.stats.educationAdded} {isFr ? 'formation(s)' : 'education item(s)'}
+                • {preview.stats.educationAdded} {t.statEducationAdded}
               </li>
             )}
             {preview.stats.languagesAdded > 0 && (
               <li>
-                • {preview.stats.languagesAdded} {isFr ? 'langue(s)' : 'language(s)'}
+                • {preview.stats.languagesAdded} {t.statLanguagesAdded}
               </li>
             )}
             {preview.stats.interestsAdded > 0 && (
               <li>
-                • {preview.stats.interestsAdded} {isFr ? "centre(s) d'intérêt" : 'interest(s)'}
+                • {preview.stats.interestsAdded} {t.statInterestsAdded}
               </li>
             )}
           </ul>

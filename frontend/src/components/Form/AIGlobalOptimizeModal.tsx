@@ -4,6 +4,7 @@ import { globalOptimizeResumeWithGemini } from '../../utils/geminiApiService';
 import { getActiveApiKey } from '../../utils/llmApiService';
 import { Sparkles, Loader2, Upload, FileText } from 'lucide-react';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
+import { getTranslation } from '../../i18n/translations';
 import { AppIcon } from '../Common/AppIcon';
 import { ErrorState } from '../Common/ErrorState';
 import {
@@ -46,7 +47,7 @@ export default function AIGlobalOptimizeModal({
 
   const handleOptimize = async () => {
     if (!detailedDoc.trim()) {
-      setError(data.language === 'fr' ? 'Veuillez fournir un document détaillé.' : 'Please provide a detailed document.');
+      setError(t.missingDoc);
       return;
     }
 
@@ -85,13 +86,13 @@ export default function AIGlobalOptimizeModal({
     }
   };
 
-  const isFrench = data.language === 'fr';
+  const t = getTranslation(data.language).form.aiGlobalOptimize;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isFrench ? 'Optimisation globale (IA)' : 'Global AI Optimization'}
+      title={t.title}
       icon={Sparkles}
       size="3xl"
       language={data.language}
@@ -105,7 +106,7 @@ export default function AIGlobalOptimizeModal({
             disabled={loading}
             className={MODAL_SECONDARY_BTN_CLASS}
           >
-            {isFrench ? 'Annuler' : 'Cancel'}
+            {t.cancel}
           </button>
           <button
             type="button"
@@ -116,12 +117,12 @@ export default function AIGlobalOptimizeModal({
             {loading ? (
               <>
                 <AppIcon icon={Loader2} size={16} className="animate-spin" />
-                <span>{isFrench ? 'Optimisation...' : 'Optimizing...'}</span>
+                <span>{t.optimizing}</span>
               </>
             ) : (
               <>
                 <AppIcon icon={Sparkles} size={16} />
-                <span>{isFrench ? 'Appliquer au CV' : 'Apply to Resume'}</span>
+                <span>{t.applyToResume}</span>
               </>
             )}
           </button>
@@ -129,18 +130,16 @@ export default function AIGlobalOptimizeModal({
       }
     >
       <p className="text-body text-ink-secondary dark:text-gray-300">
-        {isFrench
-          ? "Téléchargez ou collez un document détaillé avec toutes vos expériences. L'IA réécrira le résumé et les expériences de votre CV en fonction de ce contenu "
-          : "Upload or paste a master document with all your detailed experiences. The AI will rewrite your resume's summary and experience sections based on it "}
+        {t.intro}
         {data.targetJobDescription
-          ? (isFrench ? "et de l'annonce cible." : 'and the target Job Description.')
-          : (isFrench ? "sans utiliser d'annonce spécifique." : 'without a target Job Description.')}
+          ? (t.withJob)
+          : (t.withoutJob)}
       </p>
 
       <div className="border-2 border-dashed border-border-default dark:border-gray-700 rounded-[var(--radius-card)] p-6 flex flex-col items-center justify-center bg-surface-subtle/50 dark:bg-gray-950 hover:bg-surface-subtle dark:hover:bg-gray-850/70 transition-colors duration-[var(--duration-fast)]">
         <AppIcon icon={Upload} size={22} className="text-ink-muted dark:text-gray-400 mb-2" />
         <label className="cursor-pointer text-accent hover:text-accent-hover font-medium text-sm transition-colors">
-          {isFrench ? 'Cliquez pour uploader un fichier texte (.txt)' : 'Click to upload a text file (.txt)'}
+          {t.uploadText}
           <input type="file" accept=".txt" className="hidden" onChange={handleFileUpload} />
         </label>
       </div>
@@ -148,7 +147,7 @@ export default function AIGlobalOptimizeModal({
       <div className="flex items-center gap-3 text-ink-muted dark:text-gray-400 my-1 w-full">
         <div className="h-px bg-border-subtle dark:bg-gray-800 flex-1" />
         <span className="text-caption uppercase font-semibold tracking-wider">
-          {isFrench ? 'OU COLLER' : 'OR PASTE'}
+          {t.orPaste}
         </span>
         <div className="h-px bg-border-subtle dark:bg-gray-800 flex-1" />
       </div>
@@ -156,13 +155,13 @@ export default function AIGlobalOptimizeModal({
       <div>
         <label className={`${MODAL_LABEL_CLASS} flex items-center gap-2`}>
           <AppIcon icon={FileText} size={15} className="text-ink-muted dark:text-gray-400" />
-          <span>{isFrench ? 'Document détaillé des expériences' : 'Detailed Experiences Document'}</span>
+          <span>{t.detailedDocLabel}</span>
         </label>
         <textarea
           value={detailedDoc}
           onChange={(e) => setDetailedDoc(e.target.value)}
           className={`${MODAL_TEXTAREA_CLASS} h-48 resize-none`}
-          placeholder={isFrench ? 'Saisissez ou collez votre document détaillé ici...' : 'Type or paste your master document here...'}
+          placeholder={t.detailedDocPlaceholder}
         />
       </div>
 

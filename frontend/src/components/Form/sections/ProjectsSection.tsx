@@ -17,7 +17,6 @@ import {
 } from '../formStyles';
 
 interface Props {
-  isFr: boolean;
   data: ResumeData;
   openSection: string | null;
   toggleSection: (section: string) => void;
@@ -27,7 +26,6 @@ interface Props {
 }
 
 export default function ProjectsSection({
-  isFr,
   data,
   openSection,
   toggleSection,
@@ -49,7 +47,7 @@ export default function ProjectsSection({
         className={SECTION_HEADER_CLASS}
       >
         <span className="inline-flex items-center gap-2">
-          <span>{isFr ? 'Projets (Dossier de compétences)' : 'Projects (Skills Dossier)'}</span>
+          <span>{t.sections.projectsTitle}</span>
           {!isDcProAllowed && <ProBadge />}
           {(data.projects || []).length > 0 && (
             <span className="text-xs font-normal text-ink-muted dark:text-gray-400">
@@ -74,15 +72,15 @@ export default function ProjectsSection({
                     )
                   }
                   className={DELETE_ICON_BTN_CLASS}
-                  title={isFr ? 'Supprimer' : 'Delete'}
-                  aria-label={isFr ? 'Supprimer le projet' : 'Delete project'}
+                  title={t.sections.delete}
+                  aria-label={t.sections.deleteProject}
                 >
                   <AppIcon icon={Trash2} size={15} />
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-2">
-                  <label className={LABEL_CLASS}>{isFr ? 'Nom du projet' : 'Project name'}</label>
+                  <label className={LABEL_CLASS}>{t.sections.projectName}</label>
                   <input
                     type="text"
                     value={proj.name}
@@ -96,7 +94,7 @@ export default function ProjectsSection({
                   />
                 </div>
                 <div>
-                  <label className={LABEL_CLASS}>{isFr ? 'Période' : 'Period'}</label>
+                  <label className={LABEL_CLASS}>{t.sections.period}</label>
                   <input
                     type="text"
                     value={proj.period || ''}
@@ -112,7 +110,7 @@ export default function ProjectsSection({
                 </div>
               </div>
               <div>
-                <label className={LABEL_CLASS}>{isFr ? 'Lien (optionnel)' : 'Link (optional)'}</label>
+                <label className={LABEL_CLASS}>{t.sections.linkOptional}</label>
                 <input
                   type="text"
                   value={proj.link || ''}
@@ -127,7 +125,7 @@ export default function ProjectsSection({
                 />
               </div>
               <div>
-                <label className={LABEL_CLASS}>{isFr ? 'Description' : 'Description'}</label>
+                <label className={LABEL_CLASS}>{t.sections.description}</label>
                 <textarea
                   value={proj.description}
                   onChange={(e) => {
@@ -143,7 +141,7 @@ export default function ProjectsSection({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className={LABEL_CLASS}>
-                    {isFr ? 'Outils & Environnement' : 'Tools & Environment'}
+                    {t.sections.toolsEnvironment}
                   </label>
                   <input
                     type="text"
@@ -154,7 +152,7 @@ export default function ProjectsSection({
                       );
                       handleFieldChange('projects', next);
                     }}
-                    placeholder={isFr ? 'Ex: Figma, TypeScript, Vite...' : 'e.g. Figma, TypeScript, Vite...'}
+                    placeholder={t.sections.toolsPlaceholder}
                     className={INPUT_CLASS}
                   />
                   {proj.technicalEnvironment && (
@@ -172,7 +170,7 @@ export default function ProjectsSection({
                 </div>
                 <div>
                   <label className={LABEL_CLASS}>
-                    {isFr ? 'Contexte fonctionnel' : 'Functional context'}
+                    {t.sections.functionalContext}
                   </label>
                   <input
                     type="text"
@@ -183,7 +181,7 @@ export default function ProjectsSection({
                       );
                       handleFieldChange('projects', next);
                     }}
-                    placeholder={isFr ? 'Objectif, secteur, public...' : 'Goal, industry, audience...'}
+                    placeholder={t.sections.functionalPlaceholderProject}
                     className={INPUT_CLASS}
                   />
                 </div>
@@ -210,7 +208,7 @@ export default function ProjectsSection({
             className={ADD_ITEM_BTN_CLASS}
           >
             <AppIcon icon={Plus} size={14} />
-            <span>{isFr ? 'Ajouter un projet' : 'Add project'}</span>
+            <span>{t.sections.addProject}</span>
           </button>
         </div>
       )}

@@ -82,6 +82,8 @@ export function AppHeader({
 }: AppHeaderProps) {
   const t = getTranslation(language).app;
   const tUiMode = getTranslation(language).uiMode;
+  const tShell = getTranslation(language).appShell;
+  const tCommon = getTranslation(language).common;
   const isSimpleMode = uiMode === 'simple';
   const workflowNavItems = getWorkflowNavItems(language);
   return (
@@ -100,18 +102,18 @@ export function AppHeader({
             type="button"
             onClick={() => onOpenVersions()}
             className="btn-press flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] text-xs font-medium bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted/70 dark:hover:bg-gray-750 text-ink-secondary dark:text-gray-200 border border-border-subtle dark:border-gray-700/80 cursor-pointer min-w-0"
-            title={language === 'fr' ? 'Gérer les versions de CV' : 'Manage CV versions'}
+            title={tShell.manageVersions}
           >
             <AppIcon icon={FolderOpen} size={14} className="text-accent shrink-0" />
             <span className="max-w-[90px] sm:max-w-[130px] xl:max-w-[160px] truncate font-medium text-ink-primary dark:text-gray-100">
-              {activeVersion?.name || (language === 'fr' ? 'CV actif' : 'Active CV')}
+              {activeVersion?.name || (tShell.activeCv)}
             </span>
             {activeVersion?.isLocked && (
               <AppIcon
                 icon={Lock}
                 size={12}
                 className="text-ink-muted dark:text-gray-400 shrink-0"
-                aria-label={language === 'fr' ? 'Version verrouillée' : 'Locked version'}
+                aria-label={tShell.lockedVersion}
               />
             )}
             <AppIcon icon={ChevronDown} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
@@ -120,7 +122,7 @@ export function AppHeader({
 
         {/* Center: Desktop Segmented Control Workflow Modes */}
         <nav
-          aria-label={language === 'fr' ? 'Navigation principale' : 'Main navigation'}
+          aria-label={tShell.mainNavigation}
           className="hidden md:flex items-center bg-surface-subtle dark:bg-gray-850 p-1 rounded-xl border border-border-subtle dark:border-gray-800 gap-0.5 text-xs shrink-0"
         >
           {workflowNavItems.map((item) => {
@@ -163,7 +165,7 @@ export function AppHeader({
               type="button"
               onClick={() => onOpenAdmin()}
               className="btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-[var(--radius-control)] text-[11px] font-semibold border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 cursor-pointer"
-              title={language === 'fr' ? 'Ouvrir le Centre d’Administration' : 'Open Admin Control Center'}
+              title={tShell.openAdmin}
             >
               <AppIcon icon={Shield} size={12} />
               <span className="hidden xl:inline">Admin</span>
@@ -174,10 +176,10 @@ export function AppHeader({
               type="button"
               onClick={() => onExitFreePreview()}
               className="btn-press inline-flex items-center gap-1 px-2 py-1 rounded-[var(--radius-control)] text-[11px] font-semibold border border-amber-300 dark:border-amber-700 bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-900/70 cursor-pointer"
-              title={language === 'fr' ? 'Quitter l’aperçu Gratuit' : 'Exit Free preview'}
+              title={tShell.exitFreePreviewTitle}
             >
               <AppIcon icon={Eye} size={12} />
-              <span>{language === 'fr' ? 'Aperçu Free ✕' : 'Free Preview ✕'}</span>
+              <span>{tShell.freePreviewBadge}</span>
             </button>
           )}
           {freemiumEnabled && (
@@ -191,16 +193,12 @@ export function AppHeader({
               }`}
               title={
                 isPro
-                  ? language === 'fr'
-                    ? 'Plan Pro actif'
-                    : 'Pro plan active'
-                  : language === 'fr'
-                    ? 'Passer à ResumeBuilder Pro'
-                    : 'Upgrade to ResumeBuilder Pro'
+                  ? tShell.proPlanActive
+                  : tShell.upgradeToPro
               }
             >
               <AppIcon icon={Crown} size={12} />
-              <span>{isPro ? 'Pro' : language === 'fr' ? 'Passer Pro' : 'Go Pro'}</span>
+              <span>{isPro ? 'Pro' : tShell.goPro}</span>
             </button>
           )}
           {/* UI Mode Switcher (Simple / Advanced) */}
@@ -284,8 +282,8 @@ export function AppHeader({
             type="button"
             onClick={() => onToggleTheme()}
             className="btn-press h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
-            title={language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
-            aria-label={language === 'fr' ? 'Changer de thème' : 'Switch Theme'}
+            title={tCommon.switchTheme}
+            aria-label={tCommon.switchTheme}
           >
             <AppIcon icon={theme === 'light' ? Moon : Sun} size={16} />
           </button>
@@ -294,8 +292,8 @@ export function AppHeader({
             type="button"
             onClick={() => onOpenSettings()}
             className="btn-press h-8 w-8 flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
-            title={language === 'fr' ? 'Paramètres' : 'Settings'}
-            aria-label={language === 'fr' ? 'Paramètres' : 'Settings'}
+            title={tShell.settings}
+            aria-label={tShell.settings}
           >
             <AppIcon icon={Settings} size={16} />
           </button>
@@ -307,20 +305,12 @@ export function AppHeader({
               data-testid="sync-status-indicator"
               title={
                 syncConflictsCount > 0
-                  ? language === 'fr'
-                    ? 'Conflit de synchronisation à résoudre'
-                    : 'Synchronization conflict to resolve'
+                  ? tShell.syncConflictTitle
                   : cloudState === 'offline'
-                    ? language === 'fr'
-                      ? 'Mode hors-ligne — les modifications seront synchronisées au retour de la connexion'
-                      : 'Offline mode — changes will sync when the connection returns'
+                    ? tShell.offlineModeTitle
                     : pendingSyncCount > 0
-                      ? language === 'fr'
-                        ? `${pendingSyncCount} modification(s) en attente de synchronisation`
-                        : `${pendingSyncCount} change(s) waiting to sync`
-                      : language === 'fr'
-                        ? 'Synchronisé avec le cloud'
-                        : 'Synced with the cloud'
+                      ? tShell.pendingSyncTitle.replace('{count}', String(pendingSyncCount))
+                      : tShell.syncedWithCloud
               }
               className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium border ${
                 syncConflictsCount > 0
@@ -343,20 +333,14 @@ export function AppHeader({
               )}
               <span>
                 {syncConflictsCount > 0
-                  ? language === 'fr'
-                    ? 'Conflit'
-                    : 'Conflict'
+                  ? tShell.conflict
                   : cloudState === 'offline'
-                    ? language === 'fr'
-                      ? `Hors-ligne${pendingSyncCount > 0 ? ` · ${pendingSyncCount} en attente` : ''}`
-                      : `Offline${pendingSyncCount > 0 ? ` · ${pendingSyncCount} pending` : ''}`
+                    ? pendingSyncCount > 0
+                      ? tShell.offlineWithPending.replace('{count}', String(pendingSyncCount))
+                      : tShell.offline
                     : pendingSyncCount > 0
-                      ? language === 'fr'
-                        ? `${pendingSyncCount} en attente`
-                        : `${pendingSyncCount} pending`
-                      : language === 'fr'
-                        ? 'À jour'
-                        : 'Up to date'}
+                      ? tShell.pendingCount.replace('{count}', String(pendingSyncCount))
+                      : tShell.upToDate}
               </span>
             </div>
           )}
@@ -371,8 +355,8 @@ export function AppHeader({
                 type="button"
                 onClick={() => apiService.logout()}
                 className="text-ink-muted dark:text-gray-400 hover:text-status-danger transition-colors duration-[var(--duration-fast)] cursor-pointer"
-                title={language === 'fr' ? 'Se déconnecter' : 'Log out'}
-                aria-label={language === 'fr' ? 'Se déconnecter' : 'Log out'}
+                title={tShell.logout}
+                aria-label={tShell.logout}
               >
                 <AppIcon icon={LogOut} size={13} />
               </button>
@@ -383,7 +367,7 @@ export function AppHeader({
           <div
             className="flex gap-0.5 bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700/80 p-0.5 rounded-[var(--radius-control)] text-[11px]"
             role="group"
-            aria-label={language === 'fr' ? 'Langue de l’interface' : 'Interface language'}
+            aria-label={tCommon.interfaceLanguage}
           >
             <button
               type="button"

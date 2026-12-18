@@ -15,7 +15,6 @@ import {
 
 interface Props {
   isSimpleMode: boolean;
-  isFr: boolean;
   t: FormTranslation;
   data: ResumeData;
   openSection: string | null;
@@ -29,7 +28,6 @@ interface Props {
 
 export default function PersonalInfoSection({
   isSimpleMode,
-  isFr,
   t,
   data,
   openSection,
@@ -80,7 +78,7 @@ export default function PersonalInfoSection({
           {!isSimpleMode && (
             <div className="col-span-2 sm:col-span-1">
               <label className={`${LABEL_CLASS} flex items-center gap-1.5`}>
-                <span>{isFr ? "Années d'expérience (DC)" : 'Years of experience (DC)'}</span>
+                <span>{t.sections.yearsExperienceLabel}</span>
                 {!isDcProAllowed && <ProBadge />}
               </label>
               <input
@@ -92,7 +90,7 @@ export default function PersonalInfoSection({
                   if (!isDcProAllowed) openUpgradeModal('skills_dossier');
                 }}
                 onChange={handlePersonalInfoChange}
-                placeholder={isFr ? 'ex: 9 ans' : 'e.g. 9 years'}
+                placeholder={t.sections.yearsExperiencePlaceholder}
                 className={INPUT_CLASS}
               />
             </div>

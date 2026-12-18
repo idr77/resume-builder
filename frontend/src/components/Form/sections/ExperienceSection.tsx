@@ -24,7 +24,6 @@ import {
 } from '../formStyles';
 
 interface Props {
-  isFr: boolean;
   t: FormTranslation;
   data: ResumeData;
   openSection: string | null;
@@ -43,7 +42,6 @@ interface Props {
 }
 
 export default function ExperienceSection({
-  isFr,
   t,
   data,
   openSection,
@@ -101,31 +99,23 @@ export default function ExperienceSection({
                   }`}
                   title={
                     exp.showInCv === false
-                      ? isFr
-                        ? 'Masqué du CV (visible dans le DC uniquement)'
-                        : 'Hidden from CV (DC only)'
-                      : isFr
-                        ? 'Affiché dans le CV et le DC'
-                        : 'Shown in CV and DC'
+                      ? t.sections.hiddenFromCvTitle
+                      : t.sections.shownInCvTitle
                   }
                 >
                   <AppIcon icon={exp.showInCv === false ? EyeOff : Eye} size={12} />
                   <span>
                     {exp.showInCv === false
-                      ? isFr
-                        ? 'DC uniquement'
-                        : 'DC only'
-                      : isFr
-                        ? 'Dans le CV'
-                        : 'In CV'}
+                      ? t.sections.dcOnly
+                      : t.sections.inCv}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => removeArrayItem('experience', exp.id)}
                   className={DELETE_ICON_BTN_CLASS}
-                  title={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
-                  aria-label={isFr ? 'Supprimer cette expérience' : 'Delete experience'}
+                  title={t.sections.deleteExperience}
+                  aria-label={t.sections.deleteExperience}
                 >
                   <AppIcon icon={Trash2} size={15} />
                 </button>
@@ -153,7 +143,7 @@ export default function ExperienceSection({
                   <label className={LABEL_CLASS}>{t.location}</label>
                   <input
                     type="text"
-                    placeholder={isFr ? 'Ville, Pays' : 'City, Country'}
+                    placeholder={t.sections.cityCountry}
                     value={exp.location || ''}
                     onChange={(e) => updateArrayItem('experience', exp.id, { location: e.target.value })}
                     className={INPUT_CLASS}
@@ -206,7 +196,7 @@ export default function ExperienceSection({
                         className={getSegmentedBtnClass(expModes[exp.id] !== 'preview')}
                       >
                         <AppIcon icon={Pencil} size={11} />
-                        <span>{isFr ? 'Modifier' : 'Edit'}</span>
+                        <span>{t.sections.edit}</span>
                       </button>
                       <button
                         type="button"
@@ -214,7 +204,7 @@ export default function ExperienceSection({
                         className={getSegmentedBtnClass(expModes[exp.id] === 'preview')}
                       >
                         <AppIcon icon={Eye} size={11} />
-                        <span>{isFr ? 'Aperçu' : 'Preview'}</span>
+                        <span>{t.sections.preview}</span>
                       </button>
                     </div>
                   </div>
@@ -225,7 +215,7 @@ export default function ExperienceSection({
                         <MarkdownRenderer content={exp.description} />
                       ) : (
                         <span className="text-ink-muted dark:text-gray-500 italic text-xs">
-                          {isFr ? 'Aucune description rédigée.' : 'No description written.'}
+                          {t.sections.noDescription}
                         </span>
                       )}
                     </div>
@@ -244,7 +234,7 @@ export default function ExperienceSection({
                     className={`mt-2.5 ${AI_SECONDARY_BTN_CLASS}`}
                   >
                     <AppIcon icon={Sparkles} size={13} />
-                    <span>{isFr ? 'Optimiser avec IA' : 'Optimize with AI'}</span>
+                    <span>{t.sections.optimizeWithAi}</span>
                   </button>
 
                   {!isSimpleMode && (
@@ -261,7 +251,7 @@ export default function ExperienceSection({
                         className="w-full flex items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-ink-muted dark:text-gray-400 hover:text-ink dark:hover:text-gray-200 transition-colors"
                       >
                         <span className="inline-flex items-center gap-1.5">
-                          <span>{isFr ? 'Dossier de compétences (optionnel)' : 'Skills Dossier (optional)'}</span>
+                          <span>{t.sections.skillsDossierOptional}</span>
                           {!isDcProAllowed && <ProBadge />}
                         </span>
                         <AppIcon
@@ -274,9 +264,7 @@ export default function ExperienceSection({
                         <div className="space-y-2.5 pt-1">
                           <div>
                             <label className={LABEL_CLASS}>
-                              {isFr
-                                ? 'Contexte (Dossier de compétences)'
-                                : 'Context (Skills Dossier)'}
+                              {t.sections.contextDossier}
                             </label>
                             <textarea
                               value={exp.detailedDescription || ''}
@@ -285,9 +273,7 @@ export default function ExperienceSection({
                               }
                               rows={3}
                               placeholder={
-                                isFr
-                                  ? 'Contexte de la mission, équipe, enjeux, périmètre...'
-                                  : 'Mission context, team, scope, challenges...'
+                                t.sections.missionContextPlaceholder
                               }
                               className={`${TEXTAREA_CLASS} resize-y`}
                             />
@@ -295,7 +281,7 @@ export default function ExperienceSection({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                               <label className={LABEL_CLASS}>
-                                {isFr ? 'Outils & Environnement' : 'Tools & Environment'}
+                                {t.sections.toolsEnvironment}
                               </label>
                               <input
                                 type="text"
@@ -303,7 +289,7 @@ export default function ExperienceSection({
                                 onChange={(e) =>
                                   updateArrayItem('experience', exp.id, { technicalEnvironment: e.target.value })
                                 }
-                                placeholder={isFr ? 'Ex: Figma, Excel, Java, Docker...' : 'e.g. Figma, Excel, Java, Docker...'}
+                                placeholder={t.sections.toolsPlaceholderExp}
                                 className={INPUT_CLASS}
                               />
                               {exp.technicalEnvironment && (
@@ -321,7 +307,7 @@ export default function ExperienceSection({
                             </div>
                             <div>
                               <label className={LABEL_CLASS}>
-                                {isFr ? 'Contexte fonctionnel' : 'Functional context'}
+                                {t.sections.functionalContext}
                               </label>
                               <input
                                 type="text"
@@ -329,7 +315,7 @@ export default function ExperienceSection({
                                 onChange={(e) =>
                                   updateArrayItem('experience', exp.id, { functionalEnvironment: e.target.value })
                                 }
-                                placeholder={isFr ? 'Secteur, méthodologie, enjeux...' : 'Industry, methodology, scope...'}
+                                placeholder={t.sections.functionalPlaceholderExp}
                                 className={INPUT_CLASS}
                               />
                             </div>
@@ -339,7 +325,7 @@ export default function ExperienceSection({
                           <div className="pt-2 border-t border-border-subtle/70 dark:border-gray-800/70 space-y-2">
                             <div className="flex items-center justify-between">
                               <span className="text-[11px] font-semibold text-ink-muted dark:text-gray-400">
-                                {isFr ? 'Missions & Activités' : 'Missions & Activities'}
+                                {t.sections.missionsActivities}
                               </span>
                               <button
                                 type="button"
@@ -361,7 +347,7 @@ export default function ExperienceSection({
                                 className="btn-press inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-accent bg-accent-subtle/70 hover:bg-accent-subtle dark:bg-indigo-950/50 rounded-[var(--radius-control)] cursor-pointer"
                               >
                                 <AppIcon icon={Plus} size={12} />
-                                <span>{isFr ? 'Ajouter une mission' : 'Add mission'}</span>
+                                <span>{t.sections.addMission}</span>
                               </button>
                             </div>
 
@@ -372,7 +358,7 @@ export default function ExperienceSection({
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[11px] font-semibold text-ink-secondary dark:text-gray-300">
-                                    {isFr ? `Mission ${mIdx + 1}` : `Mission ${mIdx + 1}`}
+                                    {t.sections.missionN.replace('{n}', String(mIdx + 1))}
                                   </span>
                                   <button
                                     type="button"
@@ -383,7 +369,7 @@ export default function ExperienceSection({
                                       updateArrayItem('experience', exp.id, { missions: nextMissions });
                                     }}
                                     className={DELETE_ICON_BTN_CLASS}
-                                    aria-label={isFr ? 'Supprimer la mission' : 'Delete mission'}
+                                    aria-label={t.sections.deleteMission}
                                   >
                                     <AppIcon icon={Trash2} size={13} />
                                   </button>
@@ -398,7 +384,7 @@ export default function ExperienceSection({
                                       );
                                       updateArrayItem('experience', exp.id, { missions: nextMissions });
                                     }}
-                                    placeholder={isFr ? 'Intitulé de la mission / activité' : 'Mission / Activity title'}
+                                    placeholder={t.sections.missionTitlePlaceholder}
                                     className={`${INPUT_CLASS} sm:col-span-2`}
                                   />
                                   <input
@@ -410,7 +396,7 @@ export default function ExperienceSection({
                                       );
                                       updateArrayItem('experience', exp.id, { missions: nextMissions });
                                     }}
-                                    placeholder={isFr ? 'Période (ex: Janv - Déc 2025)' : 'Period'}
+                                    placeholder={t.sections.missionPeriodPlaceholder}
                                     className={INPUT_CLASS}
                                   />
                                 </div>
@@ -419,7 +405,7 @@ export default function ExperienceSection({
                                 <div className="space-y-1.5 pl-2 border-l-2 border-border-subtle dark:border-gray-700">
                                   <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
-                                      {isFr ? 'Tâches & sous-tâches' : 'Tasks & sub-tasks'}
+                                      {t.sections.tasksSubtasks}
                                     </span>
                                     <button
                                       type="button"
@@ -440,7 +426,7 @@ export default function ExperienceSection({
                                       className="btn-press inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-subtle/60 dark:hover:bg-indigo-950/40 rounded cursor-pointer"
                                     >
                                       <AppIcon icon={Plus} size={11} />
-                                      <span>{isFr ? 'Ajouter une tâche' : 'Add task'}</span>
+                                      <span>{t.sections.addTask}</span>
                                     </button>
                                   </div>
 
@@ -459,7 +445,7 @@ export default function ExperienceSection({
                                             );
                                             updateArrayItem('experience', exp.id, { missions: nextMissions });
                                           }}
-                                          placeholder={isFr ? `Tâche ${tIdx + 1}...` : `Task ${tIdx + 1}...`}
+                                          placeholder={t.sections.taskNPlaceholder.replace('{n}', String(tIdx + 1))}
                                           className={`${INPUT_CLASS} flex-1 py-1 text-xs`}
                                         />
                                         <button
@@ -476,9 +462,9 @@ export default function ExperienceSection({
                                             updateArrayItem('experience', exp.id, { missions: nextMissions });
                                           }}
                                           className="btn-press px-1.5 py-1 text-[10px] font-medium text-ink-secondary dark:text-gray-300 bg-surface-subtle dark:bg-gray-800 hover:bg-surface-muted dark:hover:bg-gray-750 rounded border border-border-subtle dark:border-gray-700 cursor-pointer shrink-0"
-                                          title={isFr ? 'Ajouter une sous-tâche' : 'Add sub-task'}
+                                          title={t.sections.addSubtaskTitle}
                                         >
-                                          + {isFr ? 'Sous-tâche' : 'Sub-task'}
+                                          + {t.sections.subtask}
                                         </button>
                                         <button
                                           type="button"
@@ -492,7 +478,7 @@ export default function ExperienceSection({
                                             updateArrayItem('experience', exp.id, { missions: nextMissions });
                                           }}
                                           className={DELETE_ICON_BTN_CLASS}
-                                          aria-label={isFr ? 'Supprimer la tâche' : 'Delete task'}
+                                          aria-label={t.sections.deleteTask}
                                         >
                                           <AppIcon icon={X} size={12} />
                                         </button>
@@ -519,7 +505,7 @@ export default function ExperienceSection({
                                                   updateArrayItem('experience', exp.id, { missions: nextMissions });
                                                 }}
                                                 placeholder={
-                                                  isFr ? `Sous-tâche ${sIdx + 1}...` : `Sub-task ${sIdx + 1}...`
+                                                  t.sections.subtaskNPlaceholder.replace('{n}', String(sIdx + 1))
                                                 }
                                                 className={`${INPUT_CLASS} flex-1 py-1 text-xs`}
                                               />
@@ -538,7 +524,7 @@ export default function ExperienceSection({
                                                   updateArrayItem('experience', exp.id, { missions: nextMissions });
                                                 }}
                                                 className={DELETE_ICON_BTN_CLASS}
-                                                aria-label={isFr ? 'Supprimer la sous-tâche' : 'Delete sub-task'}
+                                                aria-label={t.sections.deleteSubtask}
                                               >
                                                 <AppIcon icon={X} size={11} />
                                               </button>
@@ -561,9 +547,7 @@ export default function ExperienceSection({
                                     }}
                                     rows={2}
                                     placeholder={
-                                      isFr
-                                        ? 'Contexte ou réalisations complémentaires...'
-                                        : 'Additional context or achievements...'
+                                      t.sections.missionDescPlaceholder
                                     }
                                     className={`${TEXTAREA_CLASS} resize-y`}
                                   />
@@ -582,7 +566,7 @@ export default function ExperienceSection({
                                         );
                                         updateArrayItem('experience', exp.id, { missions: nextMissions });
                                       }}
-                                      placeholder={isFr ? 'Outils & Environnement' : 'Tools & Environment'}
+                                      placeholder={t.sections.toolsEnvironment}
                                       className={INPUT_CLASS}
                                     />
                                     {mission.technicalEnvironment && (
@@ -612,7 +596,7 @@ export default function ExperienceSection({
                                         );
                                         updateArrayItem('experience', exp.id, { missions: nextMissions });
                                       }}
-                                      placeholder={isFr ? 'Contexte fonctionnel' : 'Functional context'}
+                                      placeholder={t.sections.functionalContext}
                                       className={INPUT_CLASS}
                                     />
                                   </div>

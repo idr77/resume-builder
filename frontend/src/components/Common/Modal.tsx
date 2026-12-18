@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
 import type { Language } from '../../types/resume';
 import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
+import { getTranslation } from '../../i18n/translations';
 import { AppIcon } from './AppIcon';
 import { shouldCloseModalOnKeyDown } from './modalHelpers';
 
@@ -86,6 +87,7 @@ export const Modal: React.FC<ModalProps> = ({
   bodyClassName = '',
   children,
 }) => {
+  const tCommon = getTranslation(language).common;
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -137,7 +139,7 @@ export const Modal: React.FC<ModalProps> = ({
   if (!shouldRender) return null;
 
   const resolvedCloseLabel =
-    closeLabel ?? (language === 'fr' ? 'Fermer la fenêtre' : 'Close dialog');
+    closeLabel ?? (tCommon.closeDialog);
 
   return (
     <div
