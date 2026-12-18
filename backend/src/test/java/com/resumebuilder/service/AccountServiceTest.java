@@ -166,8 +166,9 @@ class AccountServiceTest {
         assertThat((Map<String, Object>) export.get("user"))
                 .containsEntry("email", "camille@example.com")
                 .doesNotContainKey("passwordHash");
-        assertThat((List<Map<String, Object>>) export.get("apiKeys")).hasSize(1);
-        assertThat((List<Map<String, Object>>) export.get("apiKeys").get(0))
+        List<Map<String, Object>> apiKeys = (List<Map<String, Object>>) export.get("apiKeys");
+        assertThat(apiKeys).hasSize(1);
+        assertThat(apiKeys.get(0))
                 .containsOnlyKeys("id", "provider", "createdAt", "updatedAt")
                 .containsEntry("provider", "GEMINI");
 
