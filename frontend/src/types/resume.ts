@@ -80,11 +80,17 @@ export interface ResumeLanguage {
 
 export type Language = 'en' | 'fr';
 
+export type MarketProfile = 'fr' | 'international';
+
 export interface ResumeStyleSettings {
   template: 'classic' | 'modern' | 'executive';
   themeColor: 'slate' | 'navy' | 'emerald' | 'indigo' | 'burgundy';
   fontFamily: 'Helvetica' | 'Times-Roman' | 'Courier';
   fontSize: 'small' | 'medium' | 'large';
+  /** Affiche la photo du CV (défaut rétrocompatible : true, masquée par défaut en profil international). */
+  showPhoto?: boolean;
+  /** Profil marché ciblé (défaut rétrocompatible : 'fr'). */
+  marketProfile?: MarketProfile;
 }
 
 export interface ResumeData {

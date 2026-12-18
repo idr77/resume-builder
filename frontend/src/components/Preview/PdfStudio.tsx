@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PDFViewer, PDFDownloadLink } from '@react-pdf/renderer';
+import { PDFViewer, PDFDownloadLink, pdf } from '@react-pdf/renderer';
 import {
   AlertCircle,
+  AlertTriangle,
   Briefcase,
   Check,
   ChevronDown,
@@ -34,6 +35,11 @@ import {
   type PdfContentSelection,
 } from '../../utils/pdfFilter';
 import ExportDocumentButtons from './ExportDocumentButtons';
+import {
+  countPdfPagesInBlob,
+  estimateCvPageCount,
+  evaluateCvPagination,
+} from '../../utils/cvPagination';
 
 export interface PdfStudioProps {
   resumeData: ResumeData;
@@ -69,6 +75,7 @@ export default function PdfStudio({
   onNavigateWorkflow,
 }: PdfStudioProps) {
   const t = getTranslation(resumeData.language).pdfStudio.studio;
+  const cvLayout = getTranslation(resumeData.language).cvLayout;
   const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
   const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
@@ -96,6 +103,7 @@ export default function PdfStudio({
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isDcProAllowed = canUseFeature('skills_dossier');
   const [showContentFilter, setShowContentFilter] = useState(false);
+  const [exactPageCount, setExactPageCount] = useState<number | null>(null);
   const [rawContentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
     createDefaultPdfSelection(resumeData)
   );
@@ -132,6 +140,53 @@ export default function PdfStudio({
       />
     );
   }, [debouncedResumeData, filteredDebouncedData, previewTab, cvOrDc]);
+
+  const isCvDocument = previewTab === 'cv' && cvOrDc === 'cv';
+  const styleSettings = resumeData.styleSettings;
+
+  // Fallback estimation (content length) shown immediately, before/without exact PDF measurement.
+  const estimatedPageCount = useMemo(
+    () => estimateCvPageCount(filteredDebouncedData, styleSettings),
+    [filteredDebouncedData, styleSettings]
+  );
+
+  // Exact page count: renders the same document to a blob and reads its page count
+  // with lazy-loaded `pdfjs-dist`. Any failure silently falls back to the estimation.
+  useEffect(() => {
+    if (!isCvDocument) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const blob = await pdf(memoizedPdfDocument).toBlob();
+          const pages = await countPdfPagesInBlob(blob);
+          if (!cancelled) setExactPageCount(pages);
+        } catch {
+          if (!cancelled) setExactPageCount(null);
+        }
+      })();
+    }, 450);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isCvDocument, memoizedPdfDocument]);
+
+  const pagination = useMemo(
+    () =>
+      evaluateCvPagination(
+        exactPageCount ?? estimatedPageCount,
+        styleSettings,
+        exactPageCount !== null ? 'exact' : 'estimated'
+      ),
+    [exactPageCount, estimatedPageCount, styleSettings]
+  );
+  const pageCountTitle =
+    pagination.source === 'exact' ? cvLayout.pageCountExactTitle : cvLayout.pageCountEstimatedTitle;
+  const overLimitHint = cvLayout.overLimitHint.replace(
+    '{max}',
+    String(pagination.recommendedMaxPages)
+  );
 
   // Close the StyleControls popover on Escape or outside click
   useEffect(() => {
@@ -269,6 +324,40 @@ export default function PdfStudio({
                   }`}
                 />
               </button>
+            )}
+
+            {isCvDocument && (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-label={`${cvLayout.pageCountAria} — ${pagination.pageCount} ${
+                  pagination.pageCount > 1 ? cvLayout.pages : cvLayout.page
+                }${pagination.isOverLimit ? ` — ${overLimitHint}` : ''}`}
+                title={
+                  pagination.isOverLimit
+                    ? `${pageCountTitle} — ${overLimitHint}`
+                    : pageCountTitle
+                }
+                data-testid="cv-page-count"
+                data-over-limit={pagination.isOverLimit ? 'true' : 'false'}
+                className={`anim-section-enter inline-flex items-center gap-1.5 text-[11px] px-2.5 py-0.5 rounded-full font-medium border transition-colors duration-[var(--duration-fast)] ${
+                  pagination.isOverLimit
+                    ? 'text-status-warning bg-status-warning-subtle/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/60'
+                    : 'text-ink-secondary dark:text-gray-300 bg-surface-subtle dark:bg-gray-850 border-border-subtle dark:border-gray-800'
+                }`}
+              >
+                <AppIcon
+                  icon={pagination.isOverLimit ? AlertTriangle : FileText}
+                  size={11}
+                  className="shrink-0"
+                />
+                <span>
+                  {pagination.pageCount} {pagination.pageCount > 1 ? cvLayout.pages : cvLayout.page}
+                </span>
+                {pagination.isOverLimit && (
+                  <span className="hidden sm:inline font-normal">· {overLimitHint}</span>
+                )}
+              </span>
             )}
 
             {isGeneratingPreview && (
@@ -494,6 +583,7 @@ export default function PdfStudio({
               }
               language={resumeData.language}
               onClose={onToggleStyleControls}
+              hasPhoto={Boolean(resumeData.personalInfo.photoUrl)}
             />
           </div>
         )}
