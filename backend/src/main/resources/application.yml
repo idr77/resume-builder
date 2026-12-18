@@ -83,6 +83,11 @@ app:
     price-pro-yearly: ${STRIPE_PRICE_PRO_YEARLY:}
     success-url: ${APP_FRONTEND_URL:http://localhost:5173}?billing=success
     cancel-url: ${APP_FRONTEND_URL:http://localhost:5173}?billing=cancel
+  follow-up-reminders:
+    # Rappels e-mail planifiés des relances de candidature (statuts non terminaux).
+    enabled: ${APP_FOLLOW_UP_REMINDERS_ENABLED:true}
+    # Cron Spring (6 champs) : par défaut tous les jours à 8h00.
+    cron: "${APP_FOLLOW_UP_REMINDERS_CRON:0 0 8 * * *}"
 
 server:
   port: 8080

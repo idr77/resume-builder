@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CareerTrackingData, JobApplication } from '../../types/tracker';
 import type { ResumeData } from '../../types/resume';
 import {
+  Bell,
   Briefcase,
   Calendar,
+  CalendarPlus,
   CheckSquare,
   Cloud,
   Database,
@@ -20,6 +22,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { CareerTrackingCard } from './CareerTrackingCard';
+import { useFollowUpReminders } from './useFollowUpReminders';
+import {
+  buildCalendarEvents,
+  buildIcsFromApplications,
+  downloadIcsFile,
+} from '../../utils/icsExport';
 import { apiService } from '../../utils/apiService';
 import { markApplicationPending, upsertLocalApplication } from '../../utils/syncHelpers';
 import { BillingApiError } from '../../types/billing';
@@ -495,6 +503,24 @@ export default function ApplicationTracker({
     [applications, language]
   );
 
+  const reminderTexts = getTranslation(language).followUpReminders;
+  const { enabled: remindersEnabled, notice: remindersNotice, toggleReminders } =
+    useFollowUpReminders(applications, language);
+
+  const handleExportIcs = () => {
+    const now = new Date();
+    const events = buildCalendarEvents(applications, language, now);
+    if (events.length === 0) {
+      pushToast({ variant: 'info', message: reminderTexts.icsNoEvents });
+      return;
+    }
+    const content = buildIcsFromApplications(applications, language, now);
+    const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    downloadIcsFile(`resumebuilder-relances-${stamp}.ics`, content);
+  };
+
   const counterItems: Array<{
     id: TrackerFilter;
     label: string;
@@ -623,6 +649,35 @@ export default function ApplicationTracker({
                 disabled={isLoading}
               />
             </label>
+
+            <button
+              type="button"
+              onClick={handleExportIcs}
+              disabled={isLoading}
+              className={SECONDARY_BUTTON_CLASS}
+              title={reminderTexts.addToCalendar}
+            >
+              <AppIcon icon={CalendarPlus} size={13} className="text-ink-muted dark:text-gray-400" />
+              <span>{reminderTexts.addToCalendar}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleReminders}
+              aria-pressed={remindersEnabled}
+              aria-label={reminderTexts.remindersAriaLabel}
+              title={reminderTexts.remindersAriaLabel}
+              className={`${SECONDARY_BUTTON_CLASS} ${
+                remindersEnabled
+                  ? 'border-accent-border dark:border-indigo-900/60 text-accent dark:text-indigo-300'
+                  : ''
+              }`}
+            >
+              <AppIcon icon={Bell} size={13} />
+              <span>
+                {remindersEnabled ? reminderTexts.remindersEnabled : reminderTexts.remindersDisabled}
+              </span>
+            </button>
           </div>
         ) : (
           <div className="flex items-center gap-2 text-xs font-medium text-ink-secondary dark:text-gray-300">
@@ -673,6 +728,20 @@ export default function ApplicationTracker({
           </button>
         </div>
       </div>
+
+      {!isSimpleMode && remindersNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 text-xs px-3.5 py-2.5 rounded-[var(--radius-card)] border bg-surface-subtle dark:bg-gray-900 text-ink-secondary dark:text-gray-300 border-border-subtle dark:border-gray-800"
+        >
+          <AppIcon icon={Bell} size={14} className="text-ink-muted dark:text-gray-400 shrink-0 mt-0.5" />
+          <span>
+            {remindersNotice === 'denied'
+              ? reminderTexts.remindersDenied
+              : reminderTexts.remindersUnsupported}
+          </span>
+        </div>
+      )}
 
       {trackerError && (() => {
         const resolved = formatPedagogicalError(trackerError, language, isCloud ? 'sync' : 'storage');

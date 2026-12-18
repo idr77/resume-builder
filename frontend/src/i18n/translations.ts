@@ -1180,6 +1180,27 @@ const enTranslations = {
       txtSuccess: 'CV TXT downloaded',
       exportError: 'Export failed. Please try again.',
     },
+  followUpReminders: {
+    remindersButton: 'Reminders',
+    remindersEnabled: 'Reminders on',
+    remindersDisabled: 'Reminders off',
+    remindersAriaLabel: 'Browser follow-up reminders',
+    remindersDenied:
+      'Notifications are blocked for this site. Allow them in your browser settings to receive follow-up reminders.',
+    remindersUnsupported:
+      'This browser does not support notifications. Reminders cannot be displayed.',
+    notificationTitleToday: 'Follow-up due today — {company}',
+    notificationTitleOverdue: 'Follow-up overdue — {company}',
+    notificationBodyToday: 'Application “{role}” at {company}: time to follow up today.',
+    notificationBodyOverdue: 'Application “{role}” at {company}: follow-up {days}d overdue.',
+    addToCalendar: 'Add to calendar (.ics)',
+    icsCalendarName: 'Follow-ups & interviews — ResumeBuilder',
+    icsFollowUpSummary: 'Follow-up — {company} ({role})',
+    icsFollowUpDescription: 'Follow up on the application for {role} at {company}.',
+    icsInterviewSummary: 'Interview — {title} ({company})',
+    icsInterviewDescription: 'Step “{title}” for the {role} role at {company}.',
+    icsNoEvents: 'No upcoming follow-up or interview to export.',
+  },
 } as const;
 
 type TranslationShape = DeepWiden<typeof enTranslations>;
@@ -2356,6 +2377,27 @@ const frTranslations: TranslationShape = {
       txtSuccess: 'CV TXT téléchargé',
       exportError: 'Échec de l’export. Veuillez réessayer.',
     },
+  followUpReminders: {
+    remindersButton: 'Rappels',
+    remindersEnabled: 'Rappels activés',
+    remindersDisabled: 'Rappels désactivés',
+    remindersAriaLabel: 'Rappels de relance dans le navigateur',
+    remindersDenied:
+      'Les notifications sont bloquées pour ce site. Autorisez-les dans les paramètres de votre navigateur pour recevoir les rappels de relance.',
+    remindersUnsupported:
+      'Ce navigateur ne prend pas en charge les notifications. Les rappels ne pourront pas s’afficher.',
+    notificationTitleToday: 'Relance à faire aujourd’hui — {company}',
+    notificationTitleOverdue: 'Relance en retard — {company}',
+    notificationBodyToday: 'Candidature « {role} » chez {company} : relance à faire aujourd’hui.',
+    notificationBodyOverdue: 'Candidature « {role} » chez {company} : relance en retard de {days} j.',
+    addToCalendar: 'Ajouter à mon agenda (.ics)',
+    icsCalendarName: 'Relances & entretiens — ResumeBuilder',
+    icsFollowUpSummary: 'Relance — {company} ({role})',
+    icsFollowUpDescription: 'Relancer la candidature pour le poste {role} chez {company}.',
+    icsInterviewSummary: 'Entretien — {title} ({company})',
+    icsInterviewDescription: 'Étape « {title} » pour le poste {role} chez {company}.',
+    icsNoEvents: 'Aucune relance ni entretien à venir à exporter.',
+  },
 };
 
 export const translations: { en: TranslationShape; fr: TranslationShape } = {
