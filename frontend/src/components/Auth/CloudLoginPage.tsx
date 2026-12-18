@@ -187,6 +187,11 @@ export default function CloudLoginPage({
       return;
     }
 
+    if (authMode === 'signup' && password.length < 8) {
+      setError(tAuth.signupPasswordTooShort);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       if (authMode === 'login') {
@@ -656,6 +661,11 @@ export default function CloudLoginPage({
                           {tAuth.forgotPasswordLink}
                         </button>
                       )}
+                      {authMode === 'signup' && (
+                        <span className="text-[11px] text-ink-muted dark:text-gray-400">
+                          {tAuth.passwordMinHint}
+                        </span>
+                      )}
                     </div>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted dark:text-gray-500 pointer-events-none">
@@ -667,6 +677,7 @@ export default function CloudLoginPage({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
+                        minLength={authMode === 'signup' ? 8 : undefined}
                         required
                         className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-colors duration-[var(--duration-fast)]"
                       />

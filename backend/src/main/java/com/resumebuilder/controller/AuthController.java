@@ -13,6 +13,7 @@ import com.resumebuilder.service.PasswordResetService;
 import com.resumebuilder.service.PlanEntitlementsService;
 import com.resumebuilder.service.RateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
@@ -45,7 +46,7 @@ public class AuthController {
 
     @PostMapping("/signup")
     @org.springframework.transaction.annotation.Transactional
-    public ResponseEntity<?> registerUser(@RequestBody AuthRequest signupRequest, HttpServletRequest request) {
+    public ResponseEntity<?> registerUser(@Valid @RequestBody AuthRequest signupRequest, HttpServletRequest request) {
         try {
             rateLimitService.checkSignupRateLimit(extractClientIp(request));
         } catch (RateLimitExceededException ex) {
@@ -57,12 +58,7 @@ public class AuthController {
 
         User existing = userRepository.findByEmail(signupRequest.email()).orElse(null);
         if (existing != null) {
-            if (passwordEncoder.matches(signupRequest.password(), existing.getPasswordHash())) {
-                existing = entitlementsService.syncAdminBootstrapIfNeeded(existing);
-                entitlementsService.getOrCreateQuota(existing);
-                String token = jwtUtils.generateToken(existing.getEmail(), existing.getId(), existing.getRole());
-                return ResponseEntity.ok(new AuthResponse(token, existing.getId(), existing.getEmail(), existing.getRole()));
-            }
+            // Ne jamais authentifier implicitement un compte existant : l'utilisateur doit passer par /login.
             return ResponseEntity.badRequest().body(Map.of("error", "Cet email est déjà utilisé."));
         }
 
@@ -76,7 +72,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> authenticateUser(@RequestBody AuthRequest loginRequest) {
+    public ResponseEntity<?> authenticateUser(@Valid @RequestBody AuthRequest loginRequest) {
         User user = userRepository.findByEmail(loginRequest.email())
                 .orElse(null);
 
@@ -92,7 +88,7 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest request) {
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         try {
             passwordResetService.requestPasswordReset(request.email(), request.language());
             return ResponseEntity.ok(Map.of(
@@ -116,7 +112,7 @@ public class AuthController {
     }
 
     @PostMapping("/reset-password")
-    public ResponseEntity<?> resetPassword(@RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         try {
             passwordResetService.resetPassword(request.token(), request.newPassword());
             return ResponseEntity.ok(Map.of(
