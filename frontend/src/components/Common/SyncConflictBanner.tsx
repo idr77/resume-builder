@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Cloud, HardDrive, Loader2 } from 'lucide-react';
 import type { Language } from '../../types/resume';
 import type { SavedVersion } from '../../utils/apiService';
@@ -55,14 +55,13 @@ export default function SyncConflictBanner({
   onKeepLocal,
   onKeepCloud,
 }: Props) {
-  const [visible, setVisible] = useState(true);
+  // Identifie le conflit masqué par l'utilisateur ; un nouveau conflit (identifiants
+  // différents) réaffiche automatiquement le bandeau sans effet de bord.
+  const [hiddenConflictKey, setHiddenConflictKey] = useState<string | null>(null);
   const conflict = conflicts[0];
+  const conflictKey = conflict ? `${conflict.local.id}:${conflict.cloud.id}` : null;
 
-  useEffect(() => {
-    setVisible(true);
-  }, [conflict?.local.id, conflict?.cloud.id]);
-
-  if (!conflict || !visible) return null;
+  if (!conflict || !conflictKey || hiddenConflictKey === conflictKey) return null;
 
   const isFr = language === 'fr';
   const diff = summarizeVersionDiff(conflict.local.data, conflict.cloud.data).filter((item) => item.changed);
@@ -168,7 +167,7 @@ export default function SyncConflictBanner({
             </button>
             <button
               type="button"
-              onClick={() => setVisible(false)}
+              onClick={() => setHiddenConflictKey(conflictKey)}
               className="ml-auto text-xs underline underline-offset-2 text-ink-secondary dark:text-gray-300 hover:text-ink-primary dark:hover:text-white cursor-pointer"
             >
               {isFr ? 'Masquer' : 'Hide'}

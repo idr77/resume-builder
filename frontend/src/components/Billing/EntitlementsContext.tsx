@@ -77,12 +77,18 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
 
   useEffect(() => {
-    refreshEntitlements();
+    // Chargement initial différé d'un tick (évite les rendus en cascade dans l'effet).
+    const timer = window.setTimeout(() => {
+      void refreshEntitlements();
+    }, 0);
     const handleAuthChange = () => {
-      refreshEntitlements();
+      void refreshEntitlements();
     };
     window.addEventListener('ats_auth_changed', handleAuthChange);
-    return () => window.removeEventListener('ats_auth_changed', handleAuthChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('ats_auth_changed', handleAuthChange);
+    };
   }, [refreshEntitlements]);
 
   const setAdminSimulateFree = useCallback(
@@ -250,6 +256,8 @@ export const EntitlementsProvider: React.FC<{ children: React.ReactNode }> = ({ 
   return <EntitlementsContext.Provider value={value}>{children}</EntitlementsContext.Provider>;
 };
 
+// Fichier de contexte React : exporte le provider et le hook associé (react-refresh inapplicable ici).
+// eslint-disable-next-line react-refresh/only-export-components
 export function useEntitlements(): EntitlementsContextValue {
   const ctx = useContext(EntitlementsContext);
   if (!ctx) {

@@ -78,6 +78,7 @@ import { apiService } from '../../utils/apiService';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { UNDO_TOAST_DURATION_MS } from '../../utils/toastQueue';
 import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
+import { createTimestampId } from '../../utils/idHelpers';
 import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
@@ -384,7 +385,7 @@ export default function AIChatWidget({
         : undefined;
 
     const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+      id: createTimestampId('user'),
       role: 'user',
       content: textToSend,
       timestamp: new Date().toISOString(),
@@ -499,7 +500,7 @@ export default function AIChatWidget({
             applicationSnapshotAfter,
           };
 
-          const msgId = `assistant-${Date.now()}`;
+          const msgId = createTimestampId('assistant');
           pushToast({
             variant: 'success',
             message: isFr
@@ -550,7 +551,7 @@ export default function AIChatWidget({
       }
 
       const assistantMsg: ChatMessage = {
-        id: `assistant-${Date.now()}`,
+        id: createTimestampId('assistant'),
         role: 'assistant',
         content: displayReply,
         timestamp: new Date().toISOString(),
@@ -570,7 +571,7 @@ export default function AIChatWidget({
           console.warn('Could not persist assistant chat message to cloud:', syncErr);
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof BillingApiError) {
         openUpgradeModal(
           err.code === 'FEATURE_REQUIRES_PRO' ? 'chat_multimodal' : null,
@@ -579,7 +580,7 @@ export default function AIChatWidget({
       }
       if (activeSessionIdRef.current === targetSessionId) {
         setError(
-          err.message ||
+          (err instanceof Error ? err.message : null) ||
             (isFr
               ? "Une erreur est survenue lors de l'appel IA."
               : 'An error occurred while calling the AI.')

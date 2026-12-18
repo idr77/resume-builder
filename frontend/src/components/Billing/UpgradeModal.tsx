@@ -151,9 +151,9 @@ export const UpgradeModal: React.FC<UpgradeModalProps> = ({
       if (url) {
         window.location.href = url;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMsg(
-        err?.message ||
+        (err instanceof Error ? err.message : null) ||
           (isFrench
             ? 'Impossible de démarrer le paiement Stripe.'
             : 'Unable to start Stripe checkout.')

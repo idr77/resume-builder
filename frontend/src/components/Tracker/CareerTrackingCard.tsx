@@ -68,10 +68,14 @@ export const CareerTrackingCard: React.FC<CareerTrackingCardProps> = ({
   }));
 
   useEffect(() => {
-    setLocalData({
-      ...EMPTY_CAREER_TRACKING,
-      ...(application.careerTracking || {}),
-    });
+    // Mise à jour différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      setLocalData({
+        ...EMPTY_CAREER_TRACKING,
+        ...(application.careerTracking || {}),
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application.id]);
 

@@ -4,12 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Settings } from 'lucide-react';
 import {
   AppIcon,
-  ICON_STROKE_WIDTH,
   NavIcon,
-  getAppIconProps,
-  resolveNavIconVariant,
   type WorkflowNavTab,
 } from '../../components/Common/AppIcon';
+import {
+  ICON_STROKE_WIDTH,
+  getAppIconProps,
+  resolveNavIconVariant,
+} from '../../components/Common/iconHelpers';
 
 describe('Unified Icon System (US-T07)', () => {
   it('enforces strokeWidth 1.75 by default and outline variant in getAppIconProps', () => {

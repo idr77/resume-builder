@@ -65,6 +65,7 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import type { UiMode } from '../../utils/uiMode';
 import { resumeToDossierMarkdown } from '../../utils/dossierMarkdownParser';
+import { createTimestampValue } from '../../utils/idHelpers';
 
 interface Props {
   application: JobApplication;
@@ -219,7 +220,9 @@ export default function ApplicationDetail({
 
   // Latest application ref to protect undo callbacks against stale closures
   const latestApplicationRef = useRef<JobApplication>(application);
-  latestApplicationRef.current = application;
+  useEffect(() => {
+    latestApplicationRef.current = application;
+  }, [application]);
 
   // AI Prep States
   const [loadingStepId, setLoadingStepId] = useState<string | null>(null);
@@ -305,7 +308,11 @@ export default function ApplicationDetail({
   };
 
   useEffect(() => {
-    loadCvVersions();
+    // Chargement différé d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      loadCvVersions();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleAssociateSelection = (nextValue: string) => {
@@ -388,13 +395,17 @@ export default function ApplicationDetail({
 
   // Initialize prefix when application status changes
   useEffect(() => {
-    if (appStatus === 'interviewing') {
-      setOneNotePrefix('Entretien');
-    } else if (appStatus === 'draft') {
-      setOneNotePrefix('Opportunité');
-    } else {
-      setOneNotePrefix('Candidature');
-    }
+    // Mise à jour différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      if (appStatus === 'interviewing') {
+        setOneNotePrefix('Entretien');
+      } else if (appStatus === 'draft') {
+        setOneNotePrefix('Opportunité');
+      } else {
+        setOneNotePrefix('Candidature');
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [appStatus]);
 
   const getPrefixString = () => {
@@ -663,70 +674,78 @@ export default function ApplicationDetail({
 
   // Sync state if application changes
   useEffect(() => {
-    setAppNotes(application.notes || '');
-    setJdText(application.jobDescription);
-    setDossierText(application.skillsDossierText || '');
-    setFileName(application.skillsDossierFileName || '');
-    setAppStatus(application.status);
-    setAcceptedTab(application.status === 'accepted' ? 'career' : 'application');
-    setCoverLetterText(application.coverLetterText || '');
-    setNextFollowUpDate(application.nextFollowUpDate || '');
-    setLastContactDate(application.lastContactDate || '');
+    // Synchronisation différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      setAppNotes(application.notes || '');
+      setJdText(application.jobDescription);
+      setDossierText(application.skillsDossierText || '');
+      setFileName(application.skillsDossierFileName || '');
+      setAppStatus(application.status);
+      setAcceptedTab(application.status === 'accepted' ? 'career' : 'application');
+      setCoverLetterText(application.coverLetterText || '');
+      setNextFollowUpDate(application.nextFollowUpDate || '');
+      setLastContactDate(application.lastContactDate || '');
 
-    // Sync salary simulation states
-    setCompCompanyType(application.companyType || '');
-    setCompLocation(application.location || '');
-    setCompContractType(application.contractType || '');
-    setCompSalaryExpectation(application.salaryExpectation);
-    setCompSalaryOffer(application.salaryOffer);
-    setCompTjmExpectation(application.tjmExpectation);
-    setCompTjmOffer(application.tjmOffer);
-    setCompSalaryEstimateAiResult(application.salaryEstimateAiResult || '');
+      // Sync salary simulation states
+      setCompCompanyType(application.companyType || '');
+      setCompLocation(application.location || '');
+      setCompContractType(application.contractType || '');
+      setCompSalaryExpectation(application.salaryExpectation);
+      setCompSalaryOffer(application.salaryOffer);
+      setCompTjmExpectation(application.tjmExpectation);
+      setCompTjmOffer(application.tjmOffer);
+      setCompSalaryEstimateAiResult(application.salaryEstimateAiResult || '');
 
-    // Reset activeStepId to the first step when opening a different application
-    const steps = application.interviewSteps || [];
-    const firstStepId = steps.length > 0 ? steps[0].id : null;
-    setActiveStepId(firstStepId);
-    activeStepIdRef.current = firstStepId;
-    activeStepIndexRef.current = 0;
+      // Reset activeStepId to the first step when opening a different application
+      const steps = application.interviewSteps || [];
+      const firstStepId = steps.length > 0 ? steps[0].id : null;
+      setActiveStepId(firstStepId);
+      activeStepIdRef.current = firstStepId;
+      activeStepIndexRef.current = 0;
 
-    const step = steps.find((s) => s.id === firstStepId);
-    setNotesText(step ? step.notes || '' : '');
+      const step = steps.find((s) => s.id === firstStepId);
+      setNotesText(step ? step.notes || '' : '');
 
-    // Reset Edit/Preview toggles
-    setDossierMode('preview');
-    setNotesMode('edit');
-    setCoverLetterMode('preview');
+      // Reset Edit/Preview toggles
+      setDossierMode('preview');
+      setNotesMode('edit');
+      setCoverLetterMode('preview');
+    }, 0);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [application.id]);
 
   // Keep activeStepId and activeStepIndex synced and prevent accidental deselection (BUG-02)
   useEffect(() => {
-    const steps = application.interviewSteps || [];
-    if (steps.length === 0) {
-      if (activeStepId !== null) {
-        setActiveStepId(null);
-        activeStepIdRef.current = null;
-        activeStepIndexRef.current = 0;
-        setNotesText('');
+    // Synchronisation différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      const steps = application.interviewSteps || [];
+      if (steps.length === 0) {
+        if (activeStepId !== null) {
+          setActiveStepId(null);
+          activeStepIdRef.current = null;
+          activeStepIndexRef.current = 0;
+          setNotesText('');
+        }
+        return;
       }
-      return;
-    }
 
-    const existingStep = steps.find((s) => s.id === activeStepId);
-    if (existingStep) {
-      const idx = steps.findIndex((s) => s.id === activeStepId);
-      if (idx !== -1) activeStepIndexRef.current = idx;
-    } else {
-      const fallbackIdx = Math.min(Math.max(0, activeStepIndexRef.current), steps.length - 1);
-      const recovered = steps[fallbackIdx];
-      if (recovered) {
-        setActiveStepId(recovered.id);
-        activeStepIdRef.current = recovered.id;
-        activeStepIndexRef.current = fallbackIdx;
-        setNotesText(recovered.notes || '');
+      const existingStep = steps.find((s) => s.id === activeStepId);
+      if (existingStep) {
+        const idx = steps.findIndex((s) => s.id === activeStepId);
+        if (idx !== -1) activeStepIndexRef.current = idx;
+      } else {
+        const fallbackIdx = Math.min(Math.max(0, activeStepIndexRef.current), steps.length - 1);
+        const recovered = steps[fallbackIdx];
+        if (recovered) {
+          setActiveStepId(recovered.id);
+          activeStepIdRef.current = recovered.id;
+          activeStepIndexRef.current = fallbackIdx;
+          setNotesText(recovered.notes || '');
+        }
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [application.interviewSteps, activeStepId]);
 
   const handleSelectStep = (stepId: string) => {
@@ -936,7 +955,7 @@ export default function ApplicationDetail({
     if (!newStepTitle.trim()) return;
 
     const createdTitle = newStepTitle.trim();
-    const newStepId = Date.now().toString();
+    const newStepId = createTimestampValue();
     const newStep: InterviewStep = {
       id: newStepId,
       title: createdTitle,

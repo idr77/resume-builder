@@ -77,9 +77,12 @@ export const Toast: React.FC<ToastProps> = ({
   const commitExecutedRef = useRef(false);
   const onDismissRef = useRef(onDismiss);
   const onCommitRef = useRef(toast.onCommit);
-  onDismissRef.current = onDismiss;
-  onCommitRef.current = toast.onCommit;
   const t = getTranslation(lang).toast;
+
+  useEffect(() => {
+    onDismissRef.current = onDismiss;
+    onCommitRef.current = toast.onCommit;
+  }, [onDismiss, toast.onCommit]);
 
   const variant: ToastVariant = toast.variant ?? 'info';
   const role = resolveToastRole(variant);

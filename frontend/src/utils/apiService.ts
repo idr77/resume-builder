@@ -56,6 +56,20 @@ export class VersionConflictError extends Error {
   }
 }
 
+/** Réponse JSON permissive des endpoints API (les champs connus sont typés, le reste reste `unknown`). */
+interface ApiPayload {
+  [key: string]: unknown;
+  error?: string;
+  token: string;
+  email: string;
+  role?: string;
+  code?: string;
+  feature?: string;
+  limit?: number;
+  server?: unknown;
+  response: string;
+}
+
 class ApiService {
   private applicationsSummaryCache: JobApplication[] | null = null;
   private applicationDetailCache = new Map<string, JobApplication>();
@@ -204,13 +218,13 @@ class ApiService {
     return this.serverStripeConfigured;
   }
 
-  private async parseJsonSafe(response: Response): Promise<any> {
+  private async parseJsonSafe(response: Response): Promise<ApiPayload> {
     const text = await response.text();
-    if (!text) return {};
+    if (!text) return {} as ApiPayload;
     try {
-      return JSON.parse(text);
+      return JSON.parse(text) as ApiPayload;
     } catch {
-      return { error: text };
+      return { error: text } as ApiPayload;
     }
   }
 
@@ -221,7 +235,7 @@ class ApiService {
   }
 
   // Auth Methods
-  async login(email: string, password: string): Promise<any> {
+  async login(email: string, password: string): Promise<ApiPayload> {
     const response = await this.apiFetch('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -238,7 +252,7 @@ class ApiService {
     return data;
   }
 
-  async signup(email: string, password: string): Promise<any> {
+  async signup(email: string, password: string): Promise<ApiPayload> {
     const response = await this.apiFetch('/auth/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -309,7 +323,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || `Impossible d'envoyer la demande (HTTP ${response.status})`);
     }
-    return data;
+    return data as unknown as { message: string };
   }
 
   async validateResetToken(token: string): Promise<{ valid: boolean; error?: string }> {
@@ -335,7 +349,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || `Impossible de réinitialiser le mot de passe (HTTP ${response.status})`);
     }
-    return data;
+    return data as unknown as { message: string };
   }
 
   isLoggedIn(): boolean {
@@ -415,7 +429,7 @@ class ApiService {
     return response.ok;
   }
 
-  async syncVersions(localVersions: any[]): Promise<boolean> {
+  async syncVersions(localVersions: unknown[]): Promise<boolean> {
     const response = await this.apiFetch(`/resumes/sync`, {
       method: 'POST',
       headers: this.getHeaders(),
@@ -507,7 +521,7 @@ class ApiService {
     if (!data || typeof data !== 'object' || !('careerTracking' in data)) {
       return null;
     }
-    return ((data as { careerTracking?: CareerTrackingData }).careerTracking ?? null) as
+    return ((data as unknown as { careerTracking?: CareerTrackingData }).careerTracking ?? null) as
       | CareerTrackingData
       | null;
   }
@@ -572,7 +586,7 @@ class ApiService {
       this.handleAuthFailure(response, data.code);
       throw new Error(data.error || 'Impossible de charger les droits du compte');
     }
-    return data as EntitlementsResponse;
+    return data as unknown as EntitlementsResponse;
   }
 
   async createCheckoutSession(billingCycle: BillingCycle): Promise<{ url: string }> {
@@ -590,7 +604,7 @@ class ApiService {
         data.code || 'BILLING_ERROR'
       );
     }
-    return data;
+    return data as unknown as { url: string };
   }
 
   async createPortalSession(): Promise<{ url: string }> {
@@ -607,7 +621,7 @@ class ApiService {
         data.code || 'BILLING_ERROR'
       );
     }
-    return data;
+    return data as unknown as { url: string };
   }
 
   // Admin Management
@@ -621,13 +635,13 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || 'Impossible de charger la liste des utilisateurs');
     }
-    return data as AdminUserRow[];
+    return data as unknown as AdminUserRow[];
   }
 
   async updateAdminUserPlan(
     userId: string,
     payload: { planTier?: 'FREE' | 'PRO'; tokenBalance?: number }
-  ): Promise<any> {
+  ): Promise<ApiPayload> {
     const response = await this.apiFetch(`/admin/users/${encodeURIComponent(userId)}/plan`, {
       method: 'PATCH',
       headers: this.getHeaders(),
@@ -649,7 +663,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || 'Impossible de charger le résumé d’utilisation IA');
     }
-    return data as AdminUsageSummary;
+    return data as unknown as AdminUsageSummary;
   }
 
   async getAdminSettings(): Promise<AdminFreemiumSettings> {
@@ -661,7 +675,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || 'Impossible de charger les réglages Freemium');
     }
-    return data as AdminFreemiumSettings;
+    return data as unknown as AdminFreemiumSettings;
   }
 
   async updateAdminSettings(payload: Partial<AdminFreemiumSettings>): Promise<AdminFreemiumSettings> {
@@ -674,7 +688,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || 'Impossible de sauvegarder les réglages Freemium');
     }
-    return data as AdminFreemiumSettings;
+    return data as unknown as AdminFreemiumSettings;
   }
 
   async resetAdminSettings(): Promise<AdminFreemiumSettings> {
@@ -686,7 +700,7 @@ class ApiService {
     if (!response.ok) {
       throw new Error(data.error || 'Impossible de réinitialiser les réglages Freemium');
     }
-    return data as AdminFreemiumSettings;
+    return data as unknown as AdminFreemiumSettings;
   }
 
   // Proxy LLM Service
@@ -761,7 +775,7 @@ class ApiService {
       this.handleAuthFailure(response, data.code);
       throw new Error(data.error || 'Impossible de créer la conversation');
     }
-    return data;
+    return data as unknown as { id: string; title: string; createdAt: string; updatedAt: string };
   }
 
   async getChatMessages(sessionId: string): Promise<Array<{ id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string }>> {
@@ -791,7 +805,7 @@ class ApiService {
       this.handleAuthFailure(response, data.code);
       throw new Error(data.error || 'Impossible d\'enregistrer le message');
     }
-    return data;
+    return data as unknown as { id: string; sessionId: string; role: 'user' | 'assistant'; content: string; createdAt: string };
   }
 
   async renameChatSession(sessionId: string, title: string): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }> {
@@ -805,7 +819,7 @@ class ApiService {
       this.handleAuthFailure(response, data.code);
       throw new Error(data.error || 'Impossible de renommer la conversation');
     }
-    return data;
+    return data as unknown as { id: string; title: string; createdAt: string; updatedAt: string };
   }
 
   async deleteChatSession(sessionId: string): Promise<void> {
@@ -846,7 +860,7 @@ class ApiService {
       throw new Error(data.error || `Impossible de supprimer le compte (HTTP ${response.status})`);
     }
     this.clearSession();
-    return data;
+    return data as unknown as { message?: string };
   }
 }
 

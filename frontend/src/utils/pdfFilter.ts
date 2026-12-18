@@ -9,6 +9,13 @@ export interface PdfContentSelection {
 }
 
 /**
+ * Indique si le contenu de la lettre de motivation est vide (après trim).
+ */
+export function isCoverLetterEmpty(coverLetter?: string): boolean {
+  return !coverLetter || coverLetter.trim().length === 0;
+}
+
+/**
  * Crée une sélection par défaut incluant tous les éléments du profil.
  */
 export function createDefaultPdfSelection(data: ResumeData): PdfContentSelection {

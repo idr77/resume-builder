@@ -13,6 +13,8 @@ export interface ToastContextValue {
   clearToasts: () => void;
 }
 
+// Fichier de contexte React : le Context et le hook associé sont volontairement colocalisés avec le provider.
+// eslint-disable-next-line react-refresh/only-export-components
 export const ToastContext = createContext<ToastContextValue | null>(null);
 
 export interface ToastProviderProps {
@@ -52,6 +54,8 @@ export interface ScopedToastResult {
  * Hook hybride : utilise le `ToastProvider` global lorsqu'il est présent,
  * ou bascule automatiquement sur une file locale pour les composants rendus isolément (tests).
  */
+// Hook hybride associé au provider exporté dans ce même fichier de contexte.
+// eslint-disable-next-line react-refresh/only-export-components
 export function useScopedToast(): ScopedToastResult {
   const ctx = useContext(ToastContext);
   const local = useToastQueue();

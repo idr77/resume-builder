@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import AIChatWidget from '../../components/Chat/AIChatWidget';
 import MarkdownRenderer from '../../components/Common/MarkdownRenderer';
 import CloudLoginPage from '../../components/Auth/CloudLoginPage';
-import { extractResetTokenFromSearch } from '../../App';
+import { extractResetTokenFromSearch } from '../../utils/appHelpers';
 import { apiService } from '../apiService';
 import { initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';

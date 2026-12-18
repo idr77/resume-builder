@@ -774,7 +774,7 @@ export const sendAiChatMessage = async ({
       if (response && response.trim()) {
         return response.trim();
       }
-    } catch (cloudErr: any) {
+    } catch (cloudErr: unknown) {
       if (cloudErr instanceof BillingApiError) {
         throw cloudErr;
       }

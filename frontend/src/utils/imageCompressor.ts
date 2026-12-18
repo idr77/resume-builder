@@ -57,7 +57,7 @@ export function compressImage(
           // Output compressed JPEG
           const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
           resolve(compressedDataUrl);
-        } catch (err) {
+        } catch {
           // Fallback if canvas is tainted (e.g. cross-origin, though rare for user uploads)
           resolve(src);
         }

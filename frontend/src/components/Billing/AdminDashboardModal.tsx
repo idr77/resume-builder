@@ -88,9 +88,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
       ]);
       setSettings(settingsData);
       setSummary(summaryData);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMessage(
-        err?.message ||
+        (err instanceof Error ? err.message : null) ||
           (isFrench ? 'Impossible de charger la configuration admin.' : 'Failed to load admin config.')
       );
     } finally {
@@ -99,10 +99,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && isAdmin) {
+    if (!(isOpen && isAdmin)) return;
+    // Chargement différé d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
       setStatusMessage(null);
-      loadAdminState();
-    }
+      void loadAdminState();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [isOpen, isAdmin]);
 
   if (!isAdmin) {
@@ -141,9 +144,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           ? 'Réglages sauvegardés et appliqués en direct.'
           : 'Settings saved and applied live.'
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMessage(
-        err?.message || (isFrench ? 'Échec de la sauvegarde.' : 'Failed to save settings.')
+        (err instanceof Error ? err.message : null) || (isFrench ? 'Échec de la sauvegarde.' : 'Failed to save settings.')
       );
     } finally {
       setSaving(false);
@@ -163,9 +166,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
           ? 'Réglages réinitialisés depuis les valeurs par défaut (.env).'
           : 'Settings reset to .env defaults.'
       );
-    } catch (err: any) {
+    } catch (err: unknown) {
       setErrorMessage(
-        err?.message || (isFrench ? 'Échec de réinitialisation.' : 'Reset failed.')
+        (err instanceof Error ? err.message : null) || (isFrench ? 'Échec de réinitialisation.' : 'Reset failed.')
       );
     } finally {
       setSaving(false);
