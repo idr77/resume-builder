@@ -6,6 +6,7 @@ import { ProBadge } from '../Billing/ProBadge';
 import { AppIcon } from '../Common/AppIcon';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { buildProfileValueEstimatePrompt } from '../../utils/aiContextBuilder';
+import { getTranslation } from '../../i18n/translations';
 import { apiService } from '../../utils/apiService';
 import { generateAtsAdviceWithGemini } from '../../utils/geminiApiService';
 import { getActiveApiKey, getSelectedLlmProvider } from '../../utils/llmApiService';
@@ -20,6 +21,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isProAllowed = canUseFeature('salary_estimate');
   const isFrench = resumeData.language !== 'en';
+  const t = getTranslation(isFrench ? 'fr' : 'en').preview.profileValue;
   const hasAtsJob = Boolean(resumeData.targetJobDescription?.trim());
 
   const [isEstimating, setIsEstimating] = useState(false);
@@ -36,11 +38,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
     const apiKey = getActiveApiKey();
     const isCloudConnected = apiService.isLoggedIn();
     if (!isCloudConnected && !apiKey) {
-      setErrorMsg(
-        isFrench
-          ? 'Clé API IA manquante. Configurez-la dans les Paramètres ou connectez-vous au Cloud.'
-          : 'Missing AI API key. Configure it in Settings or sign in to Cloud.'
-      );
+      setErrorMsg(t.missingApiKey);
       setIsExpanded(true);
       return;
     }
@@ -68,11 +66,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
       setEstimateResult(resultText);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      setErrorMsg(
-        isFrench
-          ? `Erreur lors de l'estimation : ${message}`
-          : `Estimation failed: ${message}`
-      );
+      setErrorMsg(t.estimateError.replace('{message}', message));
     } finally {
       setIsEstimating(false);
     }
@@ -86,7 +80,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
             <AppIcon icon={Coins} size={14} />
           </div>
           <span className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate">
-            {isFrench ? 'Estimation de valeur (CDI / TJM)' : 'Profile Value Estimate (Salary / TJM)'}
+            {t.title}
           </span>
           {!isProAllowed && <ProBadge />}
           <span
@@ -96,13 +90,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
                 : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'
             }`}
           >
-            {hasAtsJob
-              ? isFrench
-                ? 'Ajusté selon l’offre ATS'
-                : 'Adjusted to ATS offer'
-              : isFrench
-              ? 'Basé sur le profil CV'
-              : 'Based on CV profile'}
+            {hasAtsJob ? t.adjustedToOffer : t.basedOnProfile}
           </span>
         </div>
 
@@ -119,13 +107,7 @@ export const ProfileValueEstimateCard: React.FC<ProfileValueEstimateCardProps> =
               className={isEstimating ? 'animate-spin' : undefined}
             />
             <span>
-              {isEstimating
-                ? isFrench
-                  ? 'Estimation...'
-                  : 'Estimating...'
-                : isFrench
-                ? 'Estimer avec IA'
-                : 'Estimate with AI'}
+              {isEstimating ? t.estimating : t.estimateWithAi}
             </span>
           </button>
 

@@ -49,6 +49,7 @@ import { useScopedToast } from '../Common/ToastContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { createRandomId } from '../../utils/idHelpers';
+import { getTranslation } from '../../i18n/translations';
 import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
@@ -81,7 +82,7 @@ export default function OptimizationDashboard({
   uiMode = 'advanced',
 }: Props) {
   const lang = data.language;
-  const isFrench = lang === 'fr';
+  const t = getTranslation(lang).preview.optimization;
   const isSimpleMode = uiMode === 'simple';
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [isExtracting, setIsExtracting] = useState(false);
@@ -113,12 +114,12 @@ export default function OptimizationDashboard({
       triggerAdviceCopiedRecently();
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Audit ATS copié dans le presse-papiers' : 'ATS audit copied to clipboard',
+        message: t.auditCopied,
       });
     } catch {
       pushToast({
         variant: 'error',
-        message: isFrench ? 'Impossible de copier l’audit.' : 'Could not copy audit.',
+        message: t.auditCopyFailed,
       });
     }
   };
@@ -136,11 +137,7 @@ export default function OptimizationDashboard({
       const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
-        throw new Error(
-          isFrench
-            ? 'Clé API IA manquante. Veuillez configurer votre clé dans les paramètres ou vous connecter.'
-            : 'Missing AI API Key. Please configure your key in Settings or log in.'
-        );
+        throw new Error(t.missingApiKeyAdvisor);
       }
 
       const matchedApplication = await resolveMatchingApplicationForJob(
@@ -165,10 +162,10 @@ export default function OptimizationDashboard({
       setAiAdvice(response);
       pushToast({
         variant: 'success',
-        message: isFrench ? 'Audit ATS IA généré' : 'AI ATS audit generated',
+        message: t.aiAuditGenerated,
         action: onNavigateWorkflow
           ? {
-              label: isFrench ? 'Éditer le CV' : 'Edit CV',
+              label: t.editCv,
               onClick: () => onNavigateWorkflow('editor'),
             }
           : undefined,
@@ -177,7 +174,7 @@ export default function OptimizationDashboard({
       if (err instanceof BillingApiError) {
         openUpgradeModal('ats_advisor', err.message);
       } else {
-        setAdviceError((err instanceof Error ? err.message : null) || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
+        setAdviceError((err instanceof Error ? err.message : null) || t.genericError);
       }
     } finally {
       setIsGeneratingAdvice(false);
@@ -192,11 +189,7 @@ export default function OptimizationDashboard({
       const apiKey = getActiveApiKey();
 
       if (!apiKey && !isCloudConnected) {
-        setExtractError(
-          lang === 'fr'
-            ? 'Clé API IA manquante. Ajoutez votre clé dans les Paramètres ou connectez-vous au Cloud.'
-            : 'Missing AI API Key. Configure your key in Settings or connect to Cloud.'
-        );
+        setExtractError(t.missingApiKeyExtract);
         return;
       }
 
@@ -231,15 +224,11 @@ export default function OptimizationDashboard({
       triggerKeywordsExtractedRecently();
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? `${cleanedKeywords.length} mot(s)-clé(s) extrait(s)`
-          : `${cleanedKeywords.length} keyword(s) extracted`,
-        description: isFrench
-          ? 'Ajoutez les compétences manquantes ou consultez l’aperçu PDF.'
-          : 'Add missing skills or check your PDF preview.',
+        message: t.keywordsExtracted.replace('{count}', String(cleanedKeywords.length)),
+        description: t.keywordsExtractedDesc,
         action: onNavigateWorkflow
           ? {
-              label: isFrench ? 'Aperçu & Export' : 'Preview & Export',
+              label: t.previewExport,
               onClick: () => onNavigateWorkflow('preview'),
             }
           : undefined,
@@ -265,9 +254,7 @@ export default function OptimizationDashboard({
       });
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? `Titre aligné sur « ${targetTitle} »`
-          : `Job title aligned to "${targetTitle}"`,
+        message: t.titleAligned.replace('{title}', targetTitle),
         onUndo: () => {
           const current = latestDataRef.current;
           onChange({
@@ -300,9 +287,7 @@ export default function OptimizationDashboard({
     });
     pushToast({
       variant: 'success',
-      message: isFrench
-        ? `Compétence « ${cleaned} » ajoutée au CV`
-        : `Skill "${cleaned}" added to CV`,
+      message: t.skillAdded.replace('{skill}', cleaned),
       onUndo: () => {
         const current = latestDataRef.current;
         onChange({
@@ -340,7 +325,7 @@ export default function OptimizationDashboard({
 
   const settingsAction = onOpenSettings
     ? {
-        label: isFrench ? 'Ouvrir les paramètres' : 'Open Settings',
+        label: t.openSettings,
         icon: Settings,
         onClick: onOpenSettings,
       }
@@ -349,23 +334,19 @@ export default function OptimizationDashboard({
   return (
     <div className="space-y-4">
       {/* 1. Full-width Target Job Description Input (above diagnostics) */}
-      <section aria-label={isFrench ? 'Description de poste (Cible)' : 'Target Job Description'} className={`${CARD_CLASS} p-4 sm:p-5`}>
+      <section aria-label={t.targetJobDescription} className={`${CARD_CLASS} p-4 sm:p-5`}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <label
             htmlFor="ats-target-job-description"
             className="text-card-title font-semibold text-ink-primary dark:text-gray-100"
           >
-            {isFrench ? 'Description de poste (Cible)' : 'Target Job Description'}
+            {t.targetJobDescription}
           </label>
           {!isSimpleMode && (
             <span className="text-caption text-ink-muted dark:text-gray-400">
               {hasJobDescription
-                ? isFrench
-                  ? `${data.targetJobDescription!.trim().length} caractères`
-                  : `${data.targetJobDescription!.trim().length} characters`
-                : isFrench
-                ? 'Collez l’annonce complète pour une extraction fiable'
-                : 'Paste the full job posting for accurate extraction'}
+                ? t.charactersCount.replace('{count}', String(data.targetJobDescription!.trim().length))
+                : t.pasteFullPosting}
             </span>
           )}
         </div>
@@ -375,11 +356,7 @@ export default function OptimizationDashboard({
           id="ats-target-job-description"
           rows={6}
           className="w-full min-h-[148px] px-3.5 py-2.5 text-sm leading-relaxed bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 resize-y font-sans transition-colors"
-          placeholder={
-            isFrench
-              ? "Collez ici l'intitulé, les missions et les compétences demandées dans l'offre d'emploi..."
-              : 'Paste the job title, responsibilities, and required skills from the job posting here...'
-          }
+          placeholder={t.jdPlaceholder}
           value={data.targetJobDescription || ''}
           onChange={(e) => {
             if (extractError) setExtractError('');
@@ -389,9 +366,7 @@ export default function OptimizationDashboard({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
           <p className="text-caption text-ink-muted dark:text-gray-400">
-            {isFrench
-              ? 'L’extraction IA identifie les compétences clés et déduplique les synonymes.'
-              : 'AI extraction identifies core skills and deduplicates synonyms.'}
+            {t.extractionHint}
           </p>
 
           <button
@@ -416,17 +391,7 @@ export default function OptimizationDashboard({
               }
             />
             <span>
-              {isExtracting
-                ? isFrench
-                  ? 'Extraction en cours...'
-                  : 'Extracting...'
-                : keywordsExtractedRecently
-                ? isFrench
-                  ? 'Mots-clés extraits'
-                  : 'Keywords extracted'
-                : isFrench
-                ? 'Extraire des mots-clés'
-                : 'Extract Keywords'}
+              {isExtracting ? t.extracting : keywordsExtractedRecently ? t.keywordsExtractedShort : t.extractKeywords}
             </span>
           </button>
         </div>
@@ -441,11 +406,7 @@ export default function OptimizationDashboard({
               <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
               <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
             </span>
-            <span>
-              {isFrench
-                ? 'Analyse sémantique de l’offre et déduplication des compétences...'
-                : 'Analyzing job description and deduplicating core skills...'}
-            </span>
+            <span>{t.analyzingJd}</span>
           </div>
         )}
 
@@ -466,7 +427,7 @@ export default function OptimizationDashboard({
       </section>
 
       {/* 2. ATS Match Score & Skills Breakdown */}
-      <section aria-label={isFrench ? 'Score et compétences ATS' : 'ATS Score & Keywords'} className={`${CARD_CLASS} p-4 sm:p-5`}>
+      <section aria-label={t.atsScoreKeywordsAria} className={`${CARD_CLASS} p-4 sm:p-5`}>
         <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-stretch">
           {/* Score Block */}
           <div className="sm:w-36 shrink-0 flex flex-col items-center justify-center p-4 rounded-[var(--radius-card)] bg-surface-subtle/80 dark:bg-gray-850 border border-border-subtle dark:border-gray-800 text-center">
@@ -482,7 +443,7 @@ export default function OptimizationDashboard({
               />
             </div>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted dark:text-gray-400 mt-2">
-              {isFrench ? 'Score ATS' : 'Match Score'}
+              {t.matchScore}
             </span>
           </div>
 
@@ -493,33 +454,17 @@ export default function OptimizationDashboard({
                 compact
                 icon={FileSearch}
                 lang={lang}
-                title={
-                  !hasJobDescription
-                    ? isFrench
-                      ? 'Aucune offre analysée'
-                      : 'No job offer analyzed yet'
-                    : isFrench
-                    ? 'Prêt pour l’extraction des compétences'
-                    : 'Ready to extract skills'
-                }
-                description={
-                  !hasJobDescription
-                    ? isFrench
-                      ? 'Collez la description de poste ci-dessus puis lancez l’extraction pour calculer votre score ATS.'
-                      : 'Paste the target job description above and run keyword extraction to calculate your ATS score.'
-                    : isFrench
-                    ? 'Cliquez sur « Extraire des mots-clés » ci-dessus pour comparer votre CV à l’offre.'
-                    : 'Click "Extract Keywords" above to compare your CV against this job posting.'
-                }
+                title={!hasJobDescription ? t.noOfferAnalyzed : t.readyToExtract}
+                description={!hasJobDescription ? t.noOfferDesc : t.readyToExtractDesc}
                 action={
                   !hasJobDescription
                     ? {
-                        label: isFrench ? 'Coller une offre' : 'Paste a job offer',
+                        label: t.pasteJobOffer,
                         icon: FileSearch,
                         onClick: () => jdTextareaRef.current?.focus(),
                       }
                     : {
-                        label: isFrench ? 'Extraire des mots-clés' : 'Extract Keywords',
+                        label: t.extractKeywords,
                         icon: Sparkles,
                         onClick: handleExtractKeywords,
                       }
@@ -531,7 +476,7 @@ export default function OptimizationDashboard({
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-semibold text-ink-secondary dark:text-gray-200">
-                      {isFrench ? 'Compétences manquantes (cliquer pour ajouter)' : 'Missing skills (click to add)'}
+                      {t.missingSkills}
                     </span>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 tabular-nums">
                       {result.missingKeywords.length}
@@ -542,9 +487,7 @@ export default function OptimizationDashboard({
                     <div className="inline-flex items-center gap-1.5 text-xs font-medium text-status-success">
                       <AppIcon icon={CheckCircle} size={14} />
                       <span>
-                        {isFrench
-                          ? 'Toutes les compétences clés sont présentes dans votre CV.'
-                          : 'All key skills are covered in your resume.'}
+                        {t.allSkillsCovered}
                       </span>
                     </div>
                   ) : (
@@ -554,7 +497,7 @@ export default function OptimizationDashboard({
                           key={k}
                           type="button"
                           onClick={() => handleAddMissingKeyword(k)}
-                          title={isFrench ? `Ajouter « ${k} » aux compétences` : `Add "${k}" to skills`}
+                          title={t.addSkillTitle.replace('{keyword}', k)}
                           className="btn-press inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-status-danger-subtle/75 hover:bg-status-danger-subtle dark:bg-rose-950/40 dark:hover:bg-rose-950/70 text-status-danger dark:text-rose-300 border border-rose-200/80 dark:border-rose-800/60 cursor-pointer"
                         >
                           <span>{k}</span>
@@ -569,7 +512,7 @@ export default function OptimizationDashboard({
                 <div className="pt-3 border-t border-border-subtle dark:border-gray-800">
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <span className="text-xs font-semibold text-ink-secondary dark:text-gray-200">
-                      {isFrench ? 'Compétences présentes' : 'Matched skills'}
+                      {t.matchedSkills}
                     </span>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-muted dark:text-gray-400 tabular-nums">
                       {result.foundKeywords.length}
@@ -578,7 +521,7 @@ export default function OptimizationDashboard({
 
                   {result.foundKeywords.length === 0 ? (
                     <span className="text-xs text-ink-muted dark:text-gray-400">
-                      {isFrench ? 'Aucune compétence correspondante détectée pour le moment.' : 'No matched skills detected yet.'}
+                      {t.noMatchedSkills}
                     </span>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
@@ -611,7 +554,7 @@ export default function OptimizationDashboard({
         >
           <span className="flex items-center gap-2">
             <AppIcon icon={BadgeCheck} size={16} className="text-accent shrink-0" />
-            <span>{isFrench ? 'Diagnostic ATS détaillé & Conseiller IA' : 'Detailed ATS Audit & AI Advisor'}</span>
+            <span>{t.detailedAudit}</span>
           </span>
           <AppIcon
             icon={ChevronDown}
@@ -629,13 +572,13 @@ export default function OptimizationDashboard({
               <div>
                 <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
                   <AppIcon icon={UserCheck} size={14} className="text-accent shrink-0" />
-                  <span>{isFrench ? 'Intitulé de Poste' : 'Job Title Match'}</span>
+                  <span>{t.jobTitleMatch}</span>
                 </h4>
 
                 <div className="space-y-1.5 my-2.5">
                   <div>
                     <div className="text-[11px] text-ink-muted dark:text-gray-400">
-                      {isFrench ? 'Sur le CV :' : 'On Resume:'}
+                      {t.onResume}
                     </div>
                     <div className="font-semibold text-ink-primary dark:text-gray-100">
                       {data.personalInfo.jobTitle || '-'}
@@ -645,7 +588,7 @@ export default function OptimizationDashboard({
                   {result.titleAnalysis.targetTitle && (
                     <div>
                       <div className="text-[11px] text-ink-muted dark:text-gray-400">
-                        {isFrench ? "Sur l'offre :" : 'On Offer:'}
+                        {t.onOffer}
                       </div>
                       <div className="font-semibold text-accent">{result.titleAnalysis.targetTitle}</div>
                     </div>
@@ -671,7 +614,7 @@ export default function OptimizationDashboard({
                   className="btn-press mt-3 w-full py-1.5 px-3 inline-flex items-center justify-center gap-1.5 bg-accent hover:bg-accent-hover text-accent-foreground rounded-[var(--radius-control)] text-[11px] font-semibold cursor-pointer"
                 >
                   <AppIcon icon={Zap} size={12} />
-                  <span>{isFrench ? 'Adapter le titre du CV' : 'Align Job Title'}</span>
+                  <span>{t.alignJobTitle}</span>
                 </button>
               )}
             </div>
@@ -681,12 +624,12 @@ export default function OptimizationDashboard({
               <div>
                 <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
                   <AppIcon icon={ShieldAlert} size={14} className="text-accent shrink-0" />
-                  <span>{isFrench ? 'Audit Coordonnées' : 'Contact Audit'}</span>
+                  <span>{t.contactAudit}</span>
                 </h4>
 
                 <div className="flex justify-between items-center my-2">
                   <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
-                    {isFrench ? 'Complétude :' : 'Completeness:'}
+                    {t.completeness}
                   </span>
                   <span className="font-semibold text-accent tabular-nums">{result.contactAnalysis.score}/100</span>
                 </div>
@@ -710,7 +653,7 @@ export default function OptimizationDashboard({
                     )}
                   </div>
                   <div className="flex items-center justify-between text-ink-secondary dark:text-gray-300">
-                    <span>{isFrench ? 'Téléphone' : 'Phone'}</span>
+                    <span>{t.phone}</span>
                     {result.contactAnalysis.hasPhone ? (
                       <AppIcon icon={Check} size={13} className="text-status-success" />
                     ) : (
@@ -723,7 +666,7 @@ export default function OptimizationDashboard({
                       <AppIcon icon={Check} size={13} className="text-status-success" />
                     ) : (
                       <span className="text-ink-muted dark:text-gray-500">
-                        {isFrench ? 'Optionnel' : 'Optional'}
+                        {t.optional}
                       </span>
                     )}
                   </div>
@@ -733,7 +676,7 @@ export default function OptimizationDashboard({
                       <AppIcon icon={Check} size={13} className="text-status-success" />
                     ) : (
                       <span className="text-ink-muted dark:text-gray-500">
-                        {isFrench ? 'Optionnel' : 'Optional'}
+                        {t.optional}
                       </span>
                     )}
                   </div>
@@ -743,7 +686,7 @@ export default function OptimizationDashboard({
               {result.contactAnalysis.missingCrucial.length > 0 && (
                 <div className="mt-3 p-2 text-[11px] text-status-danger dark:text-rose-300 font-medium bg-status-danger-subtle/75 dark:bg-rose-950/40 rounded-[var(--radius-control)] border border-rose-200/80 dark:border-rose-800/60 flex items-center justify-center gap-1.5">
                   <AppIcon icon={AlertTriangle} size={12} className="shrink-0" />
-                  <span>{isFrench ? 'Coordonnées critiques manquantes' : 'Missing critical details'}</span>
+                  <span>{t.missingCriticalDetails}</span>
                 </div>
               )}
             </div>
@@ -753,12 +696,12 @@ export default function OptimizationDashboard({
               <div>
                 <h4 className="font-semibold text-ink-primary dark:text-gray-100 mb-2 flex items-center gap-1.5">
                   <AppIcon icon={Sparkles} size={14} className="text-accent shrink-0" />
-                  <span>{isFrench ? "Verbes d'Action" : 'Action Verbs'}</span>
+                  <span>{t.actionVerbs}</span>
                 </h4>
 
                 <div className="flex justify-between items-center my-2">
                   <span className="text-[11px] font-medium text-ink-muted dark:text-gray-400">
-                    {isFrench ? 'Verbes détectés :' : 'Verbs found:'}
+                    {t.verbsFound}
                   </span>
                   <span className="font-semibold text-accent tabular-nums">{result.actionVerbsAnalysis.count}</span>
                 </div>
@@ -775,7 +718,7 @@ export default function OptimizationDashboard({
                 <div className="max-h-16 overflow-y-auto pr-1 flex flex-wrap gap-1 mb-2">
                   {result.actionVerbsAnalysis.foundVerbs.length === 0 ? (
                     <span className="text-[11px] italic text-ink-muted dark:text-gray-500">
-                      {isFrench ? 'Aucun verbe détecté.' : 'No verbs detected.'}
+                      {t.noVerbs}
                     </span>
                   ) : (
                     result.actionVerbsAnalysis.foundVerbs.map((v) => (
@@ -800,7 +743,7 @@ export default function OptimizationDashboard({
               <div className="flex justify-between items-center flex-wrap gap-2">
                 <h4 className="font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2 text-xs">
                   <AppIcon icon={Sparkles} size={15} className="text-accent shrink-0" />
-                  <span>{isFrench ? 'Conseiller ATS Intelligent (IA)' : 'Intelligent ATS AI Advisor'}</span>
+                  <span>{t.aiAdvisor}</span>
                 </h4>
 
                 <div className="flex items-center gap-2">
@@ -816,13 +759,7 @@ export default function OptimizationDashboard({
                         className={adviceCopiedRecently ? 'text-status-success anim-check-pop' : undefined}
                       />
                       <span>
-                        {adviceCopiedRecently
-                          ? isFrench
-                            ? 'Copié'
-                            : 'Copied'
-                          : isFrench
-                          ? 'Copier'
-                          : 'Copy'}
+                        {adviceCopiedRecently ? t.copied : t.copy}
                       </span>
                     </button>
                   )}
@@ -839,13 +776,7 @@ export default function OptimizationDashboard({
                       className={isGeneratingAdvice ? 'animate-spin' : undefined}
                     />
                     <span>
-                      {isGeneratingAdvice
-                        ? isFrench
-                          ? 'Analyse en cours...'
-                          : 'Analyzing...'
-                        : isFrench
-                        ? "Générer l'audit d'adéquation IA"
-                        : 'Generate AI Match Audit'}
+                      {isGeneratingAdvice ? t.analyzing : t.generateMatchAudit}
                     </span>
                     {!canUseFeature('ats_advisor') && <ProBadge className="ml-0.5" />}
                   </button>
@@ -876,11 +807,7 @@ export default function OptimizationDashboard({
                       <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '150ms' }} />
                       <span className="w-1.5 h-1.5 rounded-full bg-accent anim-ai-dot" style={{ animationDelay: '300ms' }} />
                     </span>
-                    <span>
-                      {isFrench
-                        ? "Audit ATS approfondi de votre CV face à l'offre en cours..."
-                        : 'Running deep ATS match audit against the target posting...'}
-                    </span>
+                    <span>{t.deepAuditRunning}</span>
                   </div>
                   <div className="space-y-2 opacity-60" aria-hidden="true">
                     <div className="h-2.5 w-3/4 rounded-full bg-surface-muted dark:bg-gray-800" />
@@ -897,29 +824,17 @@ export default function OptimizationDashboard({
                   compact
                   icon={Sparkles}
                   lang={lang}
-                  title={
-                    isFrench
-                      ? 'Aucun audit d’adéquation généré'
-                      : 'No AI match audit generated yet'
-                  }
-                  description={
-                    hasJobDescription
-                      ? isFrench
-                        ? 'Lancez l’audit IA pour obtenir des ajouts de mots-clés et des reformulations ciblées.'
-                        : 'Run the AI audit to get tailored keyword additions and bullet-point rewrites.'
-                      : isFrench
-                      ? 'Collez d’abord la description du poste ci-dessus pour débloquer l’audit IA personnalisé.'
-                      : 'Paste the target job description above first to unlock a personalized AI audit.'
-                  }
+                  title={t.noAiAudit}
+                  description={hasJobDescription ? t.noAiAuditDescWithJob : t.noAiAuditDescNoJob}
                   action={
                     hasJobDescription
                       ? {
-                          label: isFrench ? "Générer l'audit IA" : 'Generate AI Audit',
+                          label: t.generateAiAudit,
                           icon: Sparkles,
                           onClick: handleGenerateAiAdvice,
                         }
                       : {
-                          label: isFrench ? 'Coller une offre' : 'Paste a job offer',
+                          label: t.pasteJobOffer,
                           icon: FileSearch,
                           onClick: () => jdTextareaRef.current?.focus(),
                         }
@@ -942,7 +857,7 @@ export default function OptimizationDashboard({
           <div className="flex items-center gap-2.5 min-w-0">
             <AppIcon icon={FileText} size={16} className="text-accent shrink-0" />
             <span className="text-sm font-semibold text-ink dark:text-gray-100">
-              {isFrench ? 'Lettre de Motivation (adaptée à cette offre)' : 'Cover Letter (tailored to this job)'}
+              {t.coverLetterTailored}
             </span>
           </div>
           <AppIcon
@@ -968,7 +883,7 @@ export default function OptimizationDashboard({
                   }`}
                 >
                   <AppIcon icon={Pencil} size={12} />
-                  <span>{isFrench ? 'Modifier' : 'Edit'}</span>
+                  <span>{t.edit}</span>
                 </button>
                 <button
                   type="button"
@@ -980,7 +895,7 @@ export default function OptimizationDashboard({
                   }`}
                 >
                   <AppIcon icon={Eye} size={12} />
-                  <span>{isFrench ? 'Aperçu' : 'Preview'}</span>
+                  <span>{t.preview}</span>
                 </button>
               </div>
 
@@ -1000,9 +915,7 @@ export default function OptimizationDashboard({
                     if (!apiKey && !isCloudConnected) {
                       pushToast({
                         variant: 'warning',
-                        message: isFrench
-                          ? 'Veuillez configurer votre clé API IA dans les paramètres.'
-                          : 'Please configure your AI API key in Settings.',
+                        message: t.configureApiKeyWarning,
                       });
                       return;
                     }
@@ -1057,10 +970,10 @@ export default function OptimizationDashboard({
                     triggerCoverLetterGeneratedRecently();
                     pushToast({
                       variant: 'success',
-                      message: isFrench ? 'Lettre de motivation générée' : 'Cover letter generated',
+                      message: t.coverLetterGenerated,
                       action: onNavigateWorkflow
                         ? {
-                            label: isFrench ? 'Aperçu PDF' : 'PDF Preview',
+                            label: t.pdfPreview,
                             onClick: () => onNavigateWorkflow('preview'),
                           }
                         : undefined,
@@ -1071,9 +984,7 @@ export default function OptimizationDashboard({
                     } else {
                       pushToast({
                         variant: 'error',
-                        message: isFrench
-                          ? 'Erreur lors de la génération de la lettre.'
-                          : 'Error generating cover letter.',
+                        message: t.coverLetterError,
                       });
                     }
                   } finally {
@@ -1088,17 +999,7 @@ export default function OptimizationDashboard({
                   className={isGeneratingCoverLetter ? 'animate-spin' : undefined}
                 />
                 <span>
-                  {isGeneratingCoverLetter
-                    ? isFrench
-                      ? 'Rédaction IA...'
-                      : 'Drafting with AI...'
-                    : coverLetterGeneratedRecently
-                    ? isFrench
-                      ? 'Lettre générée'
-                      : 'Cover letter generated'
-                    : isFrench
-                    ? 'Générer avec IA'
-                    : 'Generate with AI'}
+                  {isGeneratingCoverLetter ? t.draftingWithAi : coverLetterGeneratedRecently ? t.coverLetterGeneratedShort : t.generateWithAi}
                 </span>
               </button>
             </div>
@@ -1109,11 +1010,7 @@ export default function OptimizationDashboard({
                 onChange={(e) => onChange({ ...data, coverLetter: e.target.value })}
                 rows={10}
                 className="w-full px-3 py-2.5 text-sm bg-white dark:bg-gray-850 text-gray-900 dark:text-gray-100 border border-border-subtle dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:ring-2 focus:ring-accent/40 font-sans resize-y"
-                placeholder={
-                  isFrench
-                    ? 'Votre lettre de motivation adaptée à cette offre apparaîtra ici...'
-                    : 'Your cover letter tailored to this job will appear here...'
-                }
+                placeholder={t.coverLetterPlaceholder}
               />
             ) : (
               <div className="p-3.5 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/40 dark:bg-gray-850/60 min-h-[220px]">
@@ -1121,7 +1018,7 @@ export default function OptimizationDashboard({
                   <MarkdownRenderer content={data.coverLetter} />
                 ) : (
                   <span className="text-ink-muted dark:text-gray-500 italic text-xs">
-                    {isFrench ? 'Aucune lettre de motivation rédigée.' : 'No cover letter written.'}
+                    {t.noCoverLetter}
                   </span>
                 )}
               </div>

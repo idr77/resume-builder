@@ -25,6 +25,7 @@ import { useScopedToast } from '../Common/ToastContext';
 import { useAnimatedPresence, useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { ProfileValueEstimateCard } from './ProfileValueEstimateCard';
 import { useEntitlements } from '../Billing/EntitlementsContext';
+import { getTranslation } from '../../i18n/translations';
 import { ProBadge } from '../Billing/ProBadge';
 import {
   createDefaultPdfSelection,
@@ -66,7 +67,7 @@ export default function PdfStudio({
   onGoToCoverLetterEditor,
   onNavigateWorkflow,
 }: PdfStudioProps) {
-  const isFrench = resumeData.language === 'fr';
+  const t = getTranslation(resumeData.language).pdfStudio.studio;
   const stylePopoverContainerRef = useRef<HTMLDivElement | null>(null);
   const coverLetterIsEmpty = isCoverLetterEmpty(resumeData.coverLetter);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
@@ -80,17 +81,10 @@ export default function PdfStudio({
     triggerDownloadedRecently();
     pushToast({
       variant: 'success',
-      message:
-        previewTab === 'cv'
-          ? isFrench
-            ? 'PDF du CV téléchargé'
-            : 'CV PDF downloaded'
-          : isFrench
-          ? 'PDF de la lettre téléchargé'
-          : 'Cover letter PDF downloaded',
+      message: previewTab === 'cv' ? t.cvDownloaded : t.coverLetterDownloaded,
       action: onNavigateWorkflow
         ? {
-            label: isFrench ? 'Suivre une candidature' : 'Track application',
+            label: t.trackApplication,
             onClick: () => onNavigateWorkflow('tracker'),
           }
         : undefined,
@@ -178,7 +172,7 @@ export default function PdfStudio({
             <div
               className="inline-flex items-center gap-0.5 bg-surface-subtle dark:bg-gray-850 border border-border-subtle dark:border-gray-800 p-0.5 rounded-[var(--radius-control)]"
               role="tablist"
-              aria-label={isFrench ? 'Document à prévisualiser' : 'Document preview'}
+              aria-label={t.documentPreview}
             >
               <button
                 type="button"
@@ -195,7 +189,7 @@ export default function PdfStudio({
                 }`}
               >
                 <AppIcon icon={FileText} size={13} className="shrink-0" />
-                <span>{isFrench ? 'Mon CV' : 'My CV'}</span>
+                <span>{t.myCv}</span>
               </button>
               <button
                 type="button"
@@ -216,7 +210,7 @@ export default function PdfStudio({
                 }`}
               >
                 <AppIcon icon={Briefcase} size={13} className="shrink-0" />
-                <span>{isFrench ? 'Dossier (DC)' : 'Skills Dossier'}</span>
+                <span>{t.skillsDossierTab}</span>
                 {!isDcProAllowed && <ProBadge />}
               </button>
               <button
@@ -231,7 +225,7 @@ export default function PdfStudio({
                 }`}
               >
                 <AppIcon icon={Mail} size={13} className="shrink-0" />
-                <span>{isFrench ? 'Lettre' : 'Cover Letter'}</span>
+                <span>{t.coverLetterTab}</span>
               </button>
             </div>
 
@@ -247,7 +241,7 @@ export default function PdfStudio({
                 }`}
               >
                 <AppIcon icon={Filter} size={13} className="shrink-0" />
-                <span>{isFrench ? 'Contenu' : 'Content'}</span>
+                <span>{t.content}</span>
               </button>
             )}
 
@@ -262,11 +256,7 @@ export default function PdfStudio({
                     ? 'bg-accent-subtle text-accent border-accent-border'
                     : 'bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800'
                 }`}
-                title={
-                  isFrench
-                    ? 'Ajuster les styles, couleurs et modèles'
-                    : 'Adjust styles and templates'
-                }
+                title={t.adjustStyles}
               >
                 <AppIcon icon={Palette} size={13} className="text-accent shrink-0" />
                 <span>Style &amp; Design</span>
@@ -283,7 +273,7 @@ export default function PdfStudio({
             {isGeneratingPreview && (
               <span className="anim-section-enter inline-flex items-center gap-1.5 text-[11px] text-accent bg-accent-subtle px-2.5 py-0.5 rounded-full font-medium border border-accent-border">
                 <AppIcon icon={Loader2} size={11} className="animate-spin shrink-0" />
-                <span>{isFrench ? 'Mise à jour...' : 'Syncing...'}</span>
+                <span>{t.syncing}</span>
               </span>
             )}
 
@@ -301,9 +291,9 @@ export default function PdfStudio({
                 {cvSaveStatus === 'saved' && <AppIcon icon={Check} size={11} className="anim-check-pop" />}
                 {cvSaveStatus === 'error' && <AppIcon icon={AlertCircle} size={11} />}
                 <span>
-                  {cvSaveStatus === 'saving' && (isFrench ? 'Enregistrement...' : 'Saving...')}
-                  {cvSaveStatus === 'saved' && (isFrench ? 'Enregistré' : 'Saved')}
-                  {cvSaveStatus === 'error' && (isFrench ? 'Erreur' : 'Error')}
+                  {cvSaveStatus === 'saving' && t.saving}
+                  {cvSaveStatus === 'saved' && t.saved}
+                  {cvSaveStatus === 'error' && t.error}
                 </span>
               </span>
             )}
@@ -340,9 +330,7 @@ export default function PdfStudio({
                   {loading
                     ? generatingPdfLabel
                     : downloadedRecently
-                    ? isFrench
-                      ? 'Téléchargé'
-                      : 'Downloaded'
+                    ? t.downloaded
                     : downloadPdfLabel}
                 </span>
               </>
@@ -354,9 +342,7 @@ export default function PdfStudio({
           <div className="px-4 py-3 border-b border-border-subtle dark:border-gray-800 bg-surface-card dark:bg-gray-900 space-y-2.5 text-xs">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <span className="font-semibold text-ink dark:text-gray-100">
-                {isFrench
-                  ? 'Sélection du contenu à inclure dans le PDF'
-                  : 'Select content to include in PDF'}
+                {t.selectContent}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -364,7 +350,7 @@ export default function PdfStudio({
                   onClick={() => setContentSelection(createDefaultPdfSelection(resumeData))}
                   className="text-accent hover:underline font-medium"
                 >
-                  {isFrench ? 'Tout sélectionner' : 'Select all'}
+                  {t.selectAll}
                 </button>
                 <span className="text-ink-muted">·</span>
                 <button
@@ -374,7 +360,7 @@ export default function PdfStudio({
                   }
                   className="text-ink-muted dark:text-gray-400 hover:underline"
                 >
-                  {isFrench ? 'Tout désélectionner' : 'Deselect all'}
+                  {t.deselectAll}
                 </button>
               </div>
             </div>
@@ -383,7 +369,7 @@ export default function PdfStudio({
               {/* Experiences */}
               <div className="space-y-1">
                 <div className="font-medium text-ink-secondary dark:text-gray-300">
-                  {isFrench ? 'Expériences' : 'Experience'} ({contentSelection.experienceIds.length}/
+                  {t.experiences} ({contentSelection.experienceIds.length}/
                   {resumeData.experience.length})
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
@@ -414,7 +400,7 @@ export default function PdfStudio({
               {/* Projects */}
               <div className="space-y-1">
                 <div className="font-medium text-ink-secondary dark:text-gray-300">
-                  {isFrench ? 'Projets' : 'Projects'} ({contentSelection.projectIds.length}/
+                  {t.projects} ({contentSelection.projectIds.length}/
                   {(resumeData.projects || []).length})
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
@@ -445,7 +431,7 @@ export default function PdfStudio({
               {/* Education */}
               <div className="space-y-1">
                 <div className="font-medium text-ink-secondary dark:text-gray-300">
-                  {isFrench ? 'Formations' : 'Education'} ({contentSelection.educationIds.length}/
+                  {t.education} ({contentSelection.educationIds.length}/
                   {resumeData.education.length})
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
@@ -511,22 +497,12 @@ export default function PdfStudio({
               icon={Mail}
               lang={resumeData.language}
               className="max-w-md w-full"
-              title={
-                isFrench
-                  ? 'Aucune lettre de motivation rédigée'
-                  : 'No cover letter written yet'
-              }
-              description={
-                isFrench
-                  ? 'Rédigez ou générez votre lettre avec l’IA depuis la section Lettre de Motivation de l’éditeur pour visualiser son PDF ici.'
-                  : 'Write or generate your cover letter with AI in the Cover Letter section of the editor to preview its PDF here.'
-              }
+              title={t.noCoverLetterTitle}
+              description={t.noCoverLetterDescription}
               action={
                 onGoToCoverLetterEditor
                   ? {
-                      label: isFrench
-                        ? 'Aller à la section Lettre de Motivation'
-                        : 'Go to Cover Letter section',
+                      label: t.goToCoverLetter,
                       onClick: onGoToCoverLetterEditor,
                       icon: PenLine,
                     }

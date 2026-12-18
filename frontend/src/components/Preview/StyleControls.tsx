@@ -2,6 +2,7 @@ import { Palette, Layout, Type, X, Lock } from 'lucide-react';
 import type { ResumeStyleSettings } from '../../types/resume';
 import { AppIcon } from '../Common/AppIcon';
 import { useEntitlements } from '../Billing/EntitlementsContext';
+import { getTranslation } from '../../i18n/translations';
 
 interface Props {
   settings: ResumeStyleSettings;
@@ -32,7 +33,7 @@ export default function StyleControls({
   onClose,
   className = '',
 }: Props) {
-  const isFrench = language === 'fr';
+  const t = getTranslation(language).pdfStudio.styleControls;
   const { canUseTemplate, canUseColor, openUpgradeModal } = useEntitlements();
 
   const updateSetting = <K extends keyof ResumeStyleSettings>(
@@ -56,7 +57,7 @@ export default function StyleControls({
   return (
     <div
       role="region"
-      aria-label={isFrench ? 'Style et design du PDF' : 'PDF Style and Design'}
+      aria-label={t.regionLabel}
       data-component="style-controls-popover"
       className={`bg-surface-card dark:bg-gray-900 border border-border-subtle dark:border-gray-800 rounded-[var(--radius-card)] shadow-[var(--shadow-popover)] p-4 text-ink-primary dark:text-gray-100 transition-colors ${className}`.trim()}
     >
@@ -64,14 +65,14 @@ export default function StyleControls({
         <div className="flex items-center gap-2">
           <AppIcon icon={Palette} size={15} className="text-accent shrink-0" />
           <span className="text-xs font-semibold text-ink-primary dark:text-gray-100">
-            {isFrench ? 'Apparence du PDF' : 'PDF Appearance'}
+            {t.title}
           </span>
         </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label={isFrench ? 'Fermer les options de style' : 'Close style options'}
+            aria-label={t.close}
             className="btn-press h-6 w-6 inline-flex items-center justify-center rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-100 hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer"
           >
             <AppIcon icon={X} size={14} />
@@ -87,7 +88,7 @@ export default function StyleControls({
             className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
           >
             <AppIcon icon={Layout} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-            <span>{isFrench ? 'Modèle' : 'Template'}</span>
+            <span>{t.template}</span>
           </label>
           <select
             id="pdf-style-template"
@@ -97,7 +98,7 @@ export default function StyleControls({
             }
             className={SELECT_CLASS}
           >
-            <option value="classic">{isFrench ? 'Classic (Gratuit)' : 'Classic (Free)'}</option>
+            <option value="classic">{t.classicFree}</option>
             <option value="modern">
               {canUseTemplate('modern') ? 'Modern' : 'Modern (Pro)'}
             </option>
@@ -111,7 +112,7 @@ export default function StyleControls({
         <div className="space-y-1.5">
           <span className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300">
             <AppIcon icon={Palette} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-            <span>{isFrench ? "Couleur d'accent" : 'Accent color'}</span>
+            <span>{t.accentColor}</span>
           </span>
           <div className="flex items-center gap-2 h-8 px-2.5 rounded-[var(--radius-control)] bg-surface-subtle/70 dark:bg-gray-850 border border-border-subtle dark:border-gray-800">
             {(Object.keys(colorMap) as Array<keyof typeof colorMap>).map((col) => {
@@ -147,7 +148,7 @@ export default function StyleControls({
             className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
           >
             <AppIcon icon={Type} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-            <span>{isFrench ? 'Police' : 'Font'}</span>
+            <span>{t.font}</span>
           </label>
           <select
             id="pdf-style-font"
@@ -170,7 +171,7 @@ export default function StyleControls({
             className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary dark:text-gray-300"
           >
             <AppIcon icon={Type} size={13} className="text-ink-muted dark:text-gray-400 shrink-0" />
-            <span>{isFrench ? 'Taille du texte' : 'Font size'}</span>
+            <span>{t.fontSize}</span>
           </label>
           <select
             id="pdf-style-size"
@@ -180,9 +181,9 @@ export default function StyleControls({
             }
             className={SELECT_CLASS}
           >
-            <option value="small">{isFrench ? 'Petit' : 'Small'}</option>
-            <option value="medium">{isFrench ? 'Moyen' : 'Medium'}</option>
-            <option value="large">{isFrench ? 'Grand' : 'Large'}</option>
+            <option value="small">{t.small}</option>
+            <option value="medium">{t.medium}</option>
+            <option value="large">{t.large}</option>
           </select>
         </div>
       </div>

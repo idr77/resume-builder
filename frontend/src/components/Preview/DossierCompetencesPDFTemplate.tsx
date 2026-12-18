@@ -1,6 +1,7 @@
 import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { ResumeData } from '../../types/resume';
 import { parseTechnicalEnvironmentTags } from '../../utils/dossierMarkdownParser';
+import { getTranslation } from '../../i18n/translations';
 
 const THEME_COLORS: Record<string, string> = {
   slate: '#334155',
@@ -132,7 +133,7 @@ interface Props {
 }
 
 export default function DossierCompetencesPDFTemplate({ data }: Props) {
-  const isFrench = data.language === 'fr';
+  const t = getTranslation(data.language).preview.dossier;
   const accent = THEME_COLORS[data.styleSettings?.themeColor || 'slate'] || THEME_COLORS.slate;
   const tagPalette = THEME_TAG_PALETTES[data.styleSettings?.themeColor || 'slate'] || THEME_TAG_PALETTES.slate;
   const fontFamily = data.styleSettings?.fontFamily || 'Helvetica';
@@ -143,7 +144,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: accent }]}>
           <Text style={styles.docLabel}>
-            {isFrench ? 'Dossier de compétences' : 'Skills Dossier'}
+            {t.docLabel}
           </Text>
           <Text style={[styles.name, { color: accent }]}>{data.personalInfo.fullName}</Text>
           <Text style={styles.jobTitle}>
@@ -163,7 +164,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.summary ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Profil' : 'Profile'}
+              {t.profile}
             </Text>
             <Text style={styles.paragraph}>{data.summary}</Text>
           </View>
@@ -173,7 +174,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {(data.dossierSkills && data.dossierSkills.length > 0) || data.skills.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Compétences & Outils' : 'Skills & Tools'}
+              {t.skillsTools}
             </Text>
             <View style={styles.tagsContainer}>
               {(data.dossierSkills && data.dossierSkills.length > 0
@@ -195,7 +196,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.functionalSkills && data.functionalSkills.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Compétences fonctionnelles' : 'Functional Skills'}
+              {t.functionalSkills}
             </Text>
             <View style={styles.tagsContainer}>
               {data.functionalSkills.map((fs, idx) => (
@@ -214,7 +215,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.experience.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Expériences professionnelles' : 'Professional Experience'}
+              {t.professionalExperience}
             </Text>
             {data.experience.map((exp) => (
               <View key={exp.id} style={styles.itemBlock}>
@@ -223,7 +224,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                     {exp.company} — {exp.role}
                   </Text>
                   <Text style={styles.itemDate}>
-                    {exp.startDate} – {exp.current ? (isFrench ? 'Présent' : 'Present') : exp.endDate}
+                    {exp.startDate} – {exp.current ? t.present : exp.endDate}
                   </Text>
                 </View>
                 {exp.location ? <Text style={styles.itemSub}>{exp.location}</Text> : null}
@@ -241,7 +242,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                 {exp.technicalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text style={styles.envLabel}>
-                      {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
+                      {t.toolsEnvironment}
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
                       {parseTechnicalEnvironmentTags(exp.technicalEnvironment).map((tag, tIdx) => (
@@ -256,7 +257,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text>
                       <Text style={styles.envLabel}>
-                        {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
+                        {t.functionalContext}
                       </Text>
                       {exp.functionalEnvironment}
                     </Text>
@@ -292,7 +293,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                         {mission.technicalEnvironment ? (
                           <View style={[styles.envBox, { borderLeftColor: accent }]}>
                             <Text style={styles.envLabel}>
-                              {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
+                              {t.toolsEnvironment}
                             </Text>
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
                               {parseTechnicalEnvironmentTags(mission.technicalEnvironment).map((tag, tIdx) => (
@@ -307,7 +308,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                           <View style={[styles.envBox, { borderLeftColor: accent }]}>
                             <Text>
                               <Text style={styles.envLabel}>
-                                {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
+                                {t.functionalContext}
                               </Text>
                               {mission.functionalEnvironment}
                             </Text>
@@ -326,7 +327,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.projects && data.projects.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Projets' : 'Projects'}
+              {t.projects}
             </Text>
             {data.projects.map((proj) => (
               <View key={proj.id} style={styles.itemBlock}>
@@ -338,7 +339,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                 {proj.technicalEnvironment ? (
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text style={styles.envLabel}>
-                      {isFrench ? 'Outils & Environnement :' : 'Tools & Environment:'}
+                      {t.toolsEnvironment}
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 }}>
                       {parseTechnicalEnvironmentTags(proj.technicalEnvironment).map((tag, tIdx) => (
@@ -353,7 +354,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
                   <View style={[styles.envBox, { borderLeftColor: accent }]}>
                     <Text>
                       <Text style={styles.envLabel}>
-                        {isFrench ? 'Contexte fonctionnel : ' : 'Functional context: '}
+                        {t.functionalContext}
                       </Text>
                       {proj.functionalEnvironment}
                     </Text>
@@ -368,7 +369,7 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.education.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Formations' : 'Education'}
+              {t.education}
             </Text>
             {data.education.map((edu) => (
               <View key={edu.id} style={styles.itemBlock}>
@@ -390,11 +391,11 @@ export default function DossierCompetencesPDFTemplate({ data }: Props) {
         {data.resumeLanguages.length > 0 ? (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: accent }]}>
-              {isFrench ? 'Langues' : 'Languages'}
+              {t.languages}
             </Text>
             <Text style={styles.tagList}>
               {data.resumeLanguages
-                .map((l) => `${l.name} (${l.level === 3 ? (isFrench ? 'Courant' : 'Fluent') : l.level === 2 ? (isFrench ? 'Intermédiaire' : 'Intermediate') : (isFrench ? 'Notions' : 'Basic')})`)
+                .map((l) => `${l.name} (${l.level === 3 ? t.levelFluent : l.level === 2 ? t.levelIntermediate : t.levelBasic})`)
                 .join(' • ')}
             </Text>
           </View>
