@@ -87,18 +87,17 @@ export default function PdfStudio({
     if (exportingFormat) return;
     setExportingFormat(format);
     try {
-      const source = filteredDebouncedData;
-      // Copie défensive : les builders d'export ne reçoivent jamais les objets mémoïsés du rendu.
-      const data: ResumeData = {
-        ...source,
-        personalInfo: { ...source.personalInfo },
-        experience: source.experience.map((e) => ({ ...e })),
-        education: source.education.map((e) => ({ ...e })),
-        skills: source.skills.map((s) => ({ ...s })),
-        resumeLanguages: source.resumeLanguages.map((l) => ({ ...l })),
-        interests: source.interests.map((i) => ({ ...i })),
-        projects: (source.projects ?? []).map((p) => ({ ...p })),
+      // Recalcule une sélection fraîche depuis les props/état pour ne pas capturer
+      // les valeurs mémoïsées du rendu dans le handler (React Compiler).
+      const expIds = new Set(resumeData.experience.map((e) => e.id));
+      const projIds = new Set((resumeData.projects ?? []).map((p) => p.id));
+      const eduIds = new Set(resumeData.education.map((ed) => ed.id));
+      const freshSelection: PdfContentSelection = {
+        experienceIds: rawContentSelection.experienceIds.filter((id) => expIds.has(id)),
+        projectIds: rawContentSelection.projectIds.filter((id) => projIds.has(id)),
+        educationIds: rawContentSelection.educationIds.filter((id) => eduIds.has(id)),
       };
+      const data = filterResumeDataForPdf(debouncedResumeData, freshSelection);
       const fileName = format === 'docx' ? buildResumeExportFileName(data, 'docx') : buildResumeTxtFileName(data);
       const blob =
         format === 'docx'
