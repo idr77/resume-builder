@@ -105,6 +105,11 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     * **En-têtes de sécurité** Nginx/Vercel : `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` et CSP compatible `@react-pdf`/`pdfjs` (`blob:`, `'wasm-unsafe-eval'`) et appels BYOK `https:`.
     * **Validation des entrées d'auth** (`@NotBlank`, `@Email`, `@Size(min=8,max=200)` sur inscription/connexion/mot de passe oublié/réinitialisation) avec réponse d'erreur uniforme `{"error": "..."}` (`GlobalExceptionHandler`).
     * **Inscription :** un email déjà utilisé renvoie `400` (« Cet email est déjà utilisé. ») sans auto-connexion ; l'utilisateur doit se connecter via `/login`. Indication et contrainte de 8 caractères minimum affichées dans les formulaires d'inscription et de nouveau mot de passe (FR/EN, dark mode).
+  * **Session robuste & renouvellement silencieux (Lot 2 — `US-T11`, `ADR-12`) :**
+    * **Access token courte durée** (15 min par défaut, `APP_JWT_EXPIRATION_MS`) et **refresh token opaque haché SHA-256** en base (`refresh_tokens`, Flyway `V10`, TTL 30 jours `APP_REFRESH_TOKEN_EXPIRATION_DAYS`), délivré dans un cookie **`ats_refresh_token` HttpOnly, SameSite=Lax, Path=/api/auth** (`Secure` via `APP_REFRESH_COOKIE_SECURE`) au signup et au login, en plus du token JSON existant.
+    * **Rotation & révocation :** `POST /api/auth/refresh` fait tourner le refresh token et renvoie un nouvel access token + utilisateur ; la réutilisation d'un token déjà révoqué révoque toute la famille de tokens de l'utilisateur ; `POST /api/auth/logout` révoque le token courant et efface le cookie ; la réinitialisation de mot de passe révoque tous les refresh tokens.
+    * **Front-end :** toutes les requêtes API en `credentials: 'include'`, retry unique via `/api/auth/refresh` sur 401 (hors `/auth/*`) avec single-flight, purge de session et retour à l'écran de connexion en cas d'échec ; `apiService.restoreSession()` tente un refresh silencieux au démarrage cloud tout en préservant `offlineBypass` et le mode hors-ligne ; `logout()` appelle `/api/auth/logout` puis nettoie le `localStorage`.
+    * **CORS :** `allowCredentials(true)` activé lorsque des origines explicites (sans `*`) sont configurées via `APP_CORS_ALLOWED_ORIGINS`.
 
 ---
 
