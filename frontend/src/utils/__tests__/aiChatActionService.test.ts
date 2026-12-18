@@ -9,7 +9,7 @@ import {
   setAiChatMode,
 } from '../aiChatActionService';
 import { buildAiChatSystemPrompt } from '../aiChatService';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 
 function createMemoryStorage(): Storage {

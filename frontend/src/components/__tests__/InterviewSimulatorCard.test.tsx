@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InterviewSimulatorCard from '../Tracker/detail/InterviewSimulatorCard';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import {
   buildSimulatorSessionKey,
   loadSimulatorSession,

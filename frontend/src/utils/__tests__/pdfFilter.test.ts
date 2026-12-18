@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import { createDefaultPdfSelection, filterResumeDataForPdf } from '../pdfFilter';
 
 describe('pdfFilter', () => {

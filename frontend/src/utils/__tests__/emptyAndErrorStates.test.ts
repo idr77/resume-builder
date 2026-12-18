@@ -6,7 +6,7 @@ import aiChatWidgetSource from '../../components/Chat/AIChatWidget.tsx?raw';
 import applicationTrackerSource from '../../components/Tracker/ApplicationTracker.tsx?raw';
 import applicationDetailSource from '../../components/Tracker/ApplicationDetail.tsx?raw';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import { analyzeResumeMatch } from '../atsOptimizer';
 import { classifyErrorPreset, formatPedagogicalError } from '../errorHelpers';

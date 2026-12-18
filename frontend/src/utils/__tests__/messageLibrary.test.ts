@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { initialResumeState } from '../../types/resume';
+import { demoResumeState as initialResumeState } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import {
   buildMessageContextFromApplication,

@@ -29,6 +29,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-24** | 2026-12-18 | `#7` | Sync Cloud / Local | Perte silencieuse des modifications locales (versions et candidatures) à la connexion et écrasement sans contrôle de révision |
 | **BUG-25** | 2026-12-18 | Tests frontend | Environnement Node 26 / Vitest | `localStorage` expérimental non initialisé masquant celui de jsdom et faisant échouer les tests composants |
 | **BUG-26** | 2026-12-18 | Déploiement / Auth | Backend CORS + Nginx | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
+| **BUG-27** | 2026-12-18 | Frontend / Données CV | `types/resume.ts`, `useResumeSync.ts`, `App.tsx`, `SettingsModal.tsx`, `ResumeForm.tsx`, `utils/demoData.ts` | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes / redéploiements ; remplacées par un état vide par défaut et un mode démo activable/supprimable en un clic |
 
 ---
 
@@ -201,3 +202,12 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
   * `backend/.../application.yml` : `server.forward-headers-strategy: framework`.
   * `SecurityConfig.java` / `application.yml` / `docker-compose.yml` / `.env.example` : origines locales `localhost` et `127.0.0.1` (ports 5173 et 3081) + normalisation des slashs finaux dans `APP_CORS_ALLOWED_ORIGINS`.
 * **Garde-fou :** Tests MockMvc dans `HealthAndAuthWebMvcTest` (preflight autorisé pour les 4 origines locales, origine inconnue refusée en 403, login same-origin HTTP→HTTPS derrière proxy accepté et non rejeté en CORS).
+
+### BUG-27 — Données de démo « Jane Doe » injectées par défaut dans les CV (déploiement, nouveaux comptes, hors-ligne)
+* **Symptôme :** À la création d'un compte, au redéploiement ou en mode hors-ligne sans données, le CV affichait le profil de démonstration codé en dur (`Jane Doe`, expériences, formations, compétences d'exemple) ; l'utilisateur devait supprimer chaque entrée manuellement avant de saisir son vrai CV. La première version cloud créée pour un compte vide enregistrait aussi ces données de démo.
+* **Cause racine :** `initialResumeState` (`frontend/src/types/resume.ts`) contenait le jeu de données de démo et était utilisé comme état initial de l'application, comme fallback de traduction et comme contenu de la « Version Initiale » créée dans le cloud. Le mode hors-ligne et le gestionnaire de versions recréaient également une version initiale à partir de cet état, et seuls les profils correspondant exactement à `Jane Doe` + `jane.doe@example.com` étaient ignorés à la synchronisation.
+* **Correctif :**
+  * Séparation explicite dans `types/resume.ts` entre `emptyResumeState` (état initial vierge, alias `initialResumeState`) et `demoResumeState` (jeu d'exemple isolé), avec helpers purs dans `utils/demoData.ts` (`createEmptyResumeState`, `createDemoResumeState`, `isDemoResumeData`, `isEmptyResumeData`).
+  * `initializeData` crée désormais une « Version Initiale » vide pour un nouveau compte, filtre les versions locales de démo/placeholder héritées pour ne jamais les restaurer ni les pousser vers le cloud, et nettoie les comptes legacy ne contenant que l'ancien profil de démo auto-généré ; `autoSaveActive` n'écrit jamais de données vides ou de démo.
+  * **Mode démo réversible :** bouton « Charger le CV de démonstration » dans `SettingsModal` et CTA sur un CV vide dans `ResumeForm`, bannière permanente « Mode démo actif » avec bouton « Quitter la démo ». Le CV/version réels sont mémorisés dans un snapshot et restaurés en un clic (ou l'état vide s'il n'y avait rien) ; l'auto-save est suspendu tant que la démo est active et un changement de compte/session abandonne proprement la démo.
+* **Garde-fou :** Tests Vitest `utils/__tests__/demoData.test.ts` (état initial vide, clone/langue de la démo, détection placeholder/contenu, CTA et réglage démo) + suite frontend complète (`npm test -- --run`) et build TypeScript/Vite.

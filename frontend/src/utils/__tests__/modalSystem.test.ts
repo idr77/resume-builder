@@ -9,7 +9,7 @@ import SettingsModal from '../../components/Form/SettingsModal';
 import VersionManager from '../../components/Form/VersionManager';
 import AIRewriteModal from '../../components/Form/AIRewriteModal';
 import AIGlobalOptimizeModal from '../../components/Form/AIGlobalOptimizeModal';
-import { initialResumeState } from '../../types/resume';
+import { demoResumeState as initialResumeState } from '../../types/resume';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();

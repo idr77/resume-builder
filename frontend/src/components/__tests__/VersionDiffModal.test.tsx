@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { SavedVersion } from '../../utils/apiService';
 import { CURRENT_VERSION_OPTION_ID, VersionDiffModal } from '../Form/VersionDiffModal';
 

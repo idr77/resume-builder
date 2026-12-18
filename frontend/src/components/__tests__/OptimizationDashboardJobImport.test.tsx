@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OptimizationDashboard from '../Preview/OptimizationDashboard';
 import { apiService } from '../../utils/apiService';
 import { analyzeResumeMatch } from '../../utils/atsOptimizer';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 
 vi.mock('../../utils/apiService', () => ({
   apiService: {

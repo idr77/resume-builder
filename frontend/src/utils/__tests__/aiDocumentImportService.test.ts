@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import {
   applyImportedDocumentToResume,
   buildDocumentImportPrompts,

@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { JobApplication } from '../../types/tracker';
-import { initialResumeState } from '../../types/resume';
+import { demoResumeState as initialResumeState } from '../../types/resume';
 import ApplicationTracker from '../../components/Tracker/ApplicationTracker';
 import ApplicationDetail from '../../components/Tracker/ApplicationDetail';
 import { CareerTrackingCard } from '../../components/Tracker/CareerTrackingCard';

@@ -37,7 +37,7 @@ import AIChatWidget from '../../components/Chat/AIChatWidget';
 import SettingsModal from '../../components/Form/SettingsModal';
 import { analyzeResumeMatch } from '../atsOptimizer';
 import { filterApplications, resolveEffectiveTrackerFilter } from '../trackerHelpers';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import {
   DEFAULT_UI_MODE,

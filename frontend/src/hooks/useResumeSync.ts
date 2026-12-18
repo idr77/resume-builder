@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { initialResumeState, type ResumeData } from '../types/resume';
+import { emptyResumeState, type ResumeData } from '../types/resume';
 import { apiService, VersionConflictError, type SavedVersion } from '../utils/apiService';
 import type { ToastInput } from '../utils/toastQueue';
 import { extractTargetCompany } from '../utils/appHelpers';
+import { createEmptyResumeState, isDemoResumeData, isEmptyResumeData } from '../utils/demoData';
 import type { SyncConflict } from '../components/Common/SyncConflictBanner';
 import {
   readLocalVersions,
@@ -34,6 +35,8 @@ interface UseResumeSyncOptions {
   setIsLoggedIn: Dispatch<SetStateAction<boolean>>;
   pushToast: (input: ToastInput) => string;
   initialCloudState: 'checking' | 'online' | 'offline';
+  /** Suspends auto-save while the temporary demo data is displayed. */
+  isDemoMode?: boolean;
 }
 
 /**
@@ -52,6 +55,7 @@ export function useResumeSync({
   setIsLoggedIn,
   pushToast,
   initialCloudState,
+  isDemoMode = false,
 }: UseResumeSyncOptions) {
   const [cvSaveStatus, setCvSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const lastSavedDataRef = useRef<string>('');
@@ -70,11 +74,8 @@ export function useResumeSync({
   resumeDataRef.current = resumeData;
   const refreshPendingCount = () => setPendingSyncCount(countPendingChanges());
 
-  const isPlaceholderResumeData = (data: ResumeData | undefined | null): boolean => {
-    const info = data?.personalInfo;
-    if (!info?.fullName) return true;
-    return info.fullName === 'Jane Doe' && (info.email ?? '') === 'jane.doe@example.com';
-  };
+  const isPlaceholderResumeData = (data: ResumeData | undefined | null): boolean =>
+    isEmptyResumeData(data) || isDemoResumeData(data);
 
   const cloudToLocalEntry = (cloud: SavedVersion): SyncableVersion => ({
     id: cloud.id,
@@ -301,13 +302,31 @@ export function useResumeSync({
           }
           if (loggedIn) {
             setIsLoggedIn(true);
-            const cloudVersions = await apiService.fetchVersions();
-            const localVersions = readLocalVersions();
+            let cloudVersions = await apiService.fetchVersions();
+            const rawLocalVersions = readLocalVersions();
+            // Legacy accounts auto-seeded with only the old hardcoded demo profile:
+            // clean them up so the account starts empty (demo is opt-in now).
+            if (cloudVersions.length > 0 && cloudVersions.every((v) => isDemoResumeData(v.data))) {
+              for (const demoVersion of cloudVersions) {
+                try {
+                  await apiService.deleteVersion(demoVersion.id);
+                } catch (err) {
+                  console.warn('Could not delete legacy demo version:', err);
+                }
+              }
+              cloudVersions = [];
+            }
+            // Never restore/sync legacy hardcoded demo or empty placeholder versions as user data.
+            const localVersions = rawLocalVersions.filter((v) => !isPlaceholderResumeData(v.data));
+            if (localVersions.length !== rawLocalVersions.length) {
+              writeLocalVersions(localVersions);
+            }
 
             if (cloudVersions.length === 0 && localVersions.length === 0) {
-              // Initialize first version in Cloud
+              // Initialize first (empty) version in Cloud — no hardcoded demo data for new accounts.
               const initialName = resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version';
-              const saved = await apiService.saveVersion(initialName, initialResumeState, false);
+              const initialState = createEmptyResumeState(resumeData.language);
+              const saved = await apiService.saveVersion(initialName, initialState, false);
               const entry = cloudToLocalEntry(saved);
               writeLocalVersions([entry]);
               activeRevisionRef.current = saved.revision;
@@ -365,7 +384,11 @@ export function useResumeSync({
 
       // 2. Fallback: Load the default or latest version from local localStorage history if present
       try {
-        const localHistory = readLocalVersions();
+        const rawLocalHistory = readLocalVersions();
+        const localHistory = rawLocalHistory.filter((v) => !isPlaceholderResumeData(v.data));
+        if (localHistory.length !== rawLocalHistory.length) {
+          writeLocalVersions(localHistory);
+        }
         if (localHistory.length > 0) {
           let matchedVersion = localHistory[0];
           if (defaultVersionId) {
@@ -389,8 +412,8 @@ export function useResumeSync({
         console.error("Failed to parse local resume history on mount", err);
       }
 
-      // Default fallback
-      lastSavedDataRef.current = JSON.stringify(initialResumeState);
+      // Default fallback: empty resume (demo data is opt-in only)
+      lastSavedDataRef.current = JSON.stringify(emptyResumeState);
       lastActiveVersionIdRef.current = 'initial';
       activeRevisionRef.current = undefined;
       setActiveVersion({ id: 'initial', name: resumeData.language === 'fr' ? 'Version Initiale' : 'Initial Version', isLocked: false });
@@ -484,9 +507,11 @@ export function useResumeSync({
 
   const autoSaveActive = () => {
     if (!activeVersion) return;
+    // Demo data is temporary: never auto-save it over the user's real CV.
+    if (isDemoMode || activeVersion.id === 'demo') return;
 
-    // Check if the data is actually different from initialResumeState before writing
-    if (JSON.stringify(debouncedResumeData) === JSON.stringify(initialResumeState)) return;
+    // Check if the data is actually different from emptyResumeState before writing
+    if (JSON.stringify(debouncedResumeData) === JSON.stringify(emptyResumeState)) return;
 
     // If activeVersion ID changed, it means we loaded a new version or branched.
     // Update refs and skip auto-save to prevent double saves/branching.

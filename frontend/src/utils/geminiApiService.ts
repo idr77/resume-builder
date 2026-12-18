@@ -1,4 +1,4 @@
-import { initialResumeState, type ResumeData } from '../types/resume';
+import { emptyResumeState as initialResumeState, type ResumeData } from '../types/resume';
 import type { InterviewStep } from '../types/tracker';
 import { deduplicateSynonyms, type OptimizationResult } from './atsOptimizer';
 import {

@@ -70,6 +70,9 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   language: Language;
+  isDemoMode?: boolean;
+  onEnterDemoMode?: () => void;
+  onExitDemoMode?: () => void;
 }
 
 interface LlmProviderDraft {
@@ -101,7 +104,14 @@ const buildAllProviderDrafts = (): Record<LlmProviderId, LlmProviderDraft> => {
   return drafts;
 };
 
-export default function SettingsModal({ isOpen, onClose, language }: Props) {
+export default function SettingsModal({
+  isOpen,
+  onClose,
+  language,
+  isDemoMode = false,
+  onEnterDemoMode,
+  onExitDemoMode,
+}: Props) {
   const [llmProvider, setLlmProvider] = useState<LlmProviderId>(() => getSelectedLlmProvider());
   const [providerDrafts, setProviderDrafts] = useState<Record<LlmProviderId, LlmProviderDraft>>(
     () => buildAllProviderDrafts()
@@ -268,6 +278,7 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const tSettings = getTranslation(language).form.settings;
   const tUiMode = getTranslation(language).uiMode;
   const tShare = getTranslation(language).publicShare;
+  const tDemo = getTranslation(language).demo;
 
   const handleGenerateShareLink = async () => {
     if (!canUseFeature('public_share')) {
@@ -763,6 +774,40 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
             </p>
           </button>
         </div>
+      </div>
+
+      {/* Section: Demo data (opt-in, reversible in one click) */}
+      <div className="border-b border-border-subtle dark:border-gray-800 pb-5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+            <AppIcon icon={Sparkles} size={14} className="text-accent" />
+            <span>{tDemo.settingsSection}</span>
+          </h4>
+          {isDemoMode && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/70">
+              {tDemo.activeBadge}
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-ink-muted dark:text-gray-400 leading-relaxed">
+          {tDemo.settingsDescription}
+        </p>
+        <button
+          type="button"
+          data-testid="settings-demo-toggle"
+          onClick={() => {
+            if (isDemoMode) {
+              onExitDemoMode?.();
+            } else {
+              onEnterDemoMode?.();
+            }
+            onClose();
+          }}
+          className={`${isDemoMode ? MODAL_SECONDARY_BTN_CLASS : MODAL_PRIMARY_BTN_CLASS} w-full`}
+        >
+          <AppIcon icon={Sparkles} size={14} />
+          <span>{isDemoMode ? tDemo.exitButtonSettings : tDemo.loadButton}</span>
+        </button>
       </div>
 
       {/* Section: Backend Cloud Connection */}

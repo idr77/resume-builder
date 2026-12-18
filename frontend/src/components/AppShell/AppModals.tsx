@@ -35,6 +35,9 @@ interface AppModalsProps {
   isAdmin: boolean;
   showAdminModal: boolean;
   onCloseAdminModal: () => void;
+  isDemoMode?: boolean;
+  onEnterDemoMode?: () => void;
+  onExitDemoMode?: () => void;
 }
 
 export function AppModals({
@@ -58,6 +61,9 @@ export function AppModals({
   isAdmin,
   showAdminModal,
   onCloseAdminModal,
+  isDemoMode = false,
+  onEnterDemoMode,
+  onExitDemoMode,
 }: AppModalsProps) {
   return (
     <>
@@ -73,6 +79,9 @@ export function AppModals({
         isOpen={showSettings}
         onClose={onCloseSettings}
         language={language}
+        isDemoMode={isDemoMode}
+        onEnterDemoMode={onEnterDemoMode}
+        onExitDemoMode={onExitDemoMode}
       />
 
       <VersionManager

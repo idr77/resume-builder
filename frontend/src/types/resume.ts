@@ -111,7 +111,47 @@ export interface ResumeData {
   styleSettings?: ResumeStyleSettings; // Newly added for templates
 }
 
-export const initialResumeState: ResumeData = {
+const defaultStyleSettings: NonNullable<ResumeData['styleSettings']> = {
+  template: 'classic',
+  themeColor: 'slate',
+  fontFamily: 'Helvetica',
+  fontSize: 'medium',
+};
+
+/**
+ * État initial vierge d'un nouveau CV. C'est ce state qui doit être utilisé par défaut
+ * (nouveau compte, mode hors ligne sans données, fallback de synchronisation).
+ */
+export const emptyResumeState: ResumeData = {
+  language: 'en',
+  personalInfo: {
+    fullName: '',
+    jobTitle: '',
+    email: '',
+    phone: '',
+    location: '',
+    linkedin: '',
+    portfolio: '',
+    photoUrl: '',
+  },
+  summary: '',
+  experience: [],
+  education: [],
+  skills: [],
+  dossierSkills: [],
+  functionalSkills: [],
+  projects: [],
+  resumeLanguages: [],
+  interests: [],
+  targetJobDescription: '',
+  styleSettings: { ...defaultStyleSettings },
+};
+
+/**
+ * Jeu de données de démonstration. Volontairement isolé de l'état initial :
+ * il n'est chargé que sur demande explicite via le mode démo (sans écraser les données utilisateur).
+ */
+export const demoResumeState: ResumeData = {
   language: 'en',
   personalInfo: {
     fullName: 'Jane Doe',
@@ -160,10 +200,8 @@ export const initialResumeState: ResumeData = {
     { id: 'int-2', name: 'Photography' }
   ],
   targetJobDescription: '',
-  styleSettings: {
-    template: 'classic',
-    themeColor: 'slate',
-    fontFamily: 'Helvetica',
-    fontSize: 'medium'
-  }
+  styleSettings: { ...defaultStyleSettings }
 };
+
+/** Alias rétrocompatible : l'état initial d'un CV est désormais vide (plus de données de démo codées en dur). */
+export const initialResumeState: ResumeData = emptyResumeState;

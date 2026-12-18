@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { initialResumeState, type ResumeData, type ResumeStyleSettings } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData, type ResumeStyleSettings } from '../../types/resume';
 import {
   DEFAULT_MARKET_PROFILE,
   RECOMMENDED_MAX_PAGES,

@@ -40,7 +40,7 @@ import AIChatWidget from '../../components/Chat/AIChatWidget';
 import OptimizationDashboard from '../../components/Preview/OptimizationDashboard';
 import ResumeForm from '../../components/Form/ResumeForm';
 import { analyzeResumeMatch } from '../atsOptimizer';
-import { initialResumeState } from '../../types/resume';
+import { demoResumeState as initialResumeState } from '../../types/resume';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();

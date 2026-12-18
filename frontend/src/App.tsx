@@ -7,7 +7,7 @@ import { analyzeResumeMatch } from './utils/atsOptimizer';
 import { translateResumeWithGemini } from './utils/geminiApiService';
 import { getActiveApiKey, getSelectedLlmProvider } from './utils/llmApiService';
 import { tryParseResumeJsonImport } from './utils/aiDocumentImportService';
-import { Check, Loader2, Target, Upload, Download, FileUp, Columns, Undo2, Redo2 } from 'lucide-react';
+import { Check, Loader2, Target, Upload, Download, FileUp, Columns, Undo2, Redo2, Info } from 'lucide-react';
 import { useEntitlements } from './components/Billing/EntitlementsContext';
 import { BillingApiError } from './types/billing';
 import { AppIcon, type WorkflowNavTab } from './components/Common/AppIcon';
@@ -49,6 +49,7 @@ import { AppModals } from './components/AppShell/AppModals';
 import { PdfStudioPane } from './components/AppShell/PdfStudioPane';
 import PublicSharedResumePage from './components/PublicShare/PublicSharedResumePage';
 import { extractShareTokenFromSearch } from './utils/publicShare';
+import { createDemoResumeState, createEmptyResumeState } from './utils/demoData';
 
 export interface AppProps {
   initialCloudState?: 'checking' | 'online' | 'offline';
@@ -70,6 +71,12 @@ function MainApp({
   } = useUndoRedo<ResumeData>(initialResumeState);
   const [debouncedResumeData, setDebouncedResumeData] = useState<ResumeData>(initialResumeState);
   const [activeVersion, setActiveVersion] = useState<{ id: string; name: string; isLocked?: boolean } | null>(null);
+  // Snapshot of the user's real CV/version while the temporary demo mode is active (null = normal mode).
+  const [demoSnapshot, setDemoSnapshot] = useState<{
+    data: ResumeData;
+    activeVersion: { id: string; name: string; isLocked?: boolean } | null;
+  } | null>(null);
+  const isDemoMode = demoSnapshot !== null;
   const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
   const [showImportOpen, setShowImportOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -116,6 +123,36 @@ function MainApp({
     [pushToast, dismissToast, clearToasts]
   );
 
+  const handleEnterDemoMode = () => {
+    if (demoSnapshot) return;
+    const language = resumeData.language;
+    const tDemo = getTranslation(language).demo;
+    const snapshot = { data: resumeData, activeVersion };
+    const demoData = createDemoResumeState(language);
+    setDemoSnapshot(snapshot);
+    resetResumeData(demoData);
+    setDebouncedResumeData(demoData);
+    setActiveVersion({ id: 'demo', name: tDemo.demoVersionName, isLocked: true });
+    pushToast({
+      variant: 'info',
+      message: tDemo.enterToast,
+    });
+  };
+
+  const handleExitDemoMode = () => {
+    if (!demoSnapshot) return;
+    const language = resumeData.language;
+    const restoredData: ResumeData = { ...demoSnapshot.data, language };
+    setDemoSnapshot(null);
+    resetResumeData(restoredData);
+    setDebouncedResumeData(restoredData);
+    setActiveVersion(demoSnapshot.activeVersion);
+    pushToast({
+      variant: 'success',
+      message: getTranslation(language).demo.exitToast,
+    });
+  };
+
   const { theme, toggleTheme } = useAppTheme();
   const {
     cloudState,
@@ -141,6 +178,7 @@ function MainApp({
     setIsLoggedIn,
     pushToast,
     initialCloudState,
+    isDemoMode,
   });
   useEffect(() => {
     const handleAuthChanged = () => {
@@ -232,6 +270,14 @@ function MainApp({
 
   // Load the latest resume version on mount or auth change (either from Postgres cloud DB or local localStorage fallback)
   useEffect(() => {
+    if (demoSnapshot) {
+      // Auth/account switch while demo mode is active: discard demo without touching user data.
+      setDemoSnapshot(null);
+      const empty = createEmptyResumeState(resumeData.language);
+      resetResumeData(empty);
+      setDebouncedResumeData(empty);
+      setActiveVersion(null);
+    }
     void initializeData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, offlineBypass]);
@@ -282,9 +328,12 @@ function MainApp({
     isJsonImport?: boolean
   ) => {
     const isFr = resumeData.language === 'fr';
-    const previousResume = resumeData;
-    resetResumeData(nextResume);
-    setDebouncedResumeData(nextResume);
+    const wasDemo = demoSnapshot !== null;
+    const previousResume = wasDemo && demoSnapshot ? demoSnapshot.data : resumeData;
+    if (wasDemo) setDemoSnapshot(null);
+    const appliedResume: ResumeData = { ...nextResume, language: resumeData.language };
+    resetResumeData(appliedResume);
+    setDebouncedResumeData(appliedResume);
     pushToast({
       variant: 'success',
       message: isJsonImport
@@ -521,6 +570,18 @@ function MainApp({
       />
     );
   }
+  const handleLoadVersion = (loadedData: ResumeData) => {
+    if (demoSnapshot) {
+      setDemoSnapshot(null);
+      pushToast({
+        variant: 'info',
+        message: getTranslation(loadedData.language).demo.exitToast,
+      });
+    }
+    resetResumeData(loadedData);
+    setDebouncedResumeData(loadedData);
+  };
+
   const handleSelectWorkflowTab = (nextTab: WorkflowNavTab) => {
     setPreviewTab((prev) => resolvePreviewTabOnWorkflowChange(workflowTab, nextTab, prev));
     setWorkflowTab(nextTab);
@@ -591,6 +652,33 @@ function MainApp({
         onKeepLocal={handleKeepLocalConflict}
         onKeepCloud={handleKeepCloudConflict}
       />
+      {isDemoMode && (
+        <div
+          role="status"
+          data-testid="demo-mode-banner"
+          className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900/60 text-amber-900 dark:text-amber-200 text-xs shrink-0"
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <AppIcon icon={Info} size={14} className="shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="font-semibold leading-tight">
+                {getTranslation(resumeData.language).demo.bannerTitle}
+              </p>
+              <p className="text-[11px] opacity-90 leading-snug">
+                {getTranslation(resumeData.language).demo.bannerDescription}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-testid="demo-exit-btn"
+            onClick={handleExitDemoMode}
+            className="btn-press inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[var(--radius-control)] border border-amber-300 dark:border-amber-700 bg-white dark:bg-gray-900 text-amber-900 dark:text-amber-100 font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 cursor-pointer shrink-0"
+          >
+            {getTranslation(resumeData.language).demo.exitButton}
+          </button>
+        </div>
+      )}
 
       {/* Main Workspace Body based on Active Workflow Tab */}
       <div className="flex-1 flex overflow-hidden">
@@ -742,6 +830,9 @@ function MainApp({
                   requestedSection={requestedEditorSection}
                   onNavigateWorkflow={handleSelectWorkflowTab}
                   uiMode={uiMode}
+                  isDemoMode={isDemoMode}
+                  onEnterDemoMode={handleEnterDemoMode}
+                  onExitDemoMode={handleExitDemoMode}
                 />
               </div>
             </div>
@@ -862,7 +953,7 @@ function MainApp({
         onCloseSettings={() => setShowSettings(false)}
         showVersionModal={showVersionModal}
         onCloseVersionModal={() => setShowVersionModal(false)}
-        onLoadVersion={resetResumeData}
+        onLoadVersion={handleLoadVersion}
         activeVersion={activeVersion}
         setActiveVersion={setActiveVersion}
         onNavigateWorkflow={handleSelectWorkflowTab}
@@ -873,6 +964,9 @@ function MainApp({
         isAdmin={isAdmin}
         showAdminModal={showAdminModal}
         onCloseAdminModal={() => setShowAdminModal(false)}
+        isDemoMode={isDemoMode}
+        onEnterDemoMode={handleEnterDemoMode}
+        onExitDemoMode={handleExitDemoMode}
       />
     </div>
     <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={resumeData.language} />

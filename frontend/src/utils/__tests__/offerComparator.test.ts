@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import {
   buildComparableOffers,

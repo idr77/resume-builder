@@ -20,7 +20,7 @@ import { TRACKER_LOCAL_STORAGE_KEY } from '../aiContextBuilder';
 import { apiService } from '../apiService';
 import type { OptimizationResult } from '../atsOptimizer';
 import type { ProcessedChatAttachment } from '../chatAttachmentService';
-import { initialResumeState, type ResumeData } from '../../types/resume';
+import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 
 function createMemoryStorage(): Storage {

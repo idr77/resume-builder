@@ -18,6 +18,7 @@ import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import type { UiMode } from '../../utils/uiMode';
+import { isEmptyResumeData } from '../../utils/demoData';
 import PersonalInfoSection from './sections/PersonalInfoSection';
 import SummarySection from './sections/SummarySection';
 import ExperienceSection from './sections/ExperienceSection';
@@ -36,6 +37,9 @@ interface Props {
   requestedSection?: { section: string; nonce: number } | null;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
   uiMode?: UiMode;
+  isDemoMode?: boolean;
+  onEnterDemoMode?: () => void;
+  onExitDemoMode?: () => void;
 }
 
 export default function ResumeForm({
@@ -48,6 +52,8 @@ export default function ResumeForm({
   requestedSection,
   onNavigateWorkflow,
   uiMode = 'advanced',
+  isDemoMode = false,
+  onEnterDemoMode,
 }: Props) {
   const [importDossierOpen, setImportDossierOpen] = useState(false);
   const [lastDossierBackup, setLastDossierBackup] = useState<ResumeData | null>(null);
@@ -223,6 +229,8 @@ export default function ResumeForm({
   };
 
   const t = getTranslation(data.language).form;
+  const tDemo = getTranslation(data.language).demo;
+  const showEmptyDemoCta = !isDemoMode && Boolean(onEnterDemoMode) && isEmptyResumeData(data);
   const selectedExp = rewriteIndex
     ? data.experience.find((e) => e.id === rewriteIndex)
     : undefined;
@@ -301,6 +309,31 @@ export default function ResumeForm({
           <span>{t.resumeForm.importCvDossier}</span>
         </button>
       </div>
+
+      {showEmptyDemoCta && (
+        <div
+          role="status"
+          data-testid="empty-resume-demo-cta"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-3 rounded-[var(--radius-card)] border border-accent-border/70 dark:border-indigo-800/70 bg-accent-subtle/50 dark:bg-indigo-950/30 text-ink-primary dark:text-gray-100"
+        >
+          <div className="min-w-0">
+            <p className="text-xs font-semibold flex items-center gap-1.5">
+              <AppIcon icon={Sparkles} size={14} className="text-accent shrink-0" />
+              <span>{tDemo.emptyTitle}</span>
+            </p>
+            <p className="text-[11px] text-ink-muted dark:text-gray-400 mt-0.5 leading-snug">
+              {tDemo.emptyDescription}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onEnterDemoMode}
+            className="btn-press inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 text-ink-primary dark:text-gray-100 text-xs font-semibold hover:bg-surface-subtle dark:hover:bg-gray-800 cursor-pointer shrink-0"
+          >
+            {tDemo.emptyCta}
+          </button>
+        </div>
+      )}
 
       {lastDossierBackup && (
         <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-[var(--radius-control)] bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200">

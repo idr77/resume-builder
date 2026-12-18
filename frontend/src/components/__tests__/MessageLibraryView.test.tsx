@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import type { ToastInput } from '../../utils/toastQueue';
-import { initialResumeState } from '../../types/resume';
+import { demoResumeState as initialResumeState } from '../../types/resume';
 import {
   createCustomMessageTemplate,
   getDefaultTemplateByCategory,
