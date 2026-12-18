@@ -176,8 +176,8 @@ describe('docxExport — archive ZIP OpenXML', () => {
     expect(xml).toContain('Développeur &lt;Full Stack&gt; &amp; QA');
     expect(xml).toContain('PROFIL PROFESSIONNEL');
     expect(xml).toContain('PARCOURS PROFESSIONNEL');
-    expect(xml).toContain('FORMATION');
-    expect(xml).toContain('COMPÉTENCES TECHNIQUES');
+    expect(xml).toContain('Formation');
+    expect(xml).toContain('Compétences');
     expect(xml).toContain('Langues');
     expect(xml).toContain('Projets');
     expect(xml).toContain('Centres d&apos;intérêt');
@@ -273,7 +273,7 @@ describe('plainTextExport — contenu TXT', () => {
     expect(txt).toContain('- Migration cloud (< 3 mois)');
     expect(txt).toContain('FORMATION');
     expect(txt).toContain('Master Génie Logiciel');
-    expect(txt).toContain('COMPÉTENCES TECHNIQUES');
+    expect(txt).toContain('COMPÉTENCES\n===========');
     expect(txt).toContain('React, TypeScript');
     expect(txt).toContain('Français - Courant');
     expect(txt).toContain('PROJETS');
@@ -289,7 +289,7 @@ describe('plainTextExport — contenu TXT', () => {
     const txt = buildResumePlainText(createResume());
     expect(txt).not.toContain('Entreprise Masquée');
     expect(txt).not.toContain('Diplôme masqué');
-    expect(txt).toContain('COMPÉTENCES TECHNIQUES\n======================\nReact, TypeScript\n');
+    expect(txt).toContain('COMPÉTENCES\n===========\nReact, TypeScript\n');
     expect(txt).not.toContain(', \n');
   });
 
@@ -310,6 +310,7 @@ describe('plainTextExport — contenu TXT', () => {
     expect(txt).toContain('PROFESSIONAL SUMMARY');
     expect(txt).toContain('EXPERIENCE');
     expect(txt).toContain('SKILLS');
+    expect(txt).toContain('EDUCATION');
     expect(txt).toContain('Français - Fluent');
   });
 });
