@@ -28,6 +28,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-22** | 2026-12-15 | Import IA / DC PDF | Frontend (`aiDocumentImportService.ts`, `ImportModal.tsx`, `ResumeForm.tsx`, `DossierCompetencesPDFTemplate.tsx`) | Remplacement de l'import MVP et du parsing DC regex par un import unifié CV/DC par IA, champ renommé en « Contexte », et pas de copie de `exp.description` dans le PDF DC si des missions existent |
 | **BUG-24** | 2026-12-18 | `#7` | Sync Cloud / Local | Perte silencieuse des modifications locales (versions et candidatures) à la connexion et écrasement sans contrôle de révision |
 | **BUG-25** | 2026-12-18 | Tests frontend | Environnement Node 26 / Vitest | `localStorage` expérimental non initialisé masquant celui de jsdom et faisant échouer les tests composants |
+| **BUG-26** | 2026-12-18 | Déploiement / Auth | Backend CORS + Nginx | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
 
 ---
 
@@ -188,3 +189,15 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** dépendance à l'implémentation `localStorage` fournie par jsdom, court-circuitée par le global Node 26.
 * **Correctif :** ajout dans `frontend/src/test/setup.ts` d'un repli `Storage` en mémoire installé **uniquement** lorsque `localStorage` n'est pas utilisable (`getItem` absent), sans impact sur Node 22 (CI) ni sur les tests qui stubent déjà `localStorage`.
 * **Garde-fou :** `cd frontend && npm test -- --run` passe sans variable d'environnement additionnelle (565 tests).
+
+### BUG-26 — `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et via `127.0.0.1`
+* **Symptôme :** Le healthcheck et l'affichage de l'écran de connexion fonctionnaient, mais `POST /api/auth/login` échouait avec HTTP 403 `Invalid CORS request`.
+* **Cause racine :**
+  1. `frontend/nginx.conf` transmettait `Host $host` (sans le port publié, ex. `:3081`) et réécrivait `X-Forwarded-Proto` avec `$scheme` (perdant le `https` d'un reverse-proxy amont terminant TLS). Spring Security voyait donc un `Origin` différent de l'URL de la requête et classait le POST same-origin comme une requête CORS vers une origine non autorisée (le GET `/api/health` n'envoyant pas d'en-tête `Origin`, il passait).
+  2. Le back-end n'exploitait pas les en-têtes `X-Forwarded-*` (`server.forward-headers-strategy` absent).
+  3. Les origines `http://127.0.0.1:5173` / `http://127.0.0.1:3081` n'étaient pas dans les origines par défaut et ne correspondaient pas lorsque l'application était ouverte via l'IP loopback.
+* **Correctif :**
+  * `frontend/nginx.conf` : `Host $http_host`, ajout de `X-Forwarded-Host $http_host`, et conservation du protocole amont via `map $http_x_forwarded_proto $forwarded_proto` (fallback `$scheme`).
+  * `backend/.../application.yml` : `server.forward-headers-strategy: framework`.
+  * `SecurityConfig.java` / `application.yml` / `docker-compose.yml` / `.env.example` : origines locales `localhost` et `127.0.0.1` (ports 5173 et 3081) + normalisation des slashs finaux dans `APP_CORS_ALLOWED_ORIGINS`.
+* **Garde-fou :** Tests MockMvc dans `HealthAndAuthWebMvcTest` (preflight autorisé pour les 4 origines locales, origine inconnue refusée en 403, login same-origin HTTP→HTTPS derrière proxy accepté et non rejeté en CORS).

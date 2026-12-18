@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.filter.ForwardedHeaderFilter;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -31,12 +32,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {HealthController.class, AuthController.class})
-@Import({SecurityConfig.class, JwtFilter.class, RefreshCookieService.class})
+@Import({SecurityConfig.class, JwtFilter.class, RefreshCookieService.class, ForwardedHeaderFilter.class})
 class HealthAndAuthWebMvcTest {
 
     @Autowired
@@ -231,6 +234,44 @@ class HealthAndAuthWebMvcTest {
                 .andExpect(jsonPath("$.error").exists());
 
         verify(passwordResetService, never()).resetPassword(any(), any());
+    }
+
+    @Test
+    void corsPreflightShouldAllowLocalDevOriginsIncludingLoopbackIp() throws Exception {
+        for (String origin : new String[]{
+                "http://localhost:5173",
+                "http://localhost:3081",
+                "http://127.0.0.1:5173",
+                "http://127.0.0.1:3081"
+        }) {
+            mockMvc.perform(options("/api/auth/login")
+                            .header("Origin", origin)
+                            .header("Access-Control-Request-Method", "POST")
+                            .header("Access-Control-Request-Headers", "content-type"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Access-Control-Allow-Origin", origin))
+                    .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+        }
+    }
+
+    @Test
+    void corsPreflightShouldRejectUnknownOrigin() throws Exception {
+        mockMvc.perform(options("/api/auth/login")
+                        .header("Origin", "http://evil.example.com")
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "content-type"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void sameOriginLoginBehindTlsProxyShouldNotBeRejectedAsCors() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .header("Origin", "https://app.example.com")
+                        .header("X-Forwarded-Proto", "https")
+                        .header("X-Forwarded-Host", "app.example.com")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"jane@example.com\",\"password\":\"Secret123!\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

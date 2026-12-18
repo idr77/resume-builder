@@ -20,7 +20,8 @@ import java.util.List;
 @EnableWebSecurity
 public class SecurityConfig {
 
-    private static final String DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:3081";
+    private static final String DEFAULT_ALLOWED_ORIGINS =
+            "http://localhost:5173,http://localhost:3081,http://127.0.0.1:5173,http://127.0.0.1:3081";
 
     private final JwtFilter jwtFilter;
     private final String allowedOrigins;
@@ -59,10 +60,14 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         List<String> origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
+                // Un Origin HTTP n'a jamais de slash final : tolérer une valeur d'env saisie avec « / ».
+                .map(origin -> origin.replaceAll("/+$", ""))
                 .filter(origin -> !origin.isEmpty())
                 .toList();
         if (origins.isEmpty()) {
-            origins = Arrays.asList(DEFAULT_ALLOWED_ORIGINS.split(","));
+            origins = Arrays.stream(DEFAULT_ALLOWED_ORIGINS.split(","))
+                    .map(String::trim)
+                    .toList();
         }
         boolean allowsWildcard = origins.contains("*");
         configuration.setAllowedOrigins(origins);
