@@ -62,6 +62,7 @@ Chaque nouvelle évolution suit cet enchaînement :
 | **US-F03** | **En tant que** candidat, **je veux** traduire automatiquement mon CV EN/FR et importer/exporter mes données en JSON, **afin de** postuler à l'international et sauvegarder mon historique. | `P1` | `M` | ✅ Livré |
 | **US-F44** | **En tant que** candidat, **je veux** exporter mon CV en DOCX et en TXT depuis le Studio PDF (en plus du PDF), **afin de** postuler sur les plateformes qui n'acceptent pas le PDF ou de réutiliser mon contenu dans Word sans perdre le texte. | `P1` | `S` | ✅ Livré |
 | **US-F45** | **En tant qu'** administrateur, **je veux** consulter la consommation IA détaillée par utilisateur (tokens aujourd'hui, tokens et nombre de requêtes de la période de quota, dernière activité, quota mensuel et solde) avec recherche par email et tri par consommation mensuelle, **afin de** repérer les comptes les plus consommateurs et ajuster les quotas ou plans. | `P1` | `S` | ✅ Livré |
+| **US-F46** | **En tant que** candidat, **je veux** être relancé activement sur mes candidatures en cours (notification navigateur à l'ouverture du suivi, rappel e-mail quotidien planifié, et export `.ics` des relances à venir et des étapes d'entretien vers mon agenda), **afin de** ne pas laisser une relance en retard passer inaperçue. | `P1` | `M` | ✅ Livré |
 
 ---
 

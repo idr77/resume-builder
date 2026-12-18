@@ -71,6 +71,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-noreply@resumebuilder.local}
       MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
       MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-true}
+      APP_FOLLOW_UP_REMINDERS_ENABLED: ${APP_FOLLOW_UP_REMINDERS_ENABLED:-true}
+      APP_FOLLOW_UP_REMINDERS_CRON: ${APP_FOLLOW_UP_REMINDERS_CRON:-0 0 8 * * *}
     depends_on:
       postgres:
         condition: service_healthy
