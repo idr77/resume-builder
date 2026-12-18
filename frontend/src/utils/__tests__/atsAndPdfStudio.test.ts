@@ -43,6 +43,7 @@ vi.mock('@react-pdf/renderer', () => ({
 
 import OptimizationDashboard from '../../components/Preview/OptimizationDashboard';
 import StyleControls from '../../components/Preview/StyleControls';
+import PdfStudio from '../../components/Preview/PdfStudio';
 import { isCoverLetterEmpty } from '../../utils/pdfFilter';
 import { resolvePreviewTabOnWorkflowChange } from '../../utils/appHelpers';
 
