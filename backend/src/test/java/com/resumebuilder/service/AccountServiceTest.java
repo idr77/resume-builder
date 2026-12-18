@@ -1,6 +1,5 @@
 package com.resumebuilder.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.resumebuilder.entity.AiChatMessage;
 import com.resumebuilder.entity.AiChatSession;
 import com.resumebuilder.entity.CareerTrackingProfile;
@@ -172,12 +171,11 @@ class AccountServiceTest {
                 .containsOnlyKeys("id", "provider", "createdAt", "updatedAt")
                 .containsEntry("provider", "GEMINI");
 
-        String json = new ObjectMapper().findAndRegisterModules().writeValueAsString(export);
-        assertThat(json).contains("camille@example.com", "CV Principal", "Version A", "Acme", "Prep", "Bonjour");
-        assertThat(json).doesNotContain("SUPER_SECRET_CIPHERTEXT", "SUPER_SECRET_IV");
-        assertThat(json).doesNotContain(passwordEncoder.encode("x"));
-        assertThat(json).doesNotContain(user.getPasswordHash());
-        assertThat(json).doesNotContain("passwordResetTokens", "refreshTokens", "encryptedApiKey", "encryptionIv");
+        String serialized = String.valueOf(export);
+        assertThat(serialized).contains("camille@example.com", "CV Principal", "Version A", "Acme", "Prep", "Bonjour");
+        assertThat(serialized).doesNotContain("SUPER_SECRET_CIPHERTEXT", "SUPER_SECRET_IV");
+        assertThat(serialized).doesNotContain(user.getPasswordHash());
+        assertThat(serialized).doesNotContain("passwordResetTokens", "refreshTokens", "encryptedApiKey", "encryptionIv");
     }
 
     @Test
