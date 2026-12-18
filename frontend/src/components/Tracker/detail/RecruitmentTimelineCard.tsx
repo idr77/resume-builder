@@ -5,6 +5,7 @@ import { AppIcon } from '../../Common/AppIcon';
 import { EmptyState } from '../../Common/EmptyState';
 import { MODAL_INPUT_CLASS } from '../../Common/Modal';
 import { CARD_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -20,7 +21,6 @@ interface Props {
 }
 
 export default function RecruitmentTimelineCard({
-  isFrench,
   language,
   currentSteps,
   activeStepId,
@@ -31,11 +31,12 @@ export default function RecruitmentTimelineCard({
   handleSelectStep,
   handleDeleteStep,
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   return (
     <section className={`${CARD_CLASS} p-4 text-xs space-y-3`}>
       <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
         <AppIcon icon={ListChecks} size={15} className="text-accent" />
-        <span>{isFrench ? 'Étapes de recrutement' : 'Recruitment timeline'}</span>
+        <span>{t.recruitmentTimeline}</span>
       </h3>
 
       <form onSubmit={handleAddStep} className="flex gap-2">
@@ -44,14 +45,14 @@ export default function RecruitmentTimelineCard({
           type="text"
           value={newStepTitle}
           onChange={(e) => setNewStepTitle(e.target.value)}
-          placeholder={isFrench ? 'Ex : Entretien RH, Tech...' : 'e.g. HR Interview, Tech...'}
-          aria-label={isFrench ? 'Nouvelle étape de recrutement' : 'New recruitment step'}
+          placeholder={t.hrInterviewTech}
+          aria-label={t.newRecruitmentStep}
           className={MODAL_INPUT_CLASS}
           required
         />
         <button
           type="submit"
-          aria-label={isFrench ? 'Ajouter une étape' : 'Add step'}
+          aria-label={t.addStep}
           className="shrink-0 bg-accent hover:bg-accent-hover text-accent-foreground px-3 rounded-[var(--radius-control)] transition-colors cursor-pointer inline-flex items-center justify-center"
         >
           <AppIcon icon={Plus} size={15} />
@@ -63,14 +64,12 @@ export default function RecruitmentTimelineCard({
           compact
           icon={Calendar}
           lang={language}
-          title={isFrench ? 'Aucune étape définie' : 'No steps yet'}
+          title={t.noStepsYet}
           description={
-            isFrench
-              ? 'Ajoutez votre première étape (RH, Technique, Fit) ci-dessus.'
-              : 'Add your first interview step (HR, Technical, Fit) above.'
+            t.addFirstInterviewStepHrTechnicalFitAbove
           }
           action={{
-            label: isFrench ? 'Ajouter une étape' : 'Add a step',
+            label: t.addStep2,
             icon: Plus,
             onClick: () => stepInputRef.current?.focus(),
           }}
@@ -125,7 +124,7 @@ export default function RecruitmentTimelineCard({
                     handleDeleteStep(step.id);
                   }}
                   aria-label={
-                    isFrench ? `Supprimer l’étape ${step.title}` : `Delete step ${step.title}`
+                    t.deleteStep.replace('{title}', String(step.title))
                   }
                   className="p-1 rounded-[var(--radius-control)] text-ink-muted dark:text-gray-400 hover:text-status-danger hover:bg-status-danger-subtle dark:hover:bg-rose-950/30 transition-colors cursor-pointer shrink-0"
                 >

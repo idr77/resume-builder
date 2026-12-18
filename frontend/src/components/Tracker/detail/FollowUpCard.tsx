@@ -4,6 +4,7 @@ import type { JobApplication } from '../../../types/tracker';
 import { AppIcon } from '../../Common/AppIcon';
 import { MODAL_INPUT_CLASS, MODAL_LABEL_CLASS } from '../../Common/Modal';
 import { CARD_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   isFrench: boolean;
@@ -24,12 +25,13 @@ export default function FollowUpCard({
   setLastContactDate,
   updateApplication,
 }: Props) {
+  const t = getTranslation(isFrench ? 'fr' : 'en').trackerDetail;
   return (
     <section className={`${CARD_CLASS} p-4 text-xs space-y-3`} data-testid="detail-follow-up">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
           <AppIcon icon={Calendar} size={15} className="text-accent" />
-          <span>{isFrench ? 'Suivi & relance' : 'Follow-up'}</span>
+          <span>{t.followUp}</span>
         </h3>
         {followUpStatus.state !== 'none' && (
           <span
@@ -49,7 +51,7 @@ export default function FollowUpCard({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
           <label htmlFor="detail-next-follow-up" className={MODAL_LABEL_CLASS}>
-            {isFrench ? 'Prochaine relance' : 'Next follow-up'}
+            {t.nextFollowUp}
           </label>
           <input
             id="detail-next-follow-up"
@@ -65,7 +67,7 @@ export default function FollowUpCard({
         </div>
         <div>
           <label htmlFor="detail-last-contact" className={MODAL_LABEL_CLASS}>
-            {isFrench ? 'Dernier contact' : 'Last contact'}
+            {t.lastContact}
           </label>
           <input
             id="detail-last-contact"
@@ -81,9 +83,7 @@ export default function FollowUpCard({
         </div>
       </div>
       <p className="text-caption text-ink-muted dark:text-gray-400">
-        {isFrench
-          ? 'Ces dates alimentent les relances du tracker et le contexte de l’assistant IA.'
-          : 'These dates drive tracker follow-up reminders and the AI assistant context.'}
+        {t.theseDatesDriveTrackerFollowUpRemindersAi}
       </p>
     </section>
   );

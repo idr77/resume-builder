@@ -28,6 +28,7 @@ import { useApplicationAiActions } from './detail/useApplicationAiActions';
 import { useCvVersions } from './detail/useCvVersions';
 import { useApplicationPersistence } from './detail/useApplicationPersistence';
 import { useCoverLetterCopy } from './detail/useCoverLetterCopy';
+import { getTranslation } from '../../i18n/translations';
 
 interface Props {
   application: JobApplication;
@@ -48,6 +49,7 @@ export default function ApplicationDetail({
   onOpenSettings,
   uiMode = 'advanced',
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   const isSimpleMode = uiMode === 'simple';
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const [appStatus, setAppStatus] = useState<ApplicationStatus>(application.status);
@@ -158,9 +160,7 @@ export default function ApplicationDetail({
       });
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? 'CV actif de l’éditeur associé à la candidature'
-          : 'Active editor CV associated with application',
+        message: t.activeEditorCvAssociatedApplication,
         durationMs: UNDO_TOAST_DURATION_MS,
         onUndo: () => {
           onUpdate({
@@ -180,7 +180,7 @@ export default function ApplicationDetail({
       });
       pushToast({
         variant: 'info',
-        message: isFrench ? 'CV dissocié de la candidature' : 'CV dissociated from application',
+        message: t.cvDissociatedApplication,
         durationMs: UNDO_TOAST_DURATION_MS,
         onUndo: () => {
           onUpdate({
@@ -202,9 +202,7 @@ export default function ApplicationDetail({
     });
     pushToast({
       variant: 'success',
-      message: isFrench
-        ? `Version « ${version.name} » associée`
-        : `Version "${version.name}" associated`,
+      message: t.versionAssociated.replace('{name}', String(version.name)),
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: () => {
         onUpdate({
@@ -353,7 +351,7 @@ export default function ApplicationDetail({
     const meta = getApplicationStatusMeta(nextStatus, language);
     pushToast({
       variant: 'info',
-      message: isFrench ? `Statut : ${meta.localizedLabel}` : `Status: ${meta.localizedLabel}`,
+      message: t.status.replace('{localizedLabel}', String(meta.localizedLabel)),
     });
   };
 
@@ -383,7 +381,7 @@ export default function ApplicationDetail({
     setNewStepTitle('');
     pushToast({
       variant: 'success',
-      message: isFrench ? `Étape « ${createdTitle} » ajoutée` : `Step "${createdTitle}" added`,
+      message: t.stepAdded.replace('{created}', String(createdTitle)),
     });
   };
 
@@ -409,9 +407,7 @@ export default function ApplicationDetail({
 
     pushToast({
       variant: 'warning',
-      message: isFrench
-        ? `Étape « ${deletedStep.title} » supprimée`
-        : `Step "${deletedStep.title}" deleted`,
+      message: t.stepDeleted.replace('{title}', String(deletedStep.title)),
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: () => {
         activeStepIdRef.current = previousActiveId;
@@ -509,9 +505,7 @@ export default function ApplicationDetail({
       });
       pushToast({
         variant: 'success',
-        message: isFrench
-          ? `Dossier « ${file.name} » importé`
-          : `Dossier "${file.name}" uploaded`,
+        message: t.dossierUploaded.replace('{name}', String(file.name)),
       });
     };
     reader.readAsText(file);
@@ -526,7 +520,7 @@ export default function ApplicationDetail({
 
     pushToast({
       variant: 'warning',
-      message: isFrench ? 'Dossier de compétences retiré' : 'Skills dossier removed',
+      message: t.skillsDossierRemoved,
       durationMs: UNDO_TOAST_DURATION_MS,
       onUndo: () => {
         setDossierText(prevText);

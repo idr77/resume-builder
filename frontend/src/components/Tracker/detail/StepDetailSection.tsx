@@ -7,6 +7,7 @@ import MarkdownRenderer from '../../Common/MarkdownRenderer';
 import { MODAL_TEXTAREA_CLASS } from '../../Common/Modal';
 import { ProBadge } from '../../Billing/ProBadge';
 import { CARD_CLASS, COMPACT_SELECT_CLASS, SUB_PANEL_CLASS } from './applicationDetailStyles';
+import { getTranslation } from '../../../i18n/translations';
 
 interface Props {
   activeStep: InterviewStep | undefined;
@@ -37,7 +38,6 @@ interface Props {
 
 export default function StepDetailSection({
   activeStep,
-  isFrench,
   language,
   handleUpdateStepField,
   notesMode,
@@ -52,19 +52,20 @@ export default function StepDetailSection({
   loadingStepId,
   canUseFeature,
 }: Props) {
+  const t = getTranslation(language).trackerDetail;
   return activeStep ? (
     <section className={`${CARD_CLASS} p-4 sm:p-5 text-xs space-y-4`}>
       <div className="flex flex-wrap justify-between items-center gap-2.5 border-b border-border-subtle dark:border-gray-800 pb-3">
         <h3 className="text-card-title font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-2">
           <AppIcon icon={Calendar} size={15} className="text-accent" />
           <span>
-            {isFrench ? `Étape : ${activeStep.title}` : `Step: ${activeStep.title}`}
+            {t.step.replace('{title}', String(activeStep.title))}
           </span>
         </h3>
 
         <div className="flex items-center gap-2">
           <label htmlFor="detail-step-status" className="text-ink-muted dark:text-gray-400 font-medium">
-            {isFrench ? 'Statut :' : 'Status:'}
+            {t.status2}
           </label>
           <select
             id="detail-step-status"
@@ -78,9 +79,9 @@ export default function StepDetailSection({
             }
             className={COMPACT_SELECT_CLASS}
           >
-            <option value="pending">{isFrench ? 'À venir' : 'Pending'}</option>
-            <option value="completed">{isFrench ? 'Complété' : 'Completed'}</option>
-            <option value="failed">{isFrench ? 'Échoué' : 'Failed'}</option>
+            <option value="pending">{t.pending}</option>
+            <option value="completed">{t.completed}</option>
+            <option value="failed">{t.failed}</option>
           </select>
         </div>
       </div>
@@ -90,7 +91,7 @@ export default function StepDetailSection({
         <div className="flex justify-between items-center gap-2">
           <label className="font-semibold text-ink-primary dark:text-gray-200 flex items-center gap-1.5">
             <AppIcon icon={StickyNote} size={14} className="text-ink-muted dark:text-gray-400" />
-            <span>{isFrench ? 'Notes de l’entretien' : 'Interview notes'}</span>
+            <span>{t.interviewNotes}</span>
           </label>
 
           <div className="inline-flex rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 p-0.5 border border-border-subtle dark:border-gray-700">
@@ -104,7 +105,7 @@ export default function StepDetailSection({
               }`}
             >
               <AppIcon icon={Pencil} size={11} />
-              <span>{isFrench ? 'Saisie' : 'Edit'}</span>
+              <span>{t.edit3}</span>
             </button>
             <button
               type="button"
@@ -116,7 +117,7 @@ export default function StepDetailSection({
               }`}
             >
               <AppIcon icon={Eye} size={11} />
-              <span>{isFrench ? 'Aperçu' : 'Preview'}</span>
+              <span>{t.preview}</span>
             </button>
           </div>
         </div>
@@ -128,9 +129,7 @@ export default function StepDetailSection({
             onBlur={() => saveAllPendingChanges(notesText, dossierText, jdText, appStatus)}
             className={`${MODAL_TEXTAREA_CLASS} h-32 text-xs resize-y`}
             placeholder={
-              isFrench
-                ? '- Vos questions prévues...\n- Réponses du recruteur...\n- Salaire évoqué : 65k...\n- Feedback : positif'
-                : '- Questions to prepare...\n- Interviewer answers...\n- Budget discussed: 65k...\n- Feedback: positive'
+              t.questionsPrepareInterviewerAnswersBudget
             }
           />
         ) : (
@@ -142,14 +141,12 @@ export default function StepDetailSection({
                 compact
                 icon={StickyNote}
                 lang={language}
-                title={isFrench ? 'Aucune note rédigée' : 'No notes yet'}
+                title={t.noNotesYet}
                 description={
-                  isFrench
-                    ? 'Notez vos questions, le budget évoqué et les retours du recruteur.'
-                    : 'Write down your questions, budget discussed, and interviewer feedback.'
+                  t.writeDownQuestionsBudgetDiscussedInterviewer
                 }
                 action={{
-                  label: isFrench ? 'Rédiger des notes' : 'Write notes',
+                  label: t.writeNotes,
                   icon: Pencil,
                   onClick: () => setNotesMode('edit'),
                 }}
@@ -164,7 +161,7 @@ export default function StepDetailSection({
         <div className="flex flex-wrap justify-between items-center gap-2">
           <h4 className="font-semibold text-ink-primary dark:text-gray-100 flex items-center gap-1.5">
             <AppIcon icon={Sparkles} size={14} className="text-accent" />
-            <span>{isFrench ? 'Assistant IA de préparation' : 'AI interview coach'}</span>
+            <span>{t.aiInterviewCoach}</span>
           </h4>
 
           <button
@@ -180,12 +177,8 @@ export default function StepDetailSection({
             />
             <span>
               {loadingStepId === activeStep.id
-                ? isFrench
-                  ? 'Analyse en cours...'
-                  : 'Analyzing...'
-                : isFrench
-                ? 'Générer l’entraînement IA'
-                : 'Generate AI prep'}
+                ? t.analyzing2
+                : t.generateAiPrep}
             </span>
             {!canUseFeature('interview_prep') && <ProBadge />}
           </button>
@@ -200,11 +193,9 @@ export default function StepDetailSection({
             compact
             icon={Sparkles}
             lang={language}
-            title={isFrench ? 'Aucune fiche de préparation' : 'No prep guide yet'}
+            title={t.noPrepGuideYet}
             description={
-              isFrench
-                ? 'Générez des questions ciblées, des réponses STAR et des sujets techniques adaptés à cette étape.'
-                : 'Generate tailored interview questions, STAR answers, and technical topics for this step.'
+              t.generateTailoredInterviewQuestionsStar
             }
           />
         )}
@@ -215,11 +206,9 @@ export default function StepDetailSection({
       compact
       icon={ListChecks}
       lang={language}
-      title={isFrench ? 'Aucune étape sélectionnée' : 'No interview step selected'}
+      title={t.noInterviewStepSelected}
       description={
-        isFrench
-          ? 'Sélectionnez ou ajoutez une étape de recrutement dans la timeline pour prendre des notes et lancer le coach IA.'
-          : 'Select or add an interview step in the timeline to take notes and use the AI interview coach.'
+        t.selectAddInterviewStepTimelineTakeNotesUseAi
       }
     />
   );
