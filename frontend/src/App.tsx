@@ -183,6 +183,14 @@ function MainApp({
   useEffect(() => {
     const handleAuthChanged = () => {
       setIsLoggedIn(apiService.isLoggedIn());
+      if (demoSnapshot) {
+        // Auth/account switch while demo mode is active: discard demo without touching user data.
+        setDemoSnapshot(null);
+        const empty = createEmptyResumeState(resumeData.language);
+        resetResumeData(empty);
+        setDebouncedResumeData(empty);
+        setActiveVersion(null);
+      }
     };
     const handleOpenCloudLogin = () => {
       setShowSettings(true);
@@ -193,7 +201,7 @@ function MainApp({
       window.removeEventListener('ats_auth_changed', handleAuthChanged);
       window.removeEventListener('ats_open_cloud_login', handleOpenCloudLogin);
     };
-  }, []);
+  }, [demoSnapshot, resumeData.language, resetResumeData]);
 
   // Handle Stripe return query params (?billing=success or ?billing=cancel)
   useEffect(() => {
@@ -270,14 +278,6 @@ function MainApp({
 
   // Load the latest resume version on mount or auth change (either from Postgres cloud DB or local localStorage fallback)
   useEffect(() => {
-    if (demoSnapshot) {
-      // Auth/account switch while demo mode is active: discard demo without touching user data.
-      setDemoSnapshot(null);
-      const empty = createEmptyResumeState(resumeData.language);
-      resetResumeData(empty);
-      setDebouncedResumeData(empty);
-      setActiveVersion(null);
-    }
     void initializeData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoggedIn, offlineBypass]);

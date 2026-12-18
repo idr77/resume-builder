@@ -36,11 +36,11 @@ test('smoke: ajout d’une expérience et état vide du tracker', async ({ page 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'CV Editor' })).toBeVisible();
 
-  // Ajout d'une expérience depuis l'éditeur (une expérience d'exemple existe déjà).
+  // Nouveau CV vide par défaut (plus d'expérience de démo pré-remplie) : l'ajout crée la première expérience.
   await page.getByRole('button', { name: /^Experience/ }).click();
-  await expect(page.getByRole('button', { name: 'Delete experience' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Delete experience' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add Experience' }).click();
-  await expect(page.getByRole('button', { name: 'Delete experience' })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Delete experience' })).toHaveCount(1);
 
   // Le tracker affiche son état vide guidant vers la création d'une candidature.
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
