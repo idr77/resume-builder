@@ -33,9 +33,27 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || getDefaultApiBaseUrl();
 export interface SavedVersion {
   id: string;
   name: string;
+  /** ISO-8601 timestamp returned by the cloud API (legacy/local records may store a display date). */
   updatedAt: string;
+  /** Alias ISO-8601 timestamp for reliable merging (returned by recent backends). */
+  updatedAtIso?: string;
+  /** Monotonic revision for optimistic concurrency (starts at 1). */
+  revision?: number;
   data: ResumeData;
   isLocked?: boolean;
+}
+
+/** Thrown when POST /resumes/versions detects a stale baseRevision (HTTP 409). */
+export class VersionConflictError extends Error {
+  readonly code = 'VERSION_CONFLICT';
+  readonly server: SavedVersion;
+  readonly status = 409;
+
+  constructor(message: string, server: SavedVersion) {
+    super(message);
+    this.name = 'VersionConflictError';
+    this.server = server;
+  }
 }
 
 class ApiService {
@@ -341,15 +359,39 @@ class ApiService {
     return response.json();
   }
 
-  async saveVersion(versionName: string, resumeData: ResumeData, isLocked?: boolean): Promise<SavedVersion> {
+  async saveVersion(
+    versionName: string,
+    resumeData: ResumeData,
+    isLocked?: boolean,
+    options?: { baseRevision?: number }
+  ): Promise<SavedVersion> {
+    const body: Record<string, unknown> = { versionName, resumeData, isLocked };
+    if (options?.baseRevision !== undefined) {
+      body.baseRevision = options.baseRevision;
+    }
     const response = await this.apiFetch(`/resumes/versions`, {
       method: 'POST',
       headers: this.getHeaders(),
-      body: JSON.stringify({ versionName, resumeData, isLocked }),
+      body: JSON.stringify(body),
     });
     if (!response.ok) {
       const data = await this.parseJsonSafe(response);
       this.handleAuthFailure(response, data.code);
+      if (response.status === 409 && data.code === 'VERSION_CONFLICT') {
+        if (data.server && typeof data.server === 'object') {
+          throw new VersionConflictError(
+            data.error || 'Conflit de version détecté.',
+            data.server as SavedVersion
+          );
+        }
+        throw new VersionConflictError(data.error || 'Conflit de version détecté.', {
+          id: '',
+          name: versionName,
+          updatedAt: new Date().toISOString(),
+          updatedAtIso: new Date().toISOString(),
+          data: resumeData,
+        });
+      }
       if (isEntitlementErrorCode(data.code)) {
         throw new BillingApiError(
           data.error || 'Limite de versions atteinte',
