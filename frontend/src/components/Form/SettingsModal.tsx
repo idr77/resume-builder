@@ -121,6 +121,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [uiMode, setUiMode] = useState<UiMode>(() => getUiMode());
   const [isOpeningPortal, setIsOpeningPortal] = useState(false);
+  const [isExportingAccount, setIsExportingAccount] = useState(false);
+  const [isDeleteAccountOpen, setIsDeleteAccountOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteAccountError, setDeleteAccountError] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const { toasts, pushToast, dismissToast, isHosted } = useScopedToast();
   const {
     entitlements,
@@ -190,6 +195,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setSyncError('');
       setBackupError('');
       setConfirmClearAll(false);
+      setIsDeleteAccountOpen(false);
+      setDeletePassword('');
+      setDeleteAccountError('');
+      setIsDeletingAccount(false);
+      setIsExportingAccount(false);
     }
   }, [isOpen]);
 
@@ -338,6 +348,83 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       variant: 'success',
       message: language === 'fr' ? 'Sauvegarde complète exportée' : 'Full backup exported',
     });
+  };
+
+  const handleExportAccountData = async () => {
+    setIsExportingAccount(true);
+    try {
+      const blob = await apiService.exportAccount();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `resumebuilder-export-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      pushToast({
+        variant: 'success',
+        message: language === 'fr' ? 'Données du compte exportées' : 'Account data exported',
+      });
+    } catch (err: any) {
+      pushToast({
+        variant: 'error',
+        message:
+          err?.message ||
+          (language === 'fr'
+            ? "Impossible d'exporter les données du compte."
+            : 'Could not export account data.'),
+      });
+    } finally {
+      setIsExportingAccount(false);
+    }
+  };
+
+  const openDeleteAccountModal = () => {
+    setDeletePassword('');
+    setDeleteAccountError('');
+    setIsDeleteAccountOpen(true);
+  };
+
+  const closeDeleteAccountModal = () => {
+    if (isDeletingAccount) return;
+    setIsDeleteAccountOpen(false);
+    setDeletePassword('');
+    setDeleteAccountError('');
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deletePassword) {
+      setDeleteAccountError(
+        language === 'fr'
+          ? 'Saisissez votre mot de passe pour confirmer.'
+          : 'Enter your password to confirm.'
+      );
+      return;
+    }
+    setIsDeletingAccount(true);
+    setDeleteAccountError('');
+    try {
+      await apiService.deleteAccount(deletePassword);
+      setIsDeleteAccountOpen(false);
+      setDeletePassword('');
+      setIsLoggedIn(false);
+      setAuthEmail('');
+      pushToast({
+        variant: 'success',
+        message: language === 'fr' ? 'Compte supprimé définitivement' : 'Account permanently deleted',
+      });
+      setTimeout(() => {
+        window.location.reload();
+      }, 800);
+    } catch (err: any) {
+      setDeleteAccountError(
+        err?.message ||
+          (language === 'fr' ? 'Impossible de supprimer le compte.' : 'Could not delete account.')
+      );
+      setIsDeletingAccount(false);
+    }
   };
 
   const handleImportFullBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -815,6 +902,65 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         </div>
       )}
 
+      {/* Section: Account & Personal Data (RGPD) */}
+      <div className="border-t border-border-subtle dark:border-gray-800 pt-4 space-y-3">
+        <h4 className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+          <AppIcon icon={Cloud} size={14} className="text-accent" />
+          <span>
+            {language === 'fr'
+              ? 'Compte & données personnelles (RGPD)'
+              : 'Account & Personal Data (GDPR)'}
+          </span>
+        </h4>
+
+        {isServerOnline && isLoggedIn ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleExportAccountData}
+                disabled={isExportingAccount}
+                className={MODAL_SECONDARY_BTN_CLASS}
+              >
+                {isExportingAccount ? (
+                  <AppIcon icon={Loader2} size={14} className="animate-spin" />
+                ) : (
+                  <AppIcon icon={Download} size={14} />
+                )}
+                <span>
+                  {isExportingAccount
+                    ? language === 'fr'
+                      ? 'Export en cours...'
+                      : 'Exporting...'
+                    : language === 'fr'
+                      ? 'Exporter mes données'
+                      : 'Export my data'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={openDeleteAccountModal}
+                className="btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] border border-status-danger/30 dark:border-rose-900/60 bg-status-danger-subtle/70 hover:bg-status-danger-subtle dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-status-danger dark:text-rose-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-status-danger"
+              >
+                <AppIcon icon={Trash2} size={14} />
+                <span>{language === 'fr' ? 'Supprimer mon compte' : 'Delete my account'}</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-ink-muted dark:text-gray-400 leading-relaxed">
+              {language === 'fr'
+                ? 'Exportez toutes vos données Cloud au format JSON ou supprimez définitivement votre compte et ses données associées.'
+                : 'Export all your Cloud data as JSON or permanently delete your account and its related data.'}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-ink-muted dark:text-gray-400 leading-relaxed">
+            {language === 'fr'
+              ? "L'export RGPD et la suppression de compte nécessitent un compte Cloud connecté. En mode local/hors-ligne, vos données restent dans votre navigateur : gérez-les avec l'export/import de sauvegarde JSON ci-dessous."
+              : 'GDPR export and account deletion require a connected Cloud account. In local/offline mode, your data stays in your browser: manage it with the JSON backup export/import below.'}
+          </p>
+        )}
+      </div>
+
       {/* Section: Admin Panel (strictly visible to ROLE_ADMIN) */}
       {isServerOnline && isLoggedIn && isAdmin && (
         <AdminUsersSection
@@ -1127,6 +1273,77 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
           </button>
         )}
       </div>
+    </Modal>
+    <Modal
+      isOpen={isDeleteAccountOpen}
+      onClose={closeDeleteAccountModal}
+      closeDisabled={isDeletingAccount}
+      title={language === 'fr' ? 'Supprimer mon compte' : 'Delete my account'}
+      icon={Trash2}
+      iconClassName="text-status-danger shrink-0"
+      size="md"
+      language={language}
+    >
+      <form onSubmit={handleConfirmDeleteAccount} className="space-y-4">
+        <div className="p-3 rounded-[var(--radius-card)] bg-status-danger-subtle/70 dark:bg-rose-950/35 border border-status-danger/30 dark:border-rose-900/60 text-xs text-status-danger dark:text-rose-200 leading-relaxed space-y-1.5">
+          <p className="font-semibold">
+            {language === 'fr'
+              ? 'Action définitive et irréversible.'
+              : 'This action is permanent and irreversible.'}
+          </p>
+          <p>
+            {language === 'fr'
+              ? "Toutes les données Cloud de votre compte seront supprimées : versions de CV, candidatures et étapes d'entretien, suivi de carrière, sessions et messages du chat IA, clés API enregistrées, quotas et historique d'usage. Vous serez déconnecté immédiatement. Vos données locales dans ce navigateur ne sont pas supprimées automatiquement."
+              : 'All Cloud data linked to your account will be deleted: CV versions, applications and interview steps, career tracking, AI chat sessions and messages, saved API keys, quotas and usage history. You will be signed out immediately. Local data in this browser is not automatically removed.'}
+          </p>
+        </div>
+        <div>
+          <label className={MODAL_LABEL_CLASS} htmlFor="delete-account-password">
+            {language === 'fr' ? 'Mot de passe actuel' : 'Current password'}
+          </label>
+          <input
+            id="delete-account-password"
+            type="password"
+            value={deletePassword}
+            onChange={(e) => setDeletePassword(e.target.value)}
+            className={MODAL_INPUT_CLASS}
+            placeholder={language === 'fr' ? 'Saisissez votre mot de passe' : 'Enter your password'}
+            autoComplete="current-password"
+            disabled={isDeletingAccount}
+          />
+        </div>
+        {deleteAccountError && (
+          <p role="alert" className="text-xs text-status-danger dark:text-rose-300">
+            {deleteAccountError}
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={closeDeleteAccountModal}
+            disabled={isDeletingAccount}
+            className={MODAL_SECONDARY_BTN_CLASS}
+          >
+            {language === 'fr' ? 'Annuler' : 'Cancel'}
+          </button>
+          <button
+            type="submit"
+            disabled={isDeletingAccount || !deletePassword}
+            className="btn-press inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[var(--radius-control)] bg-status-danger hover:opacity-90 text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isDeletingAccount && <AppIcon icon={Loader2} size={14} className="animate-spin" />}
+            <span>
+              {isDeletingAccount
+                ? language === 'fr'
+                  ? 'Suppression...'
+                  : 'Deleting...'
+                : language === 'fr'
+                  ? 'Supprimer définitivement'
+                  : 'Delete permanently'}
+            </span>
+          </button>
+        </div>
+      </form>
     </Modal>
     {!isHosted && <ToastContainer toasts={toasts} onDismiss={dismissToast} lang={language} />}
     </>

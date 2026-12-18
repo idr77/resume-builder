@@ -777,6 +777,35 @@ class ApiService {
       throw new Error(data.error || 'Impossible de supprimer la conversation');
     }
   }
+
+  // Account / RGPD
+  async exportAccount(): Promise<Blob> {
+    const response = await this.apiFetch(`/account/export`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) {
+      const data = await this.parseJsonSafe(response);
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || `Impossible d'exporter les données du compte (HTTP ${response.status})`);
+    }
+    return response.blob();
+  }
+
+  async deleteAccount(password: string): Promise<{ message?: string }> {
+    const response = await this.apiFetch(`/account`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+      body: JSON.stringify({ password }),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || `Impossible de supprimer le compte (HTTP ${response.status})`);
+    }
+    this.clearSession();
+    return data;
+  }
 }
 
 export const apiService = new ApiService();
