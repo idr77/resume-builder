@@ -15,6 +15,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * Support bilingue **Français / Anglais** (`frontend/src/i18n/translations.ts`) + traduction automatique complète du CV via IA.
   * **Sélecteur Mode Simplifié / Mode Avancé (`US-F26`, `frontend/src/utils/uiMode.ts`) :** état unique `uiMode: 'simple' | 'advanced'` persisté dans `localStorage` (`ats_ui_mode`) et accessible dans l'en-tête et les paramètres ; le Mode Simplifié recentre l'interface sur les parcours courants (actions CV essentielles, matching rapide ATS, export et suivi de base des candidatures) en masquant de manière non destructive les filtres complexes, métadonnées fines et réglages avancés (diagnostic ATS détaillé, simulateur salarial/OneNote/dossier, sélecteur de modèle/Mode Éco dans le chat), tandis que le Mode Avancé préserve l'intégralité des écrans avec bascule à chaud sans perte d'état.
   * Bascule **Thème Clair / Sombre** persistée (`localStorage`).
+  * **Éditeur — annuler / rétablir global (`US-F50`)** : boutons *Annuler* / *Rétablir* dans la barre de l'en-tête de l'éditeur (désactivés selon la disponibilité, tooltip avec raccourci) et raccourcis clavier `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` et `Ctrl+Y`, actifs uniquement hors champs de saisie éditables pour préserver l'undo natif des champs (`frontend/src/hooks/useUndoRedo.ts`, `frontend/src/utils/editHistory.ts`).
 
 ---
 
@@ -26,6 +27,8 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     * Sauvegarde, chargement, renommage, duplication et suppression de versions (local ou synchronisées PostgreSQL).
     * **Version par défaut** au démarrage (`ats_default_cv_version_id`).
     * **Verrouillage de version (`isLocked`)** : toute modification sur un CV verrouillé crée automatiquement une branche suffixée sans écraser l'original (et sans doublons à la charge).
+    * **Comparaison de versions (`US-F50`, `VersionDiffModal.tsx`, `utils/versionDiff.ts`)** : action « Comparer » sur chaque version ouvrant une modale avec sélecteurs *Version A* / *Version B* (y compris la version actuelle en cours d'édition), résumé structuré des différences par section (identité, résumé avec variation du nombre de mots, expériences, formations, compétences, langues, projets, centres d'intérêt, offre cible), entrées colorées ajouté/retiré/modifié et état vide « Aucune différence ».
+  * **Historique d'édition (`US-F50`)** : annuler/rétablir global de l'éditeur (50 états, coalescence des saisies rapprochées ~600 ms) ; les chargements de version, imports, traductions et resets réinitialisent l'historique (pas d'undo inter-versions). L'autosauvegarde/synchronisation existante continue de fonctionner sur l'état courant.
   * Import / Export complet JSON (CV individuel ou sauvegarde globale de l'application).
 
 ---
