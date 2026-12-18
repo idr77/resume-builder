@@ -17,6 +17,12 @@ import {
   type EntitlementsResponse,
 } from '../types/billing';
 import { mapExtractedJobOffer, type ExtractedJobOffer } from './jobOfferImport';
+import {
+  PublicShareError,
+  type CreatedShareLink,
+  type PublicSharedResume,
+  type ShareLink,
+} from './publicShare';
 
 const getDefaultApiBaseUrl = (): string => {
   if (typeof window !== 'undefined') {
@@ -439,6 +445,95 @@ class ApiService {
     });
     if (!response.ok) this.handleAuthFailure(response);
     return response.ok;
+  }
+
+  // Public resume share links (lot 15, Pro)
+  async createShareLink(
+    resumeVersionId: string,
+    expiresInDays?: number | null
+  ): Promise<CreatedShareLink> {
+    const payload: Record<string, unknown> = { resumeVersionId };
+    if (expiresInDays !== undefined && expiresInDays !== null) {
+      payload.expiresInDays = expiresInDays;
+    }
+    const response = await this.apiFetch(`/resumes/share-links`, {
+      method: 'POST',
+      headers: this.getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      if (isEntitlementErrorCode(data.code)) {
+        throw new BillingApiError(
+          data.error || 'Le partage public est réservé au plan Pro.',
+          response.status,
+          data.code,
+          data.feature,
+          data.limit
+        );
+      }
+      throw new Error(data.error || 'Impossible de générer le lien de partage');
+    }
+    return data as unknown as CreatedShareLink;
+  }
+
+  async listShareLinks(): Promise<ShareLink[]> {
+    const response = await this.apiFetch(`/resumes/share-links`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, (data as { code?: string }).code);
+      throw new Error(data.error || 'Impossible de charger les liens de partage');
+    }
+    return Array.isArray(data) ? (data as unknown as ShareLink[]) : [];
+  }
+
+  async revokeShareLink(id: string): Promise<boolean> {
+    const response = await this.apiFetch(`/resumes/share-links/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: this.getHeaders(),
+    });
+    if (!response.ok) this.handleAuthFailure(response);
+    return response.ok;
+  }
+
+  /**
+   * Fetches a publicly shared resume by its clear token.
+   * Deliberately bypasses `apiFetch`: no Authorization header, no refresh cookie, no auth side effects.
+   * A 404/410 is surfaced as `PublicShareError` with code `SHARE_NOT_FOUND`.
+   */
+  async fetchPublicResume(token: string): Promise<PublicSharedResume> {
+    const url = `${API_BASE_URL}/public/shared-resumes/${encodeURIComponent(token)}`;
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'omit',
+      });
+    } catch {
+      throw new PublicShareError(
+        'Impossible de contacter le serveur.',
+        0,
+        'SHARE_NETWORK_ERROR'
+      );
+    }
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      const notFound = response.status === 404 || response.status === 410;
+      throw new PublicShareError(
+        data.error ||
+          (notFound
+            ? 'Ce lien de partage est introuvable ou n’est plus actif.'
+            : `Impossible de charger le CV partagé (HTTP ${response.status})`),
+        response.status,
+        notFound ? 'SHARE_NOT_FOUND' : 'SHARE_ERROR'
+      );
+    }
+    return data as unknown as PublicSharedResume;
   }
 
   // Job Applications Cloud CRUD

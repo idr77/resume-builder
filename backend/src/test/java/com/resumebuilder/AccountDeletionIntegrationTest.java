@@ -8,6 +8,7 @@ import com.resumebuilder.entity.JobApplication;
 import com.resumebuilder.entity.PasswordResetToken;
 import com.resumebuilder.entity.RefreshToken;
 import com.resumebuilder.entity.Resume;
+import com.resumebuilder.entity.ResumeShareLink;
 import com.resumebuilder.entity.ResumeVersion;
 import com.resumebuilder.entity.TokenUsageLog;
 import com.resumebuilder.entity.User;
@@ -21,6 +22,7 @@ import com.resumebuilder.repository.JobApplicationRepository;
 import com.resumebuilder.repository.PasswordResetTokenRepository;
 import com.resumebuilder.repository.RefreshTokenRepository;
 import com.resumebuilder.repository.ResumeRepository;
+import com.resumebuilder.repository.ResumeShareLinkRepository;
 import com.resumebuilder.repository.ResumeVersionRepository;
 import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserApiKeyRepository;
@@ -66,6 +68,7 @@ class AccountDeletionIntegrationTest {
     @Autowired private TokenUsageLogRepository tokenUsageLogRepository;
     @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
+    @Autowired private ResumeShareLinkRepository resumeShareLinkRepository;
 
     @Test
     void deleteAccountRemovesAllOwnedRowsOnly() {
@@ -144,6 +147,12 @@ class AccountDeletionIntegrationTest {
         refreshTokenRepository.save(new RefreshToken(
                 victim, "refresh-hash", OffsetDateTime.now().plusDays(1), OffsetDateTime.now()));
 
+        ResumeShareLink shareLink = new ResumeShareLink();
+        shareLink.setUser(victim);
+        shareLink.setResumeVersion(version);
+        shareLink.setTokenHash("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        resumeShareLinkRepository.save(shareLink);
+
         entityManager.flush();
         entityManager.clear();
 
@@ -165,6 +174,7 @@ class AccountDeletionIntegrationTest {
         assertThat(tokenUsageLogRepository.findByUserId(victimId)).isEmpty();
         assertThat(passwordResetTokenRepository.findByTokenHash("reset-hash")).isEmpty();
         assertThat(refreshTokenRepository.findByTokenHash("refresh-hash")).isEmpty();
+        assertThat(resumeShareLinkRepository.countByUserId(victimId)).isZero();
         assertThat(applicationRepository.findByUserId(other.getId())).hasSize(1);
     }
 }
