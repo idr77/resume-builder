@@ -8,7 +8,7 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 
 | Date | Commit | EPIC / US / Bug | Résumé |
 | :--- | :--- | :---: | :--- |
-| 2026-12-18 | `#15` | `EPIC-F2` / `US-F43` | Lot 10 — Import d'une offre d'emploi par URL : endpoint authentifié `POST /api/jobs/extract` avec garde-fous SSRF, extraction HTML/JSON-LD et rate-limiting ; UI Matching ATS (champ URL, toast réversible, `ErrorState`, mode Cloud) et tests JUnit/Vitest |
+| 2026-12-18 | `#20` | `EPIC-F3` / `US-F48` | Lot 14 — Statistiques du tracker de candidatures : calculs purs défensifs (`trackerStats.ts` : taux de réponse, entonnoir et conversions, entretiens, ancienneté/relances, répartitions contrat/entreprise/version de CV, volume mensuel 6 mois), vue `Statistiques` (`TrackerStats.tsx`) en barres CSS pures intégrée au sélecteur `Candidatures | Carrière | Statistiques` (KPI seuls en Mode Simplifié), clés `trackerStats.*` FR/EN, tests Vitest + Testing Library, ADR-18 | Lot 10 — Import d'une offre d'emploi par URL : endpoint authentifié `POST /api/jobs/extract` avec garde-fous SSRF, extraction HTML/JSON-LD et rate-limiting ; UI Matching ATS (champ URL, toast réversible, `ErrorState`, mode Cloud) et tests JUnit/Vitest |
 | 2026-10-25 | `e9c4d15` | `EPIC-F3` / `US-F07` | Génération et stockage de lettres de motivation ciblées par candidature dans le Tracker |
 | 2026-10-25 | `247f2e9` | `EPIC-F3` / `US-F06` | Ajout de l'export formaté OneNote dans le Tracker de candidatures |
 | 2026-10-25 | `73c7307` | `EPIC-F1` / `US-F02` | Sélection d'une version de CV par défaut chargée au démarrage |
