@@ -137,3 +137,9 @@ flowchart LR
   * `POST /api/resumes/sync` ne remplace jamais une version cloud plus récente que la version locale fournie (comparaison date/révision, protection du placeholder).
   * Le client fusionne au démarrage (versions par id/serveur/nom et candidatures par id ou triplet société/rôle/date), persiste une file d'attente (`ats_pending_sync`), rejoue sur `online`/health-check et expose une bannière de conflit non bloquante (locale vs cloud) sans `window.confirm`/`window.alert`.
 * **Conséquences :** aucune perte silencieuse de données locales ; les conflits réels sont résolus explicitement par l'utilisateur ; rétrocompatibilité des données `localStorage` et PostgreSQL existantes ; le mode local pur reste inchangé.
+
+### Découpage des composants monolithiques (Lot 7)
+
+* **`ApplicationDetail.tsx`** est conservé comme point d'entrée (même `Props` et export par défaut) et compose des sous-composants dédiés dans `frontend/src/components/Tracker/detail/` (barre d'action, bannière d'erreur IA, synthèse, onglets candidature/carrière, CV associé, suivi/relance, timeline d'entretiens, dossier de compétences, détail d'étape, lettre de motivation, simulateur salarial/TJM, JD/notes, export OneNote) ainsi que des hooks locaux (`useApplicationPersistence`, `useApplicationAiActions`, `useOneNoteExport`, `useCvVersions`, `useCoverLetterCopy`).
+* **`ResumeForm.tsx`** conserve sa signature et son export par défaut et délègue les sections du formulaire à `frontend/src/components/Form/sections/` (`PersonalInfoSection`, `SummarySection`, `ExperienceSection`, `EducationSection`, `SkillsSection`, `ProjectsSection`) ; les classes partagées sont centralisées dans `frontend/src/components/Form/formStyles.ts`.
+* **Séparation Vue / Logique :** les états, handlers, appels IA, persistance et rendu DOM restent strictement identiques ; ce découpage est purement structurel et facilite la relecture sans modifier le contrat de données ni la logique métier.
