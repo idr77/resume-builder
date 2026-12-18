@@ -23,7 +23,7 @@ Ce README sert de **point d'entrée rapide** pour les développeurs et les agent
 
 ## Stack Technique
 
-* **Front-end (`frontend/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable, chargé via `React.lazy`), `lucide-react`, Vitest 4.
+* **Front-end (`frontend/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable, chargé via `React.lazy`), `lucide-react`, Vitest 4 + Testing Library / jsdom (tests de composants), Playwright (smoke E2E).
 * **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, Flyway (`ddl-auto: validate`), PostgreSQL 17.
 * **IA (Google Gemini) :** Sélection dynamique de modèles (`gemini-4-hydrogen` par défaut, `gemini-3.5-flash-lite`, `gemini-4-argon`, ou modèle personnalisé) en appel direct ou via proxy serveur sécurisé.
 * **Déploiement :** Docker Compose (`ats_postgres`, `ats_backend`, `ats_frontend`) derrière un reverse proxy Nginx indépendant sur le port 80 (`/resume-builder/`).
@@ -62,6 +62,12 @@ curl http://localhost:8080/api/health
 # Front-end (ESLint + Vitest + TypeScript + Vite Build)
 cd frontend && npm run lint && npm test -- --run && npm run build
 
+# Front-end — tests de composants (Testing Library + jsdom, inclus dans npm test)
+cd frontend && npm test -- --run src/components/__tests__
+
+# Front-end — smoke E2E Playwright (nécessite le build et Chromium : npx playwright install chromium)
+cd frontend && npm run build && npm run test:e2e
+
 # Back-end (Java 25 + JUnit 5 + WebMvcTest + Flyway)
 cd backend && mvn test
 
@@ -75,7 +81,7 @@ docker compose --env-file .env.example config --quiet
 
 ```text
 ResumeBuilder/
-├── .github/workflows/ci.yml  # Pipeline CI GitHub Actions (frontend, backend, docker)
+├── .github/workflows/ci.yml  # Pipeline CI GitHub Actions (frontend, e2e, backend, docker)
 ├── AGENTS.md                 # Règles IA, conventions & workflow
 ├── GEMINI.md                 # Standards ATS, PDF & Dark Mode
 ├── README.md                 # Ce point d'entrée rapide
@@ -85,8 +91,10 @@ ResumeBuilder/
 ├── frontend/                 # Application React 19 + TypeScript + Vite 8
 │   ├── Dockerfile            # Build multi-stage Front-end (Node 22 → Nginx Alpine)
 │   ├── nginx.conf            # Configuration Nginx de ats_frontend (/resume-builder/ & /api/)
-│   ├── package.json          # Dépendances & scripts npm (dev, test, build, lint)
-│   └── src/                  # components/, i18n/, types/, utils/ (+ __tests__)
+│   ├── package.json          # Dépendances & scripts npm (dev, test, test:e2e, build, lint)
+│   ├── playwright.config.ts  # Configuration smoke E2E (vite preview sur port 4173)
+│   ├── e2e/                  # Specs Playwright (smoke.spec.ts, mode hors-ligne forcé)
+│   └── src/                  # components/ (+ __tests__ composants), i18n/, types/, utils/, test/
 └── backend/                  # API Spring Boot 4 / Java 25
     ├── Dockerfile            # Build multi-stage (eclipse-temurin:25-jdk → jre-alpine)
     ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, Flyway, JJWT)

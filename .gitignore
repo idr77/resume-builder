@@ -35,3 +35,9 @@ backend/target/
 # Local personal notes (never commit)
 Notes.md
 TODO.md
+
+# Playwright E2E artifacts (CI uploads them on failure)
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
+frontend/playwright/.cache/
