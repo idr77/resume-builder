@@ -187,3 +187,41 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 * **Fusion sans perte au démarrage / à la connexion :** les versions locales absentes du cloud sont poussées, les versions cloud absentes du local sont conservées, les versions identiques sont réalignées et les versions divergentes ne sont jamais écrasées silencieusement (ouverture d'une résolution de conflit). Les candidatures locales absentes du cloud sont poussées via `/api/applications/sync` sans doublon ni suppression des candidatures cloud.
 * **Hors-ligne & reconnexion :** l'autosave continue en `localStorage` quand le backend est indisponible ou en erreur ; un état « modifications locales en attente » est persisté (`ats_pending_sync`, rétrocompatible) puis rejoué automatiquement sur `window.addEventListener('online')` et lorsque le health-check redevient OK. Les créations/mises à jour de candidatures échouées hors-ligne restent en file d'attente.
 * **UI de synchro :** indicateur discret dans l'en-tête (à jour / hors-ligne avec X modification(s) en attente / conflit) et bannière non bloquante bilingue FR/EN (dark mode, icônes `strokeWidth={1.75}`, accessible) comparant « Version locale » et « Version cloud » (dates, révisions, résumé lisible des différences : nom, titre, nombre d'expériences/formations/compétences…) avec deux actions : **Garder la version locale (envoyer vers le cloud)** ou **Garder la version cloud (ignorer le local)**.
+
+---
+
+## 11. Recherche d'emploi augmentée (`EPIC-F8`)
+
+> **Règle anti-doublon :** chaque brique ci-dessous est complémentaire de l'existant et réutilise les moteurs déjà livrés (`analyzeResumeMatch`, `applyImportedDocumentToResume`, contexte IA, persistance `ats_resumes_history` / `ats_applications_tracker`). Les recoupements identifiés (wishlist vs brouillons, bibliothèque de messages vs prompt de relance IA, santé du CV vs diagnostic ATS, import en ligne vs import documentaire, candidature en 1 clic vs actions unitaires) sont documentés dans [USER_STORIES.md](USER_STORIES.md) (`EPIC-F8`).
+
+### 11.1 Simulateur d'entretien interactif (`US-F51`)
+* **Points d'entrée :** `frontend/src/utils/interviewSimulator.ts`, `frontend/src/components/Tracker/detail/InterviewSimulatorCard.tsx`, intégration dans `ApplicationDetail.tsx`.
+* **Fonctionnalités :** génération de questions depuis l'offre, le poste et le CV (IA si clé/Cloud disponible, repli local déterministe par mots-clés) ; réponse écrite ou dictée via `SpeechRecognition` quand le navigateur le supporte ; feedback structuré **STAR** (Situation / Tâche / Action / Résultat) avec score, forces et suggestions ; suivi de progression et persistance `localStorage` par candidature/étape ; réinitialisation. La préparation IA statique en 4 sections (`InterviewStep.aiPrep`) reste inchangée.
+
+### 11.2 Comparateur d'offres (`US-F52`)
+* **Points d'entrée :** `frontend/src/utils/offerComparator.ts`, `frontend/src/components/Tracker/OfferComparatorView.tsx`, onglet `Comparateur` du Tracker.
+* **Fonctionnalités :** sélection de 2 à 3 offres issues de la wishlist et/ou des candidatures ; comparaison côte à côte du salaire/TJM, télétravail, type de contrat, lieu, statut, source et score ATS du CV actif (calcul local via `analyzeResumeMatch`, mots-clés manquants affichés) ; tableau lisible en clair/sombre et responsive.
+
+### 11.3 CRM de contacts (`US-F53`)
+* **Points d'entrée :** `frontend/src/utils/contactCrm.ts`, `frontend/src/components/Tracker/ContactsView.tsx`, onglet `Contacts` du Tracker.
+* **Fonctionnalités :** carnet de recruteurs, référents et managers (nom, rôle, entreprise, coordonnées, type de relation, candidature liée, notes, dernier contact, prochaine relance) ; historique d'interactions datées ; alertes de relance dues/en retard ; création/édition/suppression avec toast réversible ; persistance `localStorage`.
+
+### 11.4 Wishlist / veille d'offres (`US-F54`)
+* **Points d'entrée :** `frontend/src/utils/wishlist.ts`, `frontend/src/components/Tracker/WishlistView.tsx`, onglet `Veille` du Tracker.
+* **Fonctionnalités :** mise de côté d'offres avant postulation (entreprise, poste, lieu, contrat, télétravail, salaire, URL, description, notes) sans créer de candidature ; score et écart ATS calculés sur le CV actif ; conversion explicite en candidature réelle (reprend les champs et retire l'offre de la veille) ; suppression avec annulation.
+
+### 11.5 Bibliothèque de messages (`US-F55`)
+* **Points d'entrée :** `frontend/src/utils/messageLibrary.ts`, `frontend/src/components/Tracker/MessageLibraryView.tsx`, onglet `Messages` du Tracker.
+* **Fonctionnalités :** modèles bilingues prêts à l'emploi (remerciement post-entretien, relance, acceptation, refus, négociation, personnalisé) personnalisés avec les données réelles du candidat et de la candidature (aucun placeholder entre crochets) ; sélection d'une candidature pour préremplir objet/corps ; édition, copie, duplication, suppression ; modèles personnalisés persistés en `localStorage`.
+
+### 11.6 Import de profil en ligne (`US-F56`)
+* **Points d'entrée :** `frontend/src/utils/profileImport.ts`, `frontend/src/components/Form/ProfileImportPanel.tsx`, panneau dans `ImportModal.tsx`.
+* **Fonctionnalités :** import LinkedIn (export ZIP ou CSV : poste, expériences, formations, compétences) et GitHub (pseudo public : profil, dépôts, langages) avec prévisualisation ; fusion ou remplacement via `applyImportedDocumentToResume` ; erreurs pédagogiques (404, rate-limit, réseau, format).
+
+### 11.7 CV health score (`US-F57`)
+* **Points d'entrée :** `frontend/src/utils/cvHealthScore.ts`, `frontend/src/components/Preview/CvHealthCard.tsx`, carte dans `OptimizationDashboard.tsx`.
+* **Fonctionnalités :** score intrinsèque 0–100 indépendant de toute offre (coordonnées, titre, résumé, longueur, verbes d'action, expériences, formations, compétences, langues, projets, mots-clés), checklist actionnable pass/warn/fail avec conseil et lien vers la section de l'éditeur. Réutilise les analyses contacts/verbes de `analyzeResumeMatch` sans dupliquer les dictionnaires.
+
+### 11.8 Candidature en 1 clic (`US-F58`)
+* **Points d'entrée :** `frontend/src/utils/quickApply.ts`, `frontend/src/components/Preview/QuickApplyPanel.tsx`, déclencheur dans `OptimizationDashboard.tsx`.
+* **Fonctionnalités :** depuis une offre cible dans le Matching ATS, préparation et création en un écran d'une version de CV dédiée (`ats_resumes_history` + Cloud si connecté), d'une lettre de motivation (IA via le pipeline existant si disponible, sinon repli local), d'un message de relance (bibliothèque de messages) et d'une candidature complète (`ats_applications_tracker` + API si connecté) avec `resumeDataUsed`, `resumeVersionId`, `coverLetterText` et prochaine relance à J+7 ; gestion erreur quota/Pro et action « Voir dans le Tracker ».
