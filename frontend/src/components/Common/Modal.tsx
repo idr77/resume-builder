@@ -3,6 +3,7 @@ import { X, type LucideIcon } from 'lucide-react';
 import type { Language } from '../../types/resume';
 import { useAnimatedPresence } from '../../utils/useAnimatedPresence';
 import { AppIcon } from './AppIcon';
+import { shouldCloseModalOnKeyDown } from './modalHelpers';
 
 export type ModalSize = 'md' | 'lg' | '2xl' | '3xl' | '4xl';
 
@@ -35,15 +36,6 @@ export const MODAL_ACCENT_SUBTLE_BTN_CLASS =
 /**
  * Détermine si une touche clavier doit fermer la modale active.
  */
-export function shouldCloseModalOnKeyDown(
-  key: string,
-  options: { closeDisabled?: boolean; defaultPrevented?: boolean } = {}
-): boolean {
-  if (options.closeDisabled || options.defaultPrevented) {
-    return false;
-  }
-  return key === 'Escape';
-}
 
 export interface ModalProps {
   /** Contrôle l'affichage de la modale. */
@@ -100,7 +92,9 @@ export const Modal: React.FC<ModalProps> = ({
   const backdropMouseDownRef = useRef(false);
   const { shouldRender, isClosing } = useAnimatedPresence(isOpen, 140);
 
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;

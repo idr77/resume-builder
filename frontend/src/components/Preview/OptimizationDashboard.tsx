@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import { deduplicateSynonyms } from '../../utils/atsOptimizer';
@@ -48,6 +48,7 @@ import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
 import { formatPedagogicalError } from '../../utils/errorHelpers';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
+import { createRandomId } from '../../utils/idHelpers';
 import type { UiMode } from '../../utils/uiMode';
 
 interface Props {
@@ -101,7 +102,9 @@ export default function OptimizationDashboard({
   const [adviceCopiedRecently, triggerAdviceCopiedRecently] = useTemporaryFlag(2000);
   const latestDataRef = useRef<ResumeData>(data);
   const jdTextareaRef = useRef<HTMLTextAreaElement>(null);
-  latestDataRef.current = data;
+  useEffect(() => {
+    latestDataRef.current = data;
+  }, [data]);
 
   const handleCopyAdvice = async () => {
     if (!aiAdvice) return;
@@ -170,11 +173,11 @@ export default function OptimizationDashboard({
             }
           : undefined,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof BillingApiError) {
         openUpgradeModal('ats_advisor', err.message);
       } else {
-        setAdviceError(err.message || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
+        setAdviceError((err instanceof Error ? err.message : null) || (isFrench ? 'Une erreur est survenue.' : 'An error occurred.'));
       }
     } finally {
       setIsGeneratingAdvice(false);
@@ -241,9 +244,9 @@ export default function OptimizationDashboard({
             }
           : undefined,
       });
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error('Failed to extract keywords:', e);
-      setExtractError(e?.message || 'extract_failed');
+      setExtractError((e instanceof Error ? e.message : null) || 'extract_failed');
     } finally {
       setIsExtracting(false);
     }
@@ -287,7 +290,7 @@ export default function OptimizationDashboard({
     if (isDuplicate) return;
 
     const newSkill = {
-      id: `sk-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+      id: createRandomId('sk'),
       name: cleaned,
     };
 

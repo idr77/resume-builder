@@ -39,6 +39,7 @@ import {
 } from '../Common/Modal';
 import { ToastContainer } from '../Common/Toast';
 import { useScopedToast } from '../Common/ToastContext';
+import { createTimestampValue } from '../../utils/idHelpers';
 
 interface Props {
   data: ResumeData;
@@ -123,8 +124,9 @@ export default function VersionManager({
     try {
       localStorage.setItem(key, value);
       return true;
-    } catch (e: any) {
-      if (e.name === 'QuotaExceededError' || e.code === 22 || e.code === 1014) {
+    } catch (e: unknown) {
+      const err = e as { name?: string; code?: number };
+      if (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014) {
         // Reactive Pruning: Try to delete the oldest version (not 'initial') to free space
         try {
           const stored = localStorage.getItem('ats_resumes_history');
@@ -172,21 +174,7 @@ export default function VersionManager({
   };
 
   // Load versions on mount and listen for external changes
-  useEffect(() => {
-    loadVersions();
-
-    const handleHistoryChanged = () => {
-      loadVersions();
-    };
-    window.addEventListener('ats_resumes_history_changed', handleHistoryChanged);
-    window.addEventListener('storage', handleHistoryChanged);
-
-    return () => {
-      window.removeEventListener('ats_resumes_history_changed', handleHistoryChanged);
-      window.removeEventListener('storage', handleHistoryChanged);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // (effet déclaré après `loadVersions` pour respecter l'ordre de déclaration)
 
   const loadVersions = async () => {
     setIsLoading(true);
@@ -255,6 +243,27 @@ export default function VersionManager({
       setIsLoading(false);
     }
   };
+
+  // Load versions on mount and listen for external changes
+  useEffect(() => {
+    // Chargement initial différé d'un tick pour éviter les rendus en cascade.
+    const timer = window.setTimeout(() => {
+      void loadVersions();
+    }, 0);
+
+    const handleHistoryChanged = () => {
+      void loadVersions();
+    };
+    window.addEventListener('ats_resumes_history_changed', handleHistoryChanged);
+    window.addEventListener('storage', handleHistoryChanged);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('ats_resumes_history_changed', handleHistoryChanged);
+      window.removeEventListener('storage', handleHistoryChanged);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chargement initial unique (données stables au montage)
+  }, []);
 
   const runBackgroundMigration = async (storedVersions: SavedVersion[]) => {
     let hasChanges = false;
@@ -437,7 +446,7 @@ export default function VersionManager({
 
     // Local Storage Save
     const newVersion: SavedVersion = {
-      id: Date.now().toString(),
+      id: createTimestampValue(),
       name: trimmedName,
       updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
         hour: '2-digit',
@@ -508,7 +517,7 @@ export default function VersionManager({
 
     // Local Storage Duplicate
     const duplicated: SavedVersion = {
-      id: Date.now().toString(),
+      id: createTimestampValue(),
       name: duplicatedName,
       updatedAt: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US', {
         hour: '2-digit',

@@ -124,11 +124,6 @@ export default function ApplicationTracker({
 
   const isFrench = language === 'fr';
 
-  useEffect(() => {
-    loadApplications();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Close open card action menu on outside click or Escape
   useEffect(() => {
     if (!openMenuAppId) return;
@@ -187,6 +182,15 @@ export default function ApplicationTracker({
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    // Chargement initial différé d'un tick pour éviter les rendus en cascade.
+    const timer = window.setTimeout(() => {
+      void loadApplications();
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chargement initial unique (données stables au montage)
+  }, []);
 
   const handleOpenApplication = async (app: JobApplication) => {
     if (!isCloud || !apiService.isLoggedIn() || app.jobDescription !== undefined) {
@@ -581,7 +585,6 @@ export default function ApplicationTracker({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

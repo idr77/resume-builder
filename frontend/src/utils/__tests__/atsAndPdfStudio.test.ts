@@ -43,8 +43,8 @@ vi.mock('@react-pdf/renderer', () => ({
 
 import OptimizationDashboard from '../../components/Preview/OptimizationDashboard';
 import StyleControls from '../../components/Preview/StyleControls';
-import PdfStudio, { isCoverLetterEmpty } from '../../components/Preview/PdfStudio';
-import { resolvePreviewTabOnWorkflowChange } from '../../App';
+import { isCoverLetterEmpty } from '../../utils/pdfFilter';
+import { resolvePreviewTabOnWorkflowChange } from '../../utils/appHelpers';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();

@@ -39,10 +39,17 @@ export function useAnimatedPresence(
   const [isClosing, setIsClosing] = useState(false);
 
   useEffect(() => {
+    // Les mises à jour d'état sont planifiées dans un timer (au lieu d'être appelées
+    // synchronement dans le corps de l'effet) pour éviter les rendus en cascade ;
+    // le comportement d'ouverture/fermeture animée reste identique.
+    let exitTimer: number | null = null;
+
     if (isOpen) {
-      setShouldRender(true);
-      setIsClosing(false);
-      return;
+      const timer = window.setTimeout(() => {
+        setShouldRender(true);
+        setIsClosing(false);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
 
     if (!shouldRender) {
@@ -50,19 +57,24 @@ export function useAnimatedPresence(
     }
 
     const delay = resolveExitDelayMs(exitDurationMs, prefersReducedMotion());
-    if (delay === 0) {
-      setShouldRender(false);
-      setIsClosing(false);
-      return;
-    }
+    const startTimer = window.setTimeout(() => {
+      if (delay === 0) {
+        setShouldRender(false);
+        setIsClosing(false);
+        return;
+      }
 
-    setIsClosing(true);
-    const timer = window.setTimeout(() => {
-      setShouldRender(false);
-      setIsClosing(false);
-    }, delay);
+      setIsClosing(true);
+      exitTimer = window.setTimeout(() => {
+        setShouldRender(false);
+        setIsClosing(false);
+      }, delay);
+    }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(startTimer);
+      if (exitTimer !== null) window.clearTimeout(exitTimer);
+    };
   }, [isOpen, shouldRender, exitDurationMs]);
 
   const state: AnimatedPresenceState = isOpen

@@ -29,6 +29,7 @@ import { ProBadge } from '../Billing/ProBadge';
 import {
   createDefaultPdfSelection,
   filterResumeDataForPdf,
+  isCoverLetterEmpty,
   type PdfContentSelection,
 } from '../../utils/pdfFilter';
 
@@ -47,13 +48,6 @@ export interface PdfStudioProps {
   compactHeader?: boolean;
   onGoToCoverLetterEditor?: () => void;
   onNavigateWorkflow?: (tab: WorkflowNavTab) => void;
-}
-
-/**
- * Indique si le contenu de la lettre de motivation est vide (après trim).
- */
-export function isCoverLetterEmpty(coverLetter?: string): boolean {
-  return !coverLetter || coverLetter.trim().length === 0;
 }
 
 export default function PdfStudio({
@@ -107,23 +101,23 @@ export default function PdfStudio({
   const { canUseFeature, openUpgradeModal } = useEntitlements();
   const isDcProAllowed = canUseFeature('skills_dossier');
   const [showContentFilter, setShowContentFilter] = useState(false);
-  const [contentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
+  const [rawContentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
     createDefaultPdfSelection(resumeData)
   );
 
-  // Keep selection in sync when new items are added to the profile
-  useEffect(() => {
-    setContentSelection((prev) => {
-      const expIds = new Set(resumeData.experience.map((e) => e.id));
-      const projIds = new Set((resumeData.projects || []).map((p) => p.id));
-      const eduIds = new Set(resumeData.education.map((ed) => ed.id));
-      return {
-        experienceIds: prev.experienceIds.filter((id) => expIds.has(id)),
-        projectIds: prev.projectIds.filter((id) => projIds.has(id)),
-        educationIds: prev.educationIds.filter((id) => eduIds.has(id)),
-      };
-    });
-  }, [resumeData.experience, resumeData.projects, resumeData.education]);
+  // Keep selection in sync when new items are added to the profile.
+  // Derived during render (instead of filtering state inside an effect) to avoid
+  // cascading renders while preserving the exact same filtered selection.
+  const contentSelection = useMemo<PdfContentSelection>(() => {
+    const expIds = new Set(resumeData.experience.map((e) => e.id));
+    const projIds = new Set((resumeData.projects || []).map((p) => p.id));
+    const eduIds = new Set(resumeData.education.map((ed) => ed.id));
+    return {
+      experienceIds: rawContentSelection.experienceIds.filter((id) => expIds.has(id)),
+      projectIds: rawContentSelection.projectIds.filter((id) => projIds.has(id)),
+      educationIds: rawContentSelection.educationIds.filter((id) => eduIds.has(id)),
+    };
+  }, [rawContentSelection, resumeData.experience, resumeData.projects, resumeData.education]);
 
   const filteredDebouncedData = useMemo(
     () => filterResumeDataForPdf(debouncedResumeData, contentSelection),

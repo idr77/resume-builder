@@ -140,7 +140,7 @@ ${originalText}
       apiKey,
     });
     return generatedText.trim();
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('LLM API Error:', error);
     throw error;
   }
@@ -201,7 +201,7 @@ ${originalSkills}
       apiKey,
     });
     return generatedText.trim();
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('LLM API Error:', error);
     throw error;
   }
@@ -247,7 +247,7 @@ ${resumeDataJson}
     generatedText = generatedText.replace(/^```json\n?/i, '').replace(/\n?```$/i, '').trim();
 
     return generatedText;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('LLM Translation Error:', error);
     throw error;
   }
@@ -303,7 +303,7 @@ ${expText}
     const skillsArray = rawText.split(',').map((s: string) => s.trim()).filter(Boolean);
     const dedupedArray = deduplicateSynonyms(skillsArray);
     return dedupedArray.join(', ');
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('LLM API Error in generateSkills:', error);
     throw error;
   }
@@ -629,7 +629,7 @@ export const generateAtsAdviceWithGemini = async (
         apiKey,
       })
     ).trim();
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('LLM ATS Advice Error:', error);
     throw error;
   }

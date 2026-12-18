@@ -30,15 +30,19 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       ]);
       setUsers(usersData);
       setSummary(summaryData);
-    } catch (err: any) {
-      setError(err?.message || (isFrench ? 'Impossible de charger les données admin.' : 'Failed to load admin data.'));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : (isFrench ? 'Impossible de charger les données admin.' : 'Failed to load admin data.'));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadData('');
+    // Chargement initial différé d'un tick pour éviter les rendus en cascade.
+    const timer = window.setTimeout(() => {
+      void loadData('');
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const handleTogglePlan = async (row: AdminUserRow) => {
@@ -49,8 +53,8 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       await apiService.updateAdminUserPlan(row.userId, { planTier: nextPlan });
       await loadData(search);
       onPlanUpdated?.();
-    } catch (err: any) {
-      setError(err?.message || (isFrench ? 'Échec de mise à jour du plan.' : 'Plan update failed.'));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : (isFrench ? 'Échec de mise à jour du plan.' : 'Plan update failed.'));
     } finally {
       setBusyUserId(null);
     }
@@ -63,8 +67,8 @@ export const AdminUsersSection: React.FC<AdminUsersSectionProps> = ({ language, 
       await apiService.updateAdminUserPlan(row.userId, { tokenBalance });
       await loadData(search);
       onPlanUpdated?.();
-    } catch (err: any) {
-      setError(err?.message || (isFrench ? 'Échec de mise à jour des tokens.' : 'Token update failed.'));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : (isFrench ? 'Échec de mise à jour des tokens.' : 'Token update failed.'));
     } finally {
       setBusyUserId(null);
     }

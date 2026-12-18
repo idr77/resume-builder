@@ -78,8 +78,8 @@ export default function AIGlobalOptimizeModal({
       const parsed = JSON.parse(optimizedJsonStr);
       onApply(parsed);
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'An error occurred during global optimization.');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : null) || 'An error occurred during global optimization.');
     } finally {
       setLoading(false);
     }

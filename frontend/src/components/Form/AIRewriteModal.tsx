@@ -91,8 +91,8 @@ export default function AIRewriteModal({
         );
       }
       setProposedText(newText);
-    } catch (err: any) {
-      setError(err.message || 'An error occurred.');
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : null) || 'An error occurred.');
     } finally {
       setLoading(false);
     }

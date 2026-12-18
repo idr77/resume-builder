@@ -359,11 +359,23 @@ const getOpenAiCompatibleEndpoint = (provider: LlmProviderId, baseUrl?: string):
   return `${resolvedBase}/chat/completions`;
 };
 
-const parseGeminiResponse = (data: any): string => {
+interface GeminiResponse {
+  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+}
+
+interface OpenAiResponse {
+  choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+}
+
+interface AnthropicResponse {
+  content?: Array<{ type?: string; text?: string }>;
+}
+
+const parseGeminiResponse = (data: GeminiResponse): string => {
   const parts = data?.candidates?.[0]?.content?.parts;
   if (Array.isArray(parts)) {
     const text = parts
-      .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
       .filter(Boolean)
       .join('\n');
     return text;
@@ -371,24 +383,24 @@ const parseGeminiResponse = (data: any): string => {
   return data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
 };
 
-const parseOpenAiResponse = (data: any): string => {
+const parseOpenAiResponse = (data: OpenAiResponse): string => {
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
     return content
-      .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
       .filter(Boolean)
       .join('\n');
   }
   return '';
 };
 
-const parseAnthropicResponse = (data: any): string => {
+const parseAnthropicResponse = (data: AnthropicResponse): string => {
   const blocks = data?.content;
   if (Array.isArray(blocks)) {
     return blocks
-      .filter((block: any) => block?.type === 'text' && typeof block?.text === 'string')
-      .map((block: any) => block.text)
+      .filter((block) => block?.type === 'text' && typeof block?.text === 'string')
+      .map((block) => block.text as string)
       .join('\n');
   }
   return '';

@@ -64,7 +64,6 @@ export default function ImportModal({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    setError(null);
 
     const loadApplications = async () => {
       setIsLoadingApps(true);
@@ -100,9 +99,16 @@ export default function ImportModal({
       }
     };
 
-    void loadApplications();
+    // Initialisation différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setError(null);
+      void loadApplications();
+    }, 0);
+
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [isOpen]);
 

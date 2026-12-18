@@ -342,7 +342,7 @@ Tu DOIS répondre EXCLUSIVEMENT avec un objet JSON valide (sans texte avant ni a
     "roleTitle": "...",
     "status": "draft" | "applied" | "interviewing" | "offer" | "accepted" | "rejected",
     "appliedDate": "YYYY-MM-DD",
-    "nextFollowUpDate": "YYYY-MM-DD (prochaine relance planifiée, ou \"\" pour effacer)",
+    "nextFollowUpDate": "YYYY-MM-DD (prochaine relance planifiée, ou "" pour effacer)",
     "lastContactDate": "YYYY-MM-DD (date du dernier échange avec l'entreprise)",
     "companyType": "startup" | "scaleup" | "pme" | "esn" | "grand_groupe" | "",
     "location": "...",
@@ -491,7 +491,7 @@ export const applyResumeActionPatch = (
 ): { nextResume: ResumeData; changes: AppliedActionSummaryItem[] } => {
   const isFr = language === 'fr';
   const changes: AppliedActionSummaryItem[] = [];
-  let next: ResumeData = {
+  const next: ResumeData = {
     ...current,
     personalInfo: { ...current.personalInfo },
     experience: current.experience.map((e) => ({ ...e })),
@@ -669,7 +669,7 @@ export const applyResumeActionPatch = (
   // Languages
   if (patch.upsertLanguages?.length || patch.removeLanguages?.length) {
     const removeSet = new Set((patch.removeLanguages || []).map(normalizeKey).filter(Boolean));
-    let langs: ResumeLanguage[] = next.resumeLanguages.filter(
+    const langs: ResumeLanguage[] = next.resumeLanguages.filter(
       (l) => !removeSet.has(normalizeKey(l.name))
     );
     for (const item of patch.upsertLanguages || []) {

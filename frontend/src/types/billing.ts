@@ -204,7 +204,7 @@ export class BillingApiError extends Error {
   }
 }
 
-export function isEntitlementErrorCode(code?: string): boolean {
+export function isEntitlementErrorCode(code?: string): code is string {
   return (
     code === 'FEATURE_REQUIRES_PRO' ||
     code === 'VERSION_LIMIT_REACHED' ||

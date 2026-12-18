@@ -72,42 +72,48 @@ export default function CloudLoginPage({
   useEffect(() => {
     const trimmed = initialResetToken.trim();
     if (!trimmed) return;
-    setResetToken(trimmed);
-    setAuthMode('reset');
-    setError('');
-    setResetSuccess(false);
 
+    // Les mises à jour d'état initiales sont différées d'un tick pour éviter les
+    // rendus en cascade dans l'effet ; le comportement reste identique.
     let cancelled = false;
-    setIsValidatingToken(true);
-    apiService
-      .validateResetToken(trimmed)
-      .then((res) => {
-        if (cancelled) return;
-        if (res.valid) {
-          setIsTokenValidated(true);
-        } else {
-          setIsTokenValidated(false);
-          setError(
-            res.error ||
-              (isFr
-                ? 'Ce jeton de réinitialisation est invalide ou expiré.'
-                : 'This reset token is invalid or has expired.')
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIsTokenValidated(false);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsValidatingToken(false);
-        }
-      });
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      setResetToken(trimmed);
+      setAuthMode('reset');
+      setError('');
+      setResetSuccess(false);
+      setIsValidatingToken(true);
+      apiService
+        .validateResetToken(trimmed)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.valid) {
+            setIsTokenValidated(true);
+          } else {
+            setIsTokenValidated(false);
+            setError(
+              res.error ||
+                (isFr
+                  ? 'Ce jeton de réinitialisation est invalide ou expiré.'
+                  : 'This reset token is invalid or has expired.')
+            );
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setIsTokenValidated(false);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setIsValidatingToken(false);
+          }
+        });
+    }, 0);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [initialResetToken, isFr]);
 
@@ -134,9 +140,9 @@ export default function CloudLoginPage({
       try {
         await apiService.requestPasswordReset(email.trim(), language);
         setForgotSent(true);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setError(
-          err.message ||
+          (err instanceof Error ? err.message : null) ||
             (isFr
               ? "Impossible d'envoyer la demande de réinitialisation."
               : 'Could not send password reset request.')
@@ -174,9 +180,9 @@ export default function CloudLoginPage({
         onClearResetToken?.();
         setAuthMode('login');
         setResetSuccess(true);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setError(
-          err.message ||
+          (err instanceof Error ? err.message : null) ||
             (isFr
               ? 'Ce jeton de réinitialisation est invalide ou expiré.'
               : 'This reset token is invalid or has expired.')
@@ -200,9 +206,9 @@ export default function CloudLoginPage({
         await apiService.signup(email.trim(), password);
       }
       onLoginSuccess();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError(
-        err.message ||
+        (err instanceof Error ? err.message : null) ||
           (isFr ? "Une erreur s'est produite lors de l'authentification." : 'Authentication failed.')
       );
     } finally {

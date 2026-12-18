@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ResumeData, Experience, Education } from '../../types/resume';
+import type { ResumeData, Experience, Education, ResumeLanguage } from '../../types/resume';
 import {
   Check,
   ChevronDown,
@@ -29,6 +29,7 @@ import { getActiveApiKey } from '../../utils/llmApiService';
 import { compressImage } from '../../utils/imageCompressor';
 import { ITSkillsDictionary } from '../../utils/itSkillsDictionary';
 import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
+import { createTimestampId } from '../../utils/idHelpers';
 import MarkdownRenderer from '../Common/MarkdownRenderer';
 import { AppIcon, type WorkflowNavTab } from '../Common/AppIcon';
 import { ToastContainer } from '../Common/Toast';
@@ -39,7 +40,7 @@ interface Props {
   data: ResumeData;
   onChange: (data: ResumeData) => void;
   missingKeywords?: string[];
-  activeVersion: { id: string; name: string } | null;
+  activeVersion: { id: string; name: string; isLocked?: boolean } | null;
   setActiveVersion: (ver: { id: string; name: string } | null) => void;
   onOpenVersions?: () => void;
   requestedSection?: { section: string; nonce: number } | null;
@@ -111,7 +112,11 @@ export default function ResumeForm({
 
   useEffect(() => {
     if (!requestedSection) return;
-    setOpenSection(requestedSection.section);
+    // Mise à jour différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
+      setOpenSection(requestedSection.section);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [requestedSection]);
   const [rewriteIndex, setRewriteIndex] = useState<string | null>(null);
   const [rewriteSkillsOpen, setRewriteSkillsOpen] = useState(false);
@@ -148,7 +153,7 @@ export default function ResumeForm({
     }
 
     const newSkill = {
-      id: `sk-${Date.now()}`,
+      id: createTimestampId('sk'),
       name: cleaned
     };
     
@@ -210,22 +215,28 @@ export default function ResumeForm({
     }
   };
 
-  const handleFieldChange = (field: keyof ResumeData, value: any) => {
-    onChange({ ...data, [field]: value });
+  const handleFieldChange = <K extends keyof ResumeData,>(field: K, value: ResumeData[K]) => {
+    onChange({ ...data, [field]: value } as ResumeData);
   };
 
   // Generic helpers for arrays (Experience, Education, resumeLanguages)
-  const addArrayItem = (field: 'experience' | 'education' | 'resumeLanguages', newItem: any) => {
-    onChange({ ...data, [field]: [...data[field], newItem] as any });
+  type ArrayField = 'experience' | 'education' | 'resumeLanguages';
+  type ArrayItem = Experience | Education | ResumeLanguage;
+
+  const addArrayItem = (field: ArrayField, newItem: ArrayItem) => {
+    const current = data[field] as ArrayItem[];
+    onChange({ ...data, [field]: [...current, newItem] } as ResumeData);
   };
 
-  const updateArrayItem = (field: 'experience' | 'education' | 'resumeLanguages', id: string, updatedFields: any) => {
-    const newData = data[field].map((item: any) => item.id === id ? { ...item, ...updatedFields } : item);
-    onChange({ ...data, [field]: newData as any });
+  const updateArrayItem = (field: ArrayField, id: string, updatedFields: Partial<ArrayItem>) => {
+    const current = data[field] as Array<ArrayItem & { id: string }>;
+    const newData = current.map((item) => (item.id === id ? ({ ...item, ...updatedFields } as ArrayItem) : item));
+    onChange({ ...data, [field]: newData } as ResumeData);
   };
 
-  const removeArrayItem = (field: 'experience' | 'education' | 'resumeLanguages', id: string) => {
-    onChange({ ...data, [field]: data[field].filter((item: any) => item.id !== id) as any });
+  const removeArrayItem = (field: ArrayField, id: string) => {
+    const current = data[field] as Array<{ id: string }>;
+    onChange({ ...data, [field]: current.filter((item) => item.id !== id) } as ResumeData);
   };
 
   const handleGenerateSkillsFromExperience = async () => {
@@ -298,7 +309,7 @@ export default function ResumeForm({
                 <span className="text-xs font-semibold text-ink-primary dark:text-gray-100 truncate">
                   {activeVersion?.name || (isFr ? 'CV actuel' : 'Current CV')}
                 </span>
-                {activeVersion && (activeVersion as any).isLocked && (
+                {activeVersion && activeVersion.isLocked && (
                   <AppIcon
                     icon={Lock}
                     size={12}

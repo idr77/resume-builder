@@ -144,11 +144,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       if (url) {
         window.location.href = url;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       pushToast({
         variant: 'error',
         message:
-          err?.message ||
+          (err instanceof Error ? err.message : null) ||
           (language === 'fr'
             ? 'Impossible d’ouvrir le portail de facturation.'
             : 'Could not open billing portal.'),
@@ -185,12 +185,14 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
   };
 
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    // Réinitialisation différée d'un tick pour éviter les rendus en cascade dans l'effet.
+    const timer = window.setTimeout(() => {
       setLlmProvider(getSelectedLlmProvider());
       setProviderDrafts(buildAllProviderDrafts());
       setUiMode(getUiMode());
       calculateStorageSizes();
-      checkBackendHealthAndAuth();
+      void checkBackendHealthAndAuth();
       setAuthError('');
       setSyncError('');
       setBackupError('');
@@ -200,7 +202,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setDeleteAccountError('');
       setIsDeletingAccount(false);
       setIsExportingAccount(false);
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [isOpen]);
 
   const t = getTranslation(language).modal;
@@ -255,8 +258,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setAuthEmail(apiService.getEmail());
       // Reload page to re-trigger global data loads with cloud sync
       window.location.reload();
-    } catch (err: any) {
-      setAuthError(err.message || "Une erreur s'est produite");
+    } catch (err: unknown) {
+      setAuthError((err instanceof Error ? err.message : null) || "Une erreur s'est produite");
     } finally {
       setIsAuthenticating(false);
     }
@@ -309,8 +312,8 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setTimeout(() => {
         window.location.reload();
       }, 900);
-    } catch (e: any) {
-      setSyncError(e?.message || 'network');
+    } catch (e: unknown) {
+      setSyncError((e instanceof Error ? e.message : null) || 'network');
     } finally {
       setIsSyncing(false);
     }
@@ -366,11 +369,11 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         variant: 'success',
         message: language === 'fr' ? 'Données du compte exportées' : 'Account data exported',
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       pushToast({
         variant: 'error',
         message:
-          err?.message ||
+          (err instanceof Error ? err.message : null) ||
           (language === 'fr'
             ? "Impossible d'exporter les données du compte."
             : 'Could not export account data.'),
@@ -418,9 +421,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
       setTimeout(() => {
         window.location.reload();
       }, 800);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setDeleteAccountError(
-        err?.message ||
+        (err instanceof Error ? err.message : null) ||
           (language === 'fr' ? 'Impossible de supprimer le compte.' : 'Could not delete account.')
       );
       setIsDeletingAccount(false);
@@ -523,9 +526,9 @@ export default function SettingsModal({ isOpen, onClose, language }: Props) {
         setTimeout(() => {
           window.location.reload();
         }, 900);
-      } catch (err: any) {
+      } catch (err: unknown) {
         setBackupError(
-          err?.message ||
+          (err instanceof Error ? err.message : null) ||
             (language === 'fr'
               ? "Impossible de lire ce fichier de sauvegarde JSON."
               : 'Could not read this JSON backup file.')
