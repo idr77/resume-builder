@@ -17,3 +17,5 @@ app:
     secret: test-jwt-secret-for-validation-that-is-at-least-32-bytes
   security:
     encryption-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  follow-up-reminders:
+    enabled: false

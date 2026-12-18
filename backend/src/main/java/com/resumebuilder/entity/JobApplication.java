@@ -41,6 +41,13 @@ public class JobApplication {
     @Column(name = "last_contact_date", length = 100)
     private String lastContactDate;
 
+    /**
+     * Valeur de {@code nextFollowUpDate} pour laquelle un rappel e-mail a déjà été envoyé.
+     * Comparée à la date de relance courante : si celle-ci change, le rappel redevient dû.
+     */
+    @Column(name = "follow_up_reminder_sent_for", length = 100)
+    private String followUpReminderSentFor;
+
     @Column(nullable = false, length = 50)
     private String status = "draft";
 
@@ -166,6 +173,14 @@ public class JobApplication {
 
     public void setLastContactDate(String lastContactDate) {
         this.lastContactDate = lastContactDate;
+    }
+
+    public String getFollowUpReminderSentFor() {
+        return followUpReminderSentFor;
+    }
+
+    public void setFollowUpReminderSentFor(String followUpReminderSentFor) {
+        this.followUpReminderSentFor = followUpReminderSentFor;
     }
 
     public String getStatus() {
