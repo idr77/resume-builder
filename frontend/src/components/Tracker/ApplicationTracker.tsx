@@ -4,6 +4,7 @@ import type { ResumeData } from '../../types/resume';
 import {
   Activity,
   Bell,
+  BookmarkPlus,
   Briefcase,
   Calendar,
   CalendarPlus,
@@ -14,16 +15,30 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  Mail,
   MoreVertical,
   Plus,
   RotateCcw,
+  Scale,
   Search,
   Trash2,
   TrendingUp,
   Upload,
+  Users,
 } from 'lucide-react';
 import { CareerTrackingCard } from './CareerTrackingCard';
 import { TrackerStats } from './TrackerStats';
+import WishlistView from './WishlistView';
+import OfferComparatorView from './OfferComparatorView';
+import ContactsView from './ContactsView';
+import MessageLibraryView from './MessageLibraryView';
+import { buildComparableOffers } from '../../utils/offerComparator';
+import {
+  buildApplicationSeedFromWishlist,
+  loadWishlistOffers,
+  type WishlistOffer,
+} from '../../utils/wishlist';
+import { loadContacts } from '../../utils/contactCrm';
 import { useFollowUpReminders } from './useFollowUpReminders';
 import {
   buildCalendarEvents,
@@ -109,7 +124,9 @@ export default function ApplicationTracker({
   const [filter, setFilter] = useState<TrackerFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
-  const [trackerView, setTrackerView] = useState<'applications' | 'career' | 'stats'>('applications');
+  const [trackerView, setTrackerView] = useState<
+    'applications' | 'career' | 'stats' | 'wishlist' | 'comparator' | 'contacts' | 'messages'
+  >('applications');
   const [standaloneCareerData, setStandaloneCareerData] = useState<CareerTrackingData>(() => {
     try {
       const saved = localStorage.getItem('ats_standalone_career_tracking');
@@ -343,6 +360,65 @@ export default function ApplicationTracker({
     });
   };
 
+  // Convert a saved watchlist offer into a real tracker application (US-F54).
+  const handleConvertWishlistOffer = async (offer: WishlistOffer) => {
+    if (
+      freemiumEnabled &&
+      !isPro &&
+      entitlements.maxApplications > 0 &&
+      applications.length >= entitlements.maxApplications
+    ) {
+      openUpgradeModal('unlimited_applications');
+      throw new Error('Application limit reached');
+    }
+
+    const seed = buildApplicationSeedFromWishlist(offer);
+    if (!seed.companyName || !seed.roleTitle) {
+      throw new Error('Invalid watchlist offer');
+    }
+
+    const newApp: JobApplication = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      companyName: seed.companyName,
+      roleTitle: seed.roleTitle,
+      jobDescription: seed.jobDescription,
+      appliedDate: new Date().toLocaleDateString(isFrench ? 'fr-FR' : 'en-US'),
+      status: 'draft',
+      interviewSteps: [],
+      resumeDataUsed: activeResumeData,
+      location: seed.location || undefined,
+      contractType: seed.contractType || undefined,
+      notes: seed.notes || undefined,
+    };
+
+    if (isCloud) {
+      try {
+        await apiService.saveApplication(newApp);
+        const cloudApps = await apiService.fetchApplicationsSummary();
+        const visibleApps = cloudApps.filter(
+          (a) => !pendingCloudDeletesRef.current.has(a.id)
+        );
+        apiService.setCachedApplicationsSummary(visibleApps);
+        setApplications(visibleApps);
+        return;
+      } catch (err) {
+        if (err instanceof BillingApiError) {
+          openUpgradeModal('unlimited_applications', err.message);
+          throw err;
+        }
+        upsertLocalApplication(newApp);
+        markApplicationPending(newApp.id);
+        setApplications((prev) => [newApp, ...prev]);
+        return;
+      }
+    }
+
+    saveApplications([newApp, ...applications]);
+    if (apiService.isLoggedIn()) {
+      markApplicationPending(newApp.id);
+    }
+  };
+
   const handleDeleteApplication = (id: string) => {
     const deletedIndex = applications.findIndex((app) => app.id === id);
     if (deletedIndex === -1) return;
@@ -510,6 +586,16 @@ export default function ApplicationTracker({
   const { enabled: remindersEnabled, notice: remindersNotice, toggleReminders } =
     useFollowUpReminders(applications, language);
 
+  const comparatorOffers = useMemo(() => {
+    if (trackerView !== 'comparator') return [];
+    return buildComparableOffers(loadWishlistOffers(), applications);
+  }, [trackerView, applications]);
+
+  const messageContacts = useMemo(() => {
+    if (trackerView !== 'messages') return [];
+    return loadContacts().map((contact) => ({ id: contact.id, name: contact.name }));
+  }, [trackerView]);
+
   const handleExportIcs = () => {
     const now = new Date();
     const events = buildCalendarEvents(applications, language, now);
@@ -592,7 +678,7 @@ export default function ApplicationTracker({
       <div
         role="tablist"
         aria-label={t.trackingView}
-        className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
+        className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-900 shadow-[var(--shadow-card)]"
       >
         <button
           type="button"
@@ -636,6 +722,66 @@ export default function ApplicationTracker({
           <AppIcon icon={Activity} size={13} />
           <span>{statsT.tabLabel}</span>
         </button>
+        {!isSimpleMode && (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={trackerView === 'wishlist'}
+              onClick={() => setTrackerView('wishlist')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+                trackerView === 'wishlist'
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+              }`}
+            >
+              <AppIcon icon={BookmarkPlus} size={13} />
+              <span>{getTranslation(language).wishlist.tabLabel}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={trackerView === 'comparator'}
+              onClick={() => setTrackerView('comparator')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+                trackerView === 'comparator'
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+              }`}
+            >
+              <AppIcon icon={Scale} size={13} />
+              <span>{getTranslation(language).offerComparator.tabLabel}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={trackerView === 'contacts'}
+              onClick={() => setTrackerView('contacts')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+                trackerView === 'contacts'
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+              }`}
+            >
+              <AppIcon icon={Users} size={13} />
+              <span>{getTranslation(language).contactsCrm.tabLabel}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={trackerView === 'messages'}
+              onClick={() => setTrackerView('messages')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+                trackerView === 'messages'
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-subtle dark:hover:bg-gray-800'
+              }`}
+            >
+              <AppIcon icon={Mail} size={13} />
+              <span>{getTranslation(language).messageLibrary.tabLabel}</span>
+            </button>
+          </>
+        )}
       </div>
 
       {trackerView === 'applications' && (
@@ -1317,6 +1463,47 @@ export default function ApplicationTracker({
             setTrackerView('applications');
             setShowAddForm(true);
           }}
+        />
+      )}
+
+      {/* Watchlist view (US-F54) */}
+      {trackerView === 'wishlist' && (
+        <WishlistView
+          activeResumeData={activeResumeData}
+          applications={applications}
+          language={language}
+          onConvertToApplication={handleConvertWishlistOffer}
+          pushToast={pushToast}
+          onOpenApplications={() => setTrackerView('applications')}
+        />
+      )}
+
+      {/* Offer comparator view (US-F52) */}
+      {trackerView === 'comparator' && (
+        <OfferComparatorView
+          offers={comparatorOffers}
+          activeResumeData={activeResumeData}
+          language={language}
+        />
+      )}
+
+      {/* Contacts CRM view (US-F53) */}
+      {trackerView === 'contacts' && (
+        <ContactsView
+          applications={applications}
+          language={language}
+          pushToast={pushToast}
+        />
+      )}
+
+      {/* Message library view (US-F55) */}
+      {trackerView === 'messages' && (
+        <MessageLibraryView
+          applications={applications}
+          activeResumeData={activeResumeData}
+          language={language}
+          contacts={messageContacts}
+          pushToast={pushToast}
         />
       )}
 

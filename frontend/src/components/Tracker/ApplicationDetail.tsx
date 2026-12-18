@@ -18,6 +18,7 @@ import FollowUpCard from './detail/FollowUpCard';
 import RecruitmentTimelineCard from './detail/RecruitmentTimelineCard';
 import SkillsDossierCard from './detail/SkillsDossierCard';
 import StepDetailSection from './detail/StepDetailSection';
+import InterviewSimulatorCard from './detail/InterviewSimulatorCard';
 import CoverLetterSection from './detail/CoverLetterSection';
 import SalarySimulatorSection from './detail/SalarySimulatorSection';
 import JobDescriptionAndNotesSection from './detail/JobDescriptionAndNotesSection';
@@ -705,6 +706,26 @@ export default function ApplicationDetail({
             loadingStepId={loadingStepId}
             canUseFeature={canUseFeature}
           />
+
+          {/* 1b. Interactive STAR Interview Simulator (US-F51) */}
+          {activeStep && canUseFeature('interview_prep') && (
+            <InterviewSimulatorCard
+              applicationId={application.id}
+              stepId={activeStep.id}
+              stepTitle={activeStep.title}
+              companyName={application.companyName}
+              roleTitle={application.roleTitle}
+              jobDescription={jdText || application.jobDescription}
+              resumeData={
+                application.resumeDataUsed &&
+                Object.keys(application.resumeDataUsed).length > 0
+                  ? application.resumeDataUsed
+                  : activeResumeData
+              }
+              language={language}
+              pushToast={pushToast}
+            />
+          )}
 
           {/* 2. Tailored Cover Letter */}
           <CoverLetterSection

@@ -57,6 +57,8 @@ import { useTemporaryFlag } from '../../utils/useAnimatedPresence';
 import { createRandomId } from '../../utils/idHelpers';
 import { getTranslation } from '../../i18n/translations';
 import type { UiMode } from '../../utils/uiMode';
+import CvHealthCard from './CvHealthCard';
+import QuickApplyPanel from './QuickApplyPanel';
 
 interface Props {
   data: ResumeData;
@@ -547,6 +549,18 @@ export default function OptimizationDashboard({
         )}
       </section>
 
+      {/* 1b. One-click application (US-F58) */}
+      <div className="flex flex-col sm:flex-row sm:justify-end">
+        <QuickApplyPanel
+          resumeData={data}
+          language={lang}
+          onNavigateWorkflow={onNavigateWorkflow}
+          onOpenSettings={onOpenSettings}
+          pushToast={pushToast}
+          onUpgradeRequested={() => openUpgradeModal(null)}
+        />
+      </div>
+
       {/* 2. ATS Match Score & Skills Breakdown */}
       <section aria-label={t.atsScoreKeywordsAria} className={`${CARD_CLASS} p-4 sm:p-5`}>
         <div className="flex flex-col sm:flex-row gap-4 sm:gap-5 items-stretch">
@@ -663,6 +677,15 @@ export default function OptimizationDashboard({
           </div>
         </div>
       </section>
+
+      {/* 2b. Resume health score (US-F57) */}
+      {!isSimpleMode && (
+        <CvHealthCard
+          resumeData={data}
+          language={lang}
+          onEditSection={onNavigateWorkflow ? () => onNavigateWorkflow('editor') : undefined}
+        />
+      )}
 
       {/* 3. Collapsible Detailed ATS Diagnostic & AI Advisor (Advanced Mode) */}
       {!isSimpleMode && (

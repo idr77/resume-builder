@@ -27,6 +27,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-17** | 2026-12-15 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Séparateurs horizontaux (`---`) et italique (`*text*`) affichés en texte brut dans les réponses IA |
 | **BUG-22** | 2026-12-15 | Import IA / DC PDF | Frontend (`aiDocumentImportService.ts`, `ImportModal.tsx`, `ResumeForm.tsx`, `DossierCompetencesPDFTemplate.tsx`) | Remplacement de l'import MVP et du parsing DC regex par un import unifié CV/DC par IA, champ renommé en « Contexte », et pas de copie de `exp.description` dans le PDF DC si des missions existent |
 | **BUG-24** | 2026-12-18 | `#7` | Sync Cloud / Local | Perte silencieuse des modifications locales (versions et candidatures) à la connexion et écrasement sans contrôle de révision |
+| **BUG-25** | 2026-12-18 | Tests frontend | Environnement Node 26 / Vitest | `localStorage` expérimental non initialisé masquant celui de jsdom et faisant échouer les tests composants |
 
 ---
 
@@ -181,3 +182,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** `initializeData` (App.tsx) ne chargeait `ats_resumes_history` que lorsque le cloud était vide ; aucun marqueur de modification en attente n'était persisté, aucun flush n'existait sur `window.online`/health-check, les candidatures locales absentes du cloud n'étaient pas fusionnées, et le back-end ne disposait d'aucune révision optimiste sur `resume_versions`.
 * **Correctif :** Migration `V12__resume_version_revision.sql` (`revision` + `updated_at`, rétrocompatible), incrément de révision et contrôle `baseRevision` avec `409 VERSION_CONFLICT` + version serveur, `/sync` refusant d'écraser une version cloud plus récente, helpers purs `syncHelpers.ts` (décision de fusion, plan de merge, résumé de différences, file d'attente persistée), fusion au démarrage des versions et candidatures, flush automatique sur `online`/health-check, indicateur d'état et bannière bilingue de résolution de conflit (locale vs cloud).
 * **Garde-fou :** Tests JUnit/MockMvc (`ResumeControllerWebMvcTest` : 409 révision périmée, succès révision courante, `/sync` ne remplace pas une version cloud plus récente) et Vitest (`syncConflict.test.ts` : décisions de fusion, résumé de différences, retry/409 avec fetch mocké).
+
+### BUG-25 — `localStorage` indisponible sous Node 26 dans les tests jsdom
+* **Symptôme :** avec Node 26, les tests Vitest en environnement `jsdom` échouaient sur `TypeError: Cannot read properties of undefined (reading 'clear')` ; Node expose un accesseur global expérimental `localStorage` qui retourne `undefined` sans `--localstorage-file` et masque l'implémentation jsdom.
+* **Cause racine :** dépendance à l'implémentation `localStorage` fournie par jsdom, court-circuitée par le global Node 26.
+* **Correctif :** ajout dans `frontend/src/test/setup.ts` d'un repli `Storage` en mémoire installé **uniquement** lorsque `localStorage` n'est pas utilisable (`getItem` absent), sans impact sur Node 22 (CI) ni sur les tests qui stubent déjà `localStorage`.
+* **Garde-fou :** `cd frontend && npm test -- --run` passe sans variable d'environnement additionnelle (565 tests).

@@ -67,6 +67,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 * **Points d'entrée :** [`frontend/src/components/Tracker/ApplicationTracker.tsx`](../frontend/src/components/Tracker/ApplicationTracker.tsx), [`frontend/src/components/Tracker/ApplicationDetail.tsx`](../frontend/src/components/Tracker/ApplicationDetail.tsx), [`frontend/src/utils/aiContextBuilder.ts`](../frontend/src/utils/aiContextBuilder.ts)
 * **Fonctionnalités :**
   * Création, suivi de statut, association/dissociation d'une version de CV dédiée et stockage de la lettre de motivation par candidature.
+  * **Vues avancées du Tracker (`EPIC-F9`) :** le sélecteur `Candidatures | Carrière | Statistiques` s'enrichit en Mode Avancé de `Veille` (wishlist avec écart ATS et conversion en candidature), `Comparateur` (2–3 offres côte à côte), `Contacts` (CRM recruteurs/référents) et `Messages` (bibliothèque de modèles) — détaillées au §11.
   * **Suivi des étapes d'entretien (`InterviewStep`)** : gestion des dates, statuts et notes avec édition stable sans désélection intempestive, et préparation IA structurée en 4 sections (avec exercices techniques adaptatifs) exploitant la chronologie complète des étapes et leurs notes.
   * **Simulateur & Estimateur Salarial / TJM IA (`US-F28`)** : support CDI (brut/net annuel) et Freelance (TJM journalier) selon type d'entreprise et localisation, intégrant les années d'expérience estimées, les langues, les notes générales, le dossier de compétences et l'historique complet des notes d'étapes d'entretien (y compris les notes en cours de saisie avant autosauvegarde via `mergeLiveStepNotes`).
   * **Lettre de motivation ciblée par candidature (`US-F28`)** : prompts unifiés Cloud/Direct strictement *body-only* (sans doublon d'en-tête PDF), nourris par les métadonnées entreprise/contrat/lieu, le dossier, les notes générales et les notes d'étapes d'entretien.
@@ -190,9 +191,9 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 
 ---
 
-## 11. Recherche d'emploi augmentée (`EPIC-F8`)
+## 11. Recherche d'emploi augmentée (`EPIC-F9`)
 
-> **Règle anti-doublon :** chaque brique ci-dessous est complémentaire de l'existant et réutilise les moteurs déjà livrés (`analyzeResumeMatch`, `applyImportedDocumentToResume`, contexte IA, persistance `ats_resumes_history` / `ats_applications_tracker`). Les recoupements identifiés (wishlist vs brouillons, bibliothèque de messages vs prompt de relance IA, santé du CV vs diagnostic ATS, import en ligne vs import documentaire, candidature en 1 clic vs actions unitaires) sont documentés dans [USER_STORIES.md](USER_STORIES.md) (`EPIC-F8`).
+> **Règle anti-doublon :** chaque brique ci-dessous est complémentaire de l'existant et réutilise les moteurs déjà livrés (`analyzeResumeMatch`, `applyImportedDocumentToResume`, contexte IA, persistance `ats_resumes_history` / `ats_applications_tracker`). Les recoupements identifiés (wishlist vs brouillons, bibliothèque de messages vs prompt de relance IA, santé du CV vs diagnostic ATS, import en ligne vs import documentaire, candidature en 1 clic vs actions unitaires) sont documentés dans [USER_STORIES.md](USER_STORIES.md) (`EPIC-F9`).
 
 ### 11.1 Simulateur d'entretien interactif (`US-F51`)
 * **Points d'entrée :** `frontend/src/utils/interviewSimulator.ts`, `frontend/src/components/Tracker/detail/InterviewSimulatorCard.tsx`, intégration dans `ApplicationDetail.tsx`.

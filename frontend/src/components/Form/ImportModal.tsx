@@ -30,6 +30,7 @@ import {
   MODAL_SECONDARY_BTN_CLASS,
   MODAL_TEXTAREA_CLASS,
 } from '../Common/Modal';
+import ProfileImportPanel from './ProfileImportPanel';
 
 export interface ImportModalProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export default function ImportModal({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [extracted, setExtracted] = useState<AiExtractedDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [importMode, setImportMode] = useState<'document' | 'online'>('document');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -232,7 +234,7 @@ export default function ImportModal({
             {t.cancel}
           </button>
 
-          {!preview ? (
+          {importMode === 'document' && (!preview ? (
             <button
               type="button"
               onClick={handleAnalyzeOrImportJson}
@@ -265,7 +267,7 @@ export default function ImportModal({
               <AppIcon icon={Check} size={15} />
               <span>{t.applyToProfile}</span>
             </button>
-          )}
+          ))}
         </>
       }
     >
@@ -273,6 +275,53 @@ export default function ImportModal({
         {t.description}
       </p>
 
+      {/* Import source switcher: local document (AI) or online profile (US-F56) */}
+      <div
+        role="tablist"
+        aria-label={getTranslation(language).profileImport.tabLabel}
+        className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-subtle dark:bg-gray-850"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={importMode === 'document'}
+          onClick={() => setImportMode('document')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+            importMode === 'document'
+              ? 'bg-accent text-accent-foreground'
+              : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-card dark:hover:bg-gray-800'
+          }`}
+        >
+          <AppIcon icon={FileText} size={13} />
+          <span>{t.documentLabel}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={importMode === 'online'}
+          onClick={() => setImportMode('online')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-control)] text-xs font-semibold transition-colors cursor-pointer ${
+            importMode === 'online'
+              ? 'bg-accent text-accent-foreground'
+              : 'text-ink-secondary dark:text-gray-300 hover:bg-surface-card dark:hover:bg-gray-800'
+          }`}
+        >
+          <AppIcon icon={Upload} size={13} />
+          <span>{getTranslation(language).profileImport.tabLabel}</span>
+        </button>
+      </div>
+
+      {importMode === 'online' ? (
+        <ProfileImportPanel
+          currentResume={currentResume}
+          language={language}
+          onApplyImport={(nextResume, stats) => {
+            onApplyResume(nextResume, stats, false);
+            onClose();
+          }}
+        />
+      ) : (
+      <>
       {/* Tracker saved dossiers (if any) */}
       {!isLoadingApps && applications.length > 0 && (
         <div>
@@ -484,6 +533,8 @@ export default function ImportModal({
             )}
           </ul>
         </div>
+      )}
+      </>
       )}
     </Modal>
   );
