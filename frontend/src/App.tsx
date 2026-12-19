@@ -50,7 +50,8 @@ import { PdfStudioPane } from './components/AppShell/PdfStudioPane';
 import PublicSharedResumePage from './components/PublicShare/PublicSharedResumePage';
 import { extractShareTokenFromSearch } from './utils/publicShare';
 import { createDemoResumeState, createEmptyResumeState } from './utils/demoData';
-import { extractAuthModeFromSearch } from './utils/landingRoute';
+import { extractAuthModeFromSearch, shouldShowLandingHome } from './utils/landingRoute';
+import LandingPage from './components/Landing/LandingPage';
 
 export interface AppProps {
   initialCloudState?: 'checking' | 'online' | 'offline';
@@ -587,6 +588,20 @@ function MainApp({
   };
 
   if (cloudState === 'online' && ((!isLoggedIn && !offlineBypass) || Boolean(pendingResetToken))) {
+    // Visiteur non authentifié sur `/` : la landing marketing publique sert d'accueil.
+    // Les CTA `?auth=...`, le reset de mot de passe, le mode hors-ligne et les
+    // utilisateurs connectés conservent le comportement existant.
+    if (
+      shouldShowLandingHome({
+        cloudState,
+        isLoggedIn,
+        offlineBypass,
+        pendingResetToken,
+        pendingAuthMode,
+      })
+    ) {
+      return <LandingPage />;
+    }
     return (
       <CloudLoginPage
         language={resumeData.language}

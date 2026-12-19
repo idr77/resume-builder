@@ -5,6 +5,7 @@ import {
   extractAuthModeFromSearch,
   isLandingRoute,
   resolveAppBasePath,
+  shouldShowLandingHome,
 } from '../landingRoute';
 
 describe('landingRoute — détection de la route publique', () => {
@@ -71,5 +72,36 @@ describe('landingRoute — lecture du paramètre ?auth=', () => {
     expect(extractAuthModeFromSearch('?share=abc')).toBeNull();
     expect(extractAuthModeFromSearch('?auth=')).toBeNull();
     expect(extractAuthModeFromSearch('?auth=admin')).toBeNull();
+  });
+});
+
+describe('landingRoute — accueil public sur la racine `/`', () => {
+  const baseState = {
+    cloudState: 'online' as const,
+    isLoggedIn: false,
+    offlineBypass: false,
+    pendingResetToken: '',
+    pendingAuthMode: null,
+  };
+
+  it('affiche la landing pour un visiteur non connecté quand le cloud est joignable', () => {
+    expect(shouldShowLandingHome(baseState)).toBe(true);
+  });
+
+  it('laisse l’application normale aux utilisateurs authentifiés', () => {
+    expect(shouldShowLandingHome({ ...baseState, isLoggedIn: true })).toBe(false);
+  });
+
+  it('conserve CloudLoginPage pour les parcours d’authentification explicites', () => {
+    expect(shouldShowLandingHome({ ...baseState, pendingAuthMode: 'login' })).toBe(false);
+    expect(shouldShowLandingHome({ ...baseState, pendingAuthMode: 'signup' })).toBe(false);
+    expect(shouldShowLandingHome({ ...baseState, pendingAuthMode: 'forgot' })).toBe(false);
+    expect(shouldShowLandingHome({ ...baseState, pendingResetToken: 'token-123' })).toBe(false);
+  });
+
+  it('ne capture ni le mode hors-ligne, ni le bypass local, ni l’état de vérification', () => {
+    expect(shouldShowLandingHome({ ...baseState, cloudState: 'offline' })).toBe(false);
+    expect(shouldShowLandingHome({ ...baseState, cloudState: 'checking' })).toBe(false);
+    expect(shouldShowLandingHome({ ...baseState, offlineBypass: true })).toBe(false);
   });
 });
