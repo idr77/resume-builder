@@ -47,6 +47,8 @@ describe('landingRoute — base de l’application et liens d’authentification
   it('construit les liens vers CloudLoginPage quel que soit le mode d’accès', () => {
     expect(buildAuthHref('/landing')).toBe('/?auth=signup');
     expect(buildAuthHref('/resume-builder/landing', 'login')).toBe('/resume-builder/?auth=login');
+    expect(buildAuthHref('/resume-builder/', 'signup')).toBe('/resume-builder/?auth=signup');
+    // Défensif : une query ou un hash égarés dans le chemin sont ignorés.
     expect(buildAuthHref('/resume-builder/?landing=1', 'signup')).toBe(
       '/resume-builder/?auth=signup'
     );

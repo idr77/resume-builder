@@ -19,7 +19,10 @@ function normalizeSearch(search: string): string {
 
 function normalizePathname(pathname: string): string {
   if (!pathname) return '/';
-  return pathname.startsWith('/') ? pathname : `/${pathname}`;
+  // Défensif : un chemin ne doit jamais transporter de query ni de hash.
+  const withoutQuery = pathname.split(/[?#]/, 1)[0];
+  if (!withoutQuery) return '/';
+  return withoutQuery.startsWith('/') ? withoutQuery : `/${withoutQuery}`;
 }
 
 /**
