@@ -73,3 +73,36 @@ export function extractAuthModeFromSearch(search: string): LandingAuthMode | nul
   const raw = (params.get('auth') ?? '').trim().toLowerCase();
   return (AUTH_MODES as readonly string[]).includes(raw) ? (raw as LandingAuthMode) : null;
 }
+
+/**
+ * État minimal de l'application déterminant la vue affichée à la racine `/`.
+ * La landing marketing sert d'accueil public uniquement quand le back-end est
+ * joignable et qu'aucun utilisateur n'est authentifié ni en train de suivre un
+ * parcours d'authentification explicite (`?auth=...` ou `?resetToken=...`).
+ */
+export interface HomeLandingState {
+  cloudState: 'checking' | 'online' | 'offline';
+  isLoggedIn: boolean;
+  /** L'utilisateur a choisi de continuer hors-ligne depuis CloudLoginPage. */
+  offlineBypass: boolean;
+  /** Jeton de réinitialisation de mot de passe présent dans l'URL. */
+  pendingResetToken: string;
+  /** Onglet d'authentification demandé par les CTA (`?auth=login|signup|forgot`). */
+  pendingAuthMode: LandingAuthMode | null;
+}
+
+/**
+ * Indique si la racine `/` doit afficher la landing page marketing.
+ *
+ * Retourne `false` dès qu'un utilisateur authentifié, un parcours
+ * d'authentification explicite, le mode hors-ligne ou le mode local doivent
+ * primer : l'application normale et `CloudLoginPage` restent alors inchangés.
+ */
+export function shouldShowLandingHome(state: HomeLandingState): boolean {
+  if (state.cloudState !== 'online') return false;
+  if (state.isLoggedIn) return false;
+  if (state.offlineBypass) return false;
+  if (state.pendingResetToken) return false;
+  if (state.pendingAuthMode !== null) return false;
+  return true;
+}

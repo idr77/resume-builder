@@ -8,6 +8,7 @@ Conformément à [AGENTS.md](../AGENTS.md), ce journal est mis à jour **à chaq
 
 | Date | Commit | EPIC / US / Bug | Résumé |
 | :--- | :--- | :---: | :--- |
+| 2026-12-19 | `(pending)` | `EPIC-F8` / `US-F59` | Landing page comme accueil public sur `/` : un visiteur non connecté voit la landing marketing à la racine, les utilisateurs authentifiés gardent l'application normale, et `?auth=...`, `?resetToken=...`, le mode hors-ligne et `/landing` restent inchangés (`shouldShowLandingHome`, tests `landingRoute` + `App`) |
 | 2026-12-19 | `(pending)` | `EPIC-F8` / `US-F59` | Landing page marketing publique (`/landing` ou `?landing=1`) : hero et maquettes produit HTML/CSS + SVG inline, fonctionnalités, aperçu Studio PDF / Tracker / Coach IA, tarifs Free & Pro réels, FAQ, CTA vers `?auth=signup` / `?auth=login` consommés par `CloudLoginPage`, bilingue FR/EN, thème clair/sombre, tests Vitest + Testing Library |
 | 2026-12-18 | `814baaa` | `BUG-28` | Correction du champ e-mail blanc en thème sombre sur la page de Login : neutralisation globale des styles `:-webkit-autofill` / `:autofill` du navigateur via les tokens de surface et d'encre (`frontend/src/index.css`) |
 | 2026-12-18 | `9d50ecb` | `BUG-27` / CI | Correction CI front-end : suppression du `setState` synchrone dans un `useEffect` (`App.tsx`, nettoyage de la démo déplacé dans le handler `ats_auth_changed` pour passer ESLint) et mise à jour du smoke Playwright (CV vide par défaut : 0 expérience puis 1 après ajout) |
