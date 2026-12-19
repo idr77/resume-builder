@@ -17,7 +17,7 @@ import { useToastQueue } from './utils/toastQueue';
 import { useTemporaryFlag } from './utils/useAnimatedPresence';
 import ApplicationTracker from './components/Tracker/ApplicationTracker';
 import ApplicationDetail from './components/Tracker/ApplicationDetail';
-import CloudLoginPage from './components/Auth/CloudLoginPage';
+import CloudLoginPage, { type CloudAuthMode } from './components/Auth/CloudLoginPage';
 import AIChatWidget from './components/Chat/AIChatWidget';
 import { AI_APPLICATIONS_UPDATED_EVENT } from './utils/aiChatActionService';
 import type { JobApplication } from './types/tracker';
@@ -50,6 +50,7 @@ import { PdfStudioPane } from './components/AppShell/PdfStudioPane';
 import PublicSharedResumePage from './components/PublicShare/PublicSharedResumePage';
 import { extractShareTokenFromSearch } from './utils/publicShare';
 import { createDemoResumeState, createEmptyResumeState } from './utils/demoData';
+import { extractAuthModeFromSearch } from './utils/landingRoute';
 
 export interface AppProps {
   initialCloudState?: 'checking' | 'online' | 'offline';
@@ -115,6 +116,13 @@ function MainApp({
       return extractResetTokenFromSearch(window.location.search);
     }
     return '';
+  });
+  // Mode d'authentification présélectionné par la landing page (`?auth=signup|login|forgot`).
+  const [pendingAuthMode, setPendingAuthMode] = useState<CloudAuthMode | null>(() => {
+    if (typeof window !== 'undefined') {
+      return extractAuthModeFromSearch(window.location.search);
+    }
+    return null;
   });
   const [exportedRecently, triggerExportedRecently] = useTemporaryFlag(2000);
   const { toasts, pushToast, dismissToast, clearToasts } = useToastQueue();
@@ -569,6 +577,15 @@ function MainApp({
     }
   };
 
+  const handleClearPendingAuthMode = () => {
+    setPendingAuthMode(null);
+    if (typeof window !== 'undefined' && window.location.search.includes('auth=')) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('auth');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
   if (cloudState === 'online' && ((!isLoggedIn && !offlineBypass) || Boolean(pendingResetToken))) {
     return (
       <CloudLoginPage
@@ -578,12 +595,15 @@ function MainApp({
         onToggleTheme={toggleTheme}
         onLoginSuccess={() => {
           handleClearResetToken();
+          handleClearPendingAuthMode();
           setIsLoggedIn(true);
         }}
         onContinueOffline={() => {
           handleClearResetToken();
+          handleClearPendingAuthMode();
           setOfflineBypass(true);
         }}
+        initialMode={pendingResetToken ? undefined : (pendingAuthMode ?? undefined)}
         initialResetToken={pendingResetToken}
         onClearResetToken={handleClearResetToken}
       />
