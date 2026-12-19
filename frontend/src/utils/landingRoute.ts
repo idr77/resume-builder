@@ -87,8 +87,11 @@ export interface HomeLandingState {
   offlineBypass: boolean;
   /** Jeton de réinitialisation de mot de passe présent dans l'URL. */
   pendingResetToken: string;
-  /** Onglet d'authentification demandé par les CTA (`?auth=login|signup|forgot`). */
-  pendingAuthMode: LandingAuthMode | null;
+  /**
+   * Onglet d'authentification demandé par les CTA (`?auth=login|signup|forgot`)
+   * ou imposé par `CloudLoginPage` (`reset` avec jeton).
+   */
+  pendingAuthMode: LandingAuthMode | 'reset' | null;
 }
 
 /**
