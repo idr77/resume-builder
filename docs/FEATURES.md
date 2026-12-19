@@ -228,3 +228,16 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 ### 11.8 Candidature en 1 clic (`US-F58`)
 * **Points d'entrée :** `frontend/src/utils/quickApply.ts`, `frontend/src/components/Preview/QuickApplyPanel.tsx`, déclencheur dans `OptimizationDashboard.tsx`.
 * **Fonctionnalités :** depuis une offre cible dans le Matching ATS, préparation et création en un écran d'une version de CV dédiée (`ats_resumes_history` + Cloud si connecté), d'une lettre de motivation (IA via le pipeline existant si disponible, sinon repli local), d'un message de relance (bibliothèque de messages) et d'une candidature complète (`ats_applications_tracker` + API si connecté) avec `resumeDataUsed`, `resumeVersionId`, `coverLetterText` et prochaine relance à J+7 ; gestion erreur quota/Pro et action « Voir dans le Tracker ».
+
+---
+
+## 12. Landing Page Marketing Publique (`EPIC-F8` / `US-F59`)
+
+* **Points d'entrée :** [`frontend/src/components/Landing/LandingPage.tsx`](../frontend/src/components/Landing/LandingPage.tsx), [`frontend/src/components/Landing/landingContent.ts`](../frontend/src/components/Landing/landingContent.ts), [`frontend/src/components/Landing/LandingVisuals.tsx`](../frontend/src/components/Landing/LandingVisuals.tsx), [`frontend/src/utils/landingRoute.ts`](../frontend/src/utils/landingRoute.ts)
+* **Fonctionnalités :**
+  * **Route publique autonome** servie pour un chemin se terminant par `/landing` (ex. `/resume-builder/landing`) ou pour `?landing=1`, rendue au démarrage sans providers, sans health-check ni appel d'authentification (`frontend/src/main.tsx`), à l'image de la page de partage public.
+  * **Sections :** hero et maquette produit (éditeur de CV + score de matching ATS), 8 fonctionnalités issues du catalogue existant, aperçu du Studio PDF, du Tracker et du Coach IA, tarifs Free et Pro réels (9,99 €/mois, 24,99 €/3 mois, 79 €/an), FAQ et CTA final.
+  * **Visuels 100 % HTML/CSS et SVG inline** (anneau de score, maquettes de CV, tracker, chat, marque) : aucune image externe ni nouvelle dépendance.
+  * **CTA d'authentification :** « Essai gratuit / Commencer gratuitement » → `?auth=signup`, « Se connecter » → `?auth=login` ; `App.tsx` lit `?auth=` et ouvre `CloudLoginPage` directement sur le mode demandé, puis nettoie le paramètre après connexion ou passage hors ligne.
+  * **Bilingue FR / EN** (détection `navigator.language`, bascule manuelle), thème clair / sombre persisté (`app_theme`), lien d'évitement, libellés `aria`, FAQ native `<details>`/`<summary>`, respect de `prefers-reduced-motion` et de la règle d'icônes `strokeWidth={1.75}`.
+  * **Tests :** `frontend/src/utils/__tests__/landingRoute.test.ts` (détection de route, base d'application, `?auth=`) et `frontend/src/components/__tests__/LandingPage.test.tsx` (rendu, CTA, formules Pro, langue, thème, FAQ).
