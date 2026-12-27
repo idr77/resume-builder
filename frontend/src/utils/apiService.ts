@@ -672,6 +672,24 @@ class ApiService {
     return response.ok;
   }
 
+  // Fetch available LLM models dynamically via backend (uses BYOK key or server key)
+  async fetchLlmModels(
+    provider: string
+  ): Promise<Array<{ id: string; name?: string; description?: string }>> {
+    const response = await this.apiFetch(`/llm/models?provider=${encodeURIComponent(provider)}`, {
+      method: 'GET',
+      headers: this.getHeaders(),
+    });
+    const data = await this.parseJsonSafe(response);
+    if (!response.ok) {
+      this.handleAuthFailure(response, data.code);
+      throw new Error(data.error || 'Impossible de récupérer la liste des modèles');
+    }
+    return Array.isArray(data.models)
+      ? (data.models as Array<{ id: string; name?: string; description?: string }>)
+      : [];
+  }
+
   // Billing & Entitlements
   async getEntitlements(): Promise<EntitlementsResponse> {
     const response = await this.apiFetch(`/billing/entitlements`, {

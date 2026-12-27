@@ -5,15 +5,20 @@ import { apiService, type SavedVersion } from '../../utils/apiService';
 import {
   LLM_PROVIDER_IDS,
   clearLlmProviderSettings,
+  fetchLlmModelsDirect,
+  getAvailableLlmModels,
+  getCachedLlmModelsEntry,
   getLlmApiKey,
   getLlmBaseUrl,
   getLlmModel,
   getLlmProviderInfo,
   getSelectedLlmProvider,
+  setCachedLlmModels,
   setLlmApiKey,
   setLlmBaseUrl,
   setLlmModel,
   setSelectedLlmProvider,
+  type LlmModelOption,
   type LlmProviderId,
 } from '../../utils/llmApiService';
 import {
@@ -86,7 +91,8 @@ interface LlmProviderDraft {
 const buildProviderDraft = (provider: LlmProviderId): LlmProviderDraft => {
   const info = getLlmProviderInfo(provider);
   const curModel = getLlmModel(provider);
-  const isPredefined = info.models.some((m) => m.id === curModel);
+  const availableModels = getAvailableLlmModels(provider);
+  const isPredefined = availableModels.some((m) => m.id === curModel);
   return {
     apiKey: getLlmApiKey(provider),
     selectedModel: curModel,
@@ -104,6 +110,14 @@ const buildAllProviderDrafts = (): Record<LlmProviderId, LlmProviderDraft> => {
   return drafts;
 };
 
+const buildAllAvailableModels = (): Record<LlmProviderId, LlmModelOption[]> => {
+  const map = {} as Record<LlmProviderId, LlmModelOption[]>;
+  LLM_PROVIDER_IDS.forEach((provider) => {
+    map[provider] = getAvailableLlmModels(provider);
+  });
+  return map;
+};
+
 export default function SettingsModal({
   isOpen,
   onClose,
@@ -116,8 +130,16 @@ export default function SettingsModal({
   const [providerDrafts, setProviderDrafts] = useState<Record<LlmProviderId, LlmProviderDraft>>(
     () => buildAllProviderDrafts()
   );
+  const [availableModelsByProvider, setAvailableModelsByProvider] = useState<
+    Record<LlmProviderId, LlmModelOption[]>
+  >(() => buildAllAvailableModels());
+  const [isRefreshingModels, setIsRefreshingModels] = useState(false);
+  const [modelsRefreshError, setModelsRefreshError] = useState('');
+  const [modelsRefreshNotice, setModelsRefreshNotice] = useState('');
   const currentDraft = providerDrafts[llmProvider];
   const providerInfo = getLlmProviderInfo(llmProvider);
+  const displayedModels = availableModelsByProvider[llmProvider] ?? providerInfo.models;
+  const cachedEntry = getCachedLlmModelsEntry(llmProvider);
   const updateCurrentDraft = (patch: Partial<LlmProviderDraft>) => {
     setProviderDrafts((prev) => ({
       ...prev,
@@ -357,6 +379,64 @@ export default function SettingsModal({
       });
     } finally {
       setRevokingShareId(null);
+    }
+  };
+
+  const handleRefreshModels = async () => {
+    const provider = llmProvider;
+    const draft = providerDrafts[provider];
+    const trimmedKey = draft.apiKey.trim();
+    setModelsRefreshError('');
+    setModelsRefreshNotice('');
+
+    if (!trimmedKey && !(isServerOnline && isLoggedIn)) {
+      setModelsRefreshError(tSettings.modelsRefreshKeyRequired);
+      return;
+    }
+
+    setIsRefreshingModels(true);
+    try {
+      let fetched: LlmModelOption[] = [];
+      if (trimmedKey) {
+        fetched = await fetchLlmModelsDirect(provider, trimmedKey, draft.baseUrl);
+      } else {
+        const remoteModels = await apiService.fetchLlmModels(provider);
+        fetched = setCachedLlmModels(provider, remoteModels);
+      }
+
+      if (fetched.length === 0) {
+        setModelsRefreshError(tSettings.modelsRefreshError);
+        return;
+      }
+
+      setAvailableModelsByProvider((prev) => ({
+        ...prev,
+        [provider]: fetched,
+      }));
+
+      // If the user's currently selected or custom model is now in the dynamic list, select it cleanly
+      const activeId = draft.isCustomModel ? draft.customModelInput.trim() : draft.selectedModel;
+      if (activeId && fetched.some((m) => m.id === activeId)) {
+        setProviderDrafts((prev) => ({
+          ...prev,
+          [provider]: {
+            ...prev[provider],
+            selectedModel: activeId,
+            isCustomModel: false,
+            customModelInput: '',
+          },
+        }));
+      }
+
+      setModelsRefreshNotice(
+        tSettings.modelsFetchedDynamic.replace('{count}', String(fetched.length))
+      );
+    } catch (err: unknown) {
+      setModelsRefreshError(
+        (err instanceof Error && err.message) || tSettings.modelsRefreshError
+      );
+    } finally {
+      setIsRefreshingModels(false);
     }
   };
 
@@ -1384,20 +1464,53 @@ export default function SettingsModal({
 
       {/* Section: Provider Model Selection */}
       <div className="border-t border-border-subtle dark:border-gray-800 pt-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <label className="text-caption font-semibold text-ink-secondary dark:text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
             <AppIcon icon={Cpu} size={14} className="text-accent" />
             <span>{tSettings.aiModel.replace('{name}', providerInfo.name)}</span>
           </label>
-          <span className="text-[11px] font-mono text-ink-muted dark:text-gray-400">
-            {currentDraft.isCustomModel
-              ? tSettings.customModel
-              : currentDraft.selectedModel}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRefreshModels()}
+              disabled={isRefreshingModels}
+              data-testid="refresh-llm-models-btn"
+              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-[var(--radius-control)] border border-border-default dark:border-gray-700 bg-surface-card dark:bg-gray-800 text-ink-secondary dark:text-gray-200 hover:bg-surface-subtle dark:hover:bg-gray-750 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <AppIcon
+                icon={RefreshCw}
+                size={11}
+                className={isRefreshingModels ? 'animate-spin' : ''}
+              />
+              <span>
+                {isRefreshingModels ? tSettings.refreshingModels : tSettings.refreshModels}
+              </span>
+            </button>
+            <span className="text-[11px] font-mono text-ink-muted dark:text-gray-400">
+              {currentDraft.isCustomModel
+                ? tSettings.customModel
+                : currentDraft.selectedModel}
+            </span>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          {providerInfo.models.map((model) => {
+        {(modelsRefreshNotice || cachedEntry) && !modelsRefreshError && (
+          <p className="text-[11px] text-status-success dark:text-emerald-400">
+            {modelsRefreshNotice ||
+              tSettings.modelsFetchedDynamic.replace('{count}', String(cachedEntry?.models.length ?? 0))}
+          </p>
+        )}
+        {modelsRefreshError && (
+          <p
+            role="alert"
+            className="text-[11px] text-status-danger dark:text-rose-300 bg-status-danger-subtle/60 dark:bg-rose-950/30 border border-status-danger/20 dark:border-rose-900/50 rounded-[var(--radius-control)] px-2.5 py-1.5"
+          >
+            {modelsRefreshError}
+          </p>
+        )}
+
+        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+          {displayedModels.map((model) => {
             const isSelected = !currentDraft.isCustomModel && currentDraft.selectedModel === model.id;
             return (
               <button
@@ -1411,7 +1524,7 @@ export default function SettingsModal({
                 }`}
               >
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-ink-primary dark:text-gray-100">{model.name}</span>
                     <span
                       className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase tracking-wider ${
@@ -1459,7 +1572,7 @@ export default function SettingsModal({
                 type="text"
                 value={currentDraft.customModelInput}
                 onChange={(e) => updateCurrentDraft({ customModelInput: e.target.value })}
-                placeholder={`ex: ${providerInfo.models.map((m) => m.id).join(', ')}`}
+                placeholder={`ex: ${displayedModels.slice(0, 3).map((m) => m.id).join(', ')}`}
                 className={`${MODAL_INPUT_CLASS} mt-2 font-mono`}
               />
             )}

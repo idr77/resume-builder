@@ -55,4 +55,23 @@ class AnthropicLlmClientTest {
         assertEquals("claude-sonnet-4-5", client.resolveModel("gpt-4o"));
         assertEquals("claude-haiku-4-5", client.resolveModel("claude-haiku-4-5"));
     }
+
+    @Test
+    void parseModelsResponseExtractsIdAndDisplayName() {
+        AnthropicLlmClient client = new AnthropicLlmClient(null, null);
+        String json = """
+                {
+                  "data": [
+                    { "id": "claude-sonnet-4-5", "display_name": "Claude Sonnet 4.5" },
+                    { "id": "claude-opus-4-6" }
+                  ]
+                }
+                """;
+        List<LlmModelInfo> models = client.parseModelsResponse(json);
+        assertEquals(2, models.size());
+        assertEquals("claude-sonnet-4-5", models.get(0).id());
+        assertEquals("Claude Sonnet 4.5", models.get(0).name());
+        assertEquals("claude-opus-4-6", models.get(1).id());
+        assertEquals("claude-opus-4-6", models.get(1).name());
+    }
 }

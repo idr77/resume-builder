@@ -48,6 +48,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     * **Groq** : `llama-3.3-70b-versatile`, `llama-3.1-8b-instant` (palier gratuit, adapté au fournisseur serveur des comptes Free).
     * **Anthropic Claude** : `claude-sonnet-4-5`, `claude-haiku-4-5`.
     * Support d'un identifiant de modèle personnalisé par fournisseur ; clés API et modèles stockés séparément en `localStorage` (rétrocompatible `gemini_api_key`/`gemini_model`) et synchronisés chiffrés côté Cloud.
+    * **Récupération dynamique des modèles IA :** actualisation à la demande depuis les API des 4 fournisseurs (`GET .../v1beta/models` Gemini, `GET {baseUrl}/models` OpenAI/compatible & Groq, `GET .../v1/models` Anthropic), en appel direct BYOK comme via le proxy back-end authentifié (`GET /api/llm/models?provider=...`, hors transaction BDD), avec filtrage des modèles non-texte/inactifs, cache `localStorage` (TTL 24h), fallback transparent sur la liste intégrée, bouton **« Actualiser les modèles »** dans `SettingsModal` et synchronisation en direct du sélecteur de modèle dans le Coach IA (`ChatInputArea`).
     * Tous les outils IA (réécriture, optimisation globale, traduction, ATS, lettre, prépa entretien, chat, import de document) utilisent automatiquement le fournisseur sélectionné en appel direct BYOK comme via le proxy Cloud (`/api/llm/proxy`).
 
 ---

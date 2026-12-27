@@ -62,4 +62,38 @@ class OpenAiCompatibleLlmClientTest {
         assertEquals("llama-3.1-8b-instant", client.resolveModel("llama-3.1-8b-instant"));
         assertEquals("llama-3.3-70b-versatile", client.getDefaultModel());
     }
+
+    @Test
+    void parseModelsResponseFiltersAudioAndInactiveModelsOnOfficialHosts() {
+        GroqLlmClient client = new GroqLlmClient("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile");
+        String json = """
+                {
+                  "data": [
+                    { "id": "llama-3.3-70b-versatile", "active": true },
+                    { "id": "whisper-large-v3", "active": true },
+                    { "id": "deprecated-model", "active": false },
+                    { "id": "qwen-qwq-32b", "active": true }
+                  ]
+                }
+                """;
+        List<LlmModelInfo> models = client.parseModelsResponse(json);
+        assertEquals(2, models.size());
+        assertEquals("llama-3.3-70b-versatile", models.get(0).id());
+        assertEquals("qwen-qwq-32b", models.get(1).id());
+    }
+
+    @Test
+    void parseModelsResponseKeepsCustomHostModelsUnfiltered() {
+        OpenAiLlmClient client = new OpenAiLlmClient("https://my-ollama.example/v1", "llama3");
+        String json = """
+                {
+                  "data": [
+                    { "id": "my-custom-whisper-chat" },
+                    { "id": "mistral-small" }
+                  ]
+                }
+                """;
+        List<LlmModelInfo> models = client.parseModelsResponse(json);
+        assertEquals(2, models.size());
+    }
 }

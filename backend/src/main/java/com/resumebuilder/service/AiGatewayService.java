@@ -309,6 +309,29 @@ public class AiGatewayService {
         return response;
     }
 
+    /**
+     * Dynamically fetches the available models for a provider using the user's
+     * personal API key if present, or the server's configured key for that provider.
+     * Executed strictly outside any DB transaction.
+     */
+    public List<com.resumebuilder.service.llm.LlmModelInfo> listAvailableModels(UUID userId, String preferredProvider) {
+        String provider = normalizeProvider(preferredProvider);
+        rateLimitService.checkLlmRateLimit(userId);
+
+        Optional<String> userKey = resolveUserPersonalKey(userId, provider);
+        String apiKey = userKey.orElseGet(() -> {
+            String serverKey = serverKeyFor(provider);
+            return (serverKey != null && !serverKey.trim().isEmpty()) ? serverKey.trim() : null;
+        });
+
+        if (apiKey == null || apiKey.isBlank()) {
+            return List.of();
+        }
+
+        LlmClient client = (LlmClient) context.getBean(provider);
+        return client.listModels(apiKey);
+    }
+
     private Optional<String> resolveUserPersonalKey(UUID userId, String preferredProvider) {
         Optional<UserApiKey> userKeyOpt = apiKeyRepository.findByUserIdAndProvider(userId, preferredProvider);
         if (userKeyOpt.isEmpty()) {

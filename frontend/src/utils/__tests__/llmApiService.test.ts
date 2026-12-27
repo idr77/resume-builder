@@ -192,4 +192,90 @@ describe('llmApiService multi-provider support', () => {
     setSelectedLlmProvider('ANTHROPIC');
     await expect(callLlmDirect({ userPrompt: 'Bonjour' })).rejects.toThrow(/Clé API Claude manquante/i);
   });
+
+  it('parses, enriches, caches, and falls back for dynamically fetched models', async () => {
+    const {
+      clearCachedLlmModels,
+      fetchLlmModelsDirect,
+      getAvailableLlmModels,
+      parseAnthropicModelsResponse,
+      parseGeminiModelsResponse,
+      parseOpenAiModelsResponse,
+    } = await import('../llmApiService');
+
+    // Static fallback before any fetch
+    expect(getAvailableLlmModels('GEMINI').some((m) => m.id === 'gemini-4-hydrogen')).toBe(true);
+
+    // Parsers
+    const geminiParsed = parseGeminiModelsResponse({
+      models: [
+        {
+          name: 'models/gemini-5-pro',
+          displayName: 'Gemini 5 Pro',
+          description: 'Nouveau modèle avancé',
+          supportedGenerationMethods: ['generateContent'],
+        },
+        {
+          name: 'models/gemini-embedding-001',
+          supportedGenerationMethods: ['embedContent'],
+        },
+        {
+          name: 'models/gemini-4-hydrogen',
+          displayName: 'Gemini 4 Hydrogen',
+          supportedGenerationMethods: ['generateContent'],
+        },
+      ],
+    });
+    expect(geminiParsed.map((m) => m.id)).toEqual(['gemini-5-pro', 'gemini-4-hydrogen']);
+
+    const openAiParsed = parseOpenAiModelsResponse(
+      { data: [{ id: 'gpt-5-mini' }, { id: 'whisper-1' }, { id: 'gpt-4o', active: false }] },
+      true
+    );
+    expect(openAiParsed.map((m) => m.id)).toEqual(['gpt-5-mini']);
+
+    const customOpenAiParsed = parseOpenAiModelsResponse(
+      { data: [{ id: 'whisper-chat-custom' }, { id: 'mistral-local' }] },
+      false
+    );
+    expect(customOpenAiParsed).toHaveLength(2);
+
+    const anthropicParsed = parseAnthropicModelsResponse({
+      data: [{ id: 'claude-opus-4-6', display_name: 'Claude Opus 4.6' }],
+    });
+    expect(anthropicParsed).toEqual([{ id: 'claude-opus-4-6', name: 'Claude Opus 4.6', description: '' }]);
+
+    // Direct fetch + enrichment + cache
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        models: [
+          {
+            name: 'models/gemini-5-pro',
+            displayName: 'Gemini 5 Pro',
+            description: 'Raisonnement avancé',
+            supportedGenerationMethods: ['generateContent'],
+          },
+          {
+            name: 'models/gemini-4-hydrogen',
+            displayName: 'Gemini 4 Hydrogen',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const fetched = await fetchLlmModelsDirect('GEMINI', 'AIzaTestKey');
+    expect(fetched.map((m) => m.id)).toEqual(['gemini-4-hydrogen', 'gemini-5-pro']);
+    expect(fetched[0].badge).toBe('Recommandé');
+    expect(fetched[1].badge).toBe('Avancé');
+    expect(getAvailableLlmModels('GEMINI').map((m) => m.id)).toEqual([
+      'gemini-4-hydrogen',
+      'gemini-5-pro',
+    ]);
+
+    clearCachedLlmModels('GEMINI');
+    expect(getAvailableLlmModels('GEMINI')).toEqual(LLM_PROVIDERS.GEMINI.models);
+  });
 });

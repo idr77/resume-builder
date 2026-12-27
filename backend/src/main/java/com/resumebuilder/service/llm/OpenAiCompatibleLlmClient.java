@@ -150,6 +150,68 @@ public abstract class OpenAiCompatibleLlmClient implements LlmClient {
         return trimmed;
     }
 
+    private static final List<String> EXCLUDED_OPENAI_TOKENS = List.of(
+            "whisper", "tts", "dall-e", "embedding", "text-embedding",
+            "babbage", "davinci", "moderation", "omni-moderation",
+            "audio", "realtime", "transcribe", "image", "sora",
+            "playai", "guard", "safeguard", "orpheus", "prompt-guard"
+    );
+
+    @Override
+    public List<LlmModelInfo> listModels(String apiKey) {
+        if (apiKey == null || apiKey.isBlank()) {
+            return List.of();
+        }
+        String url = baseUrl + "/models";
+        try {
+            String rawResponse = restClient.get()
+                    .uri(url)
+                    .header("Authorization", "Bearer " + apiKey.trim())
+                    .retrieve()
+                    .body(String.class);
+            return parseModelsResponse(rawResponse);
+        } catch (Exception ex) {
+            throw new RuntimeException("Impossible de récupérer les modèles " + providerLabel + ".", ex);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    List<LlmModelInfo> parseModelsResponse(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> responseMap = objectMapper.readValue(rawJson, Map.class);
+            List<Map<String, Object>> data = asMapList(responseMap.get("data"));
+            if (data == null) {
+                return List.of();
+            }
+            boolean isOfficialHost = baseUrl.contains("api.openai.com") || baseUrl.contains("api.groq.com");
+            List<LlmModelInfo> result = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            for (Map<String, Object> item : data) {
+                if (item == null || !(item.get("id") instanceof String id) || id.isBlank()) {
+                    continue;
+                }
+                if (Boolean.FALSE.equals(item.get("active"))) {
+                    continue;
+                }
+                String trimmedId = id.trim();
+                String lower = trimmedId.toLowerCase(Locale.ROOT);
+                if (isOfficialHost && EXCLUDED_OPENAI_TOKENS.stream().anyMatch(lower::contains)) {
+                    continue;
+                }
+                if (seen.add(trimmedId)) {
+                    result.add(new LlmModelInfo(trimmedId, trimmedId, ""));
+                }
+            }
+            result.sort(java.util.Comparator.comparing(LlmModelInfo::id));
+            return result;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
     public String getDefaultModel() {
         return defaultModel;
     }

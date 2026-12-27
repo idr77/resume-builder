@@ -284,10 +284,193 @@ export const clearLlmProviderSettings = (): void => {
     safeLocalStorageRemove(keys.apiKey);
     safeLocalStorageRemove(keys.model);
     if (keys.baseUrl) safeLocalStorageRemove(keys.baseUrl);
+    safeLocalStorageRemove(`${LLM_MODELS_CACHE_PREFIX}${provider}`);
   });
   safeLocalStorageRemove(SELECTED_LLM_PROVIDER_KEY);
   safeLocalStorageRemove('gemini_api_key');
   safeLocalStorageRemove('gemini_model');
+};
+
+export const LLM_MODELS_CACHE_PREFIX = 'llm_models_cache_';
+export const LLM_MODELS_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+
+export interface CachedLlmModelsEntry {
+  models: LlmModelOption[];
+  fetchedAt: number;
+  baseUrl?: string;
+}
+
+export interface RawDiscoveredLlmModel {
+  id: string;
+  name?: string;
+  description?: string;
+}
+
+const EXCLUDED_GEMINI_MODEL_TOKENS = [
+  'embedding',
+  'imagen',
+  'veo',
+  'tts',
+  'aqa',
+  'robotics',
+  'computer-use',
+  'audio',
+];
+
+const EXCLUDED_OPENAI_MODEL_TOKENS = [
+  'whisper',
+  'tts',
+  'dall-e',
+  'embedding',
+  'text-embedding',
+  'babbage',
+  'davinci',
+  'moderation',
+  'omni-moderation',
+  'audio',
+  'realtime',
+  'transcribe',
+  'image',
+  'sora',
+  'playai',
+  'guard',
+  'safeguard',
+  'orpheus',
+  'prompt-guard',
+];
+
+/**
+ * Infers a concise French badge label for a dynamically discovered model ID.
+ */
+const inferDynamicModelBadge = (modelId: string): string => {
+  const lower = modelId.toLowerCase();
+  if (/(?:^|[-_.])(flash-lite|instant|mini|haiku)(?:$|[-_.])/.test(lower)) {
+    return 'Rapide';
+  }
+  if (/(?:^|[-_.])(pro|sonnet|opus|argon)(?:$|[-_.])/.test(lower)) {
+    return 'Avancé';
+  }
+  if (/(?:^|[-_.])flash(?:$|[-_.])/.test(lower)) {
+    return 'Équilibré';
+  }
+  return 'Dynamique';
+};
+
+/**
+ * Enriches raw dynamically discovered models with badges and descriptions from
+ * the static registry when available, preserving known recommended models first.
+ */
+export const normalizeDiscoveredLlmModels = (
+  provider: LlmProviderId,
+  rawModels: RawDiscoveredLlmModel[]
+): LlmModelOption[] => {
+  const normalizedProvider = normalizeLlmProvider(provider);
+  const staticModels = LLM_PROVIDERS[normalizedProvider].models;
+  const staticById = new Map(staticModels.map((m) => [m.id, m]));
+  const staticOrder = new Map(staticModels.map((m, idx) => [m.id, idx]));
+
+  const seen = new Set<string>();
+  const enriched: LlmModelOption[] = [];
+
+  for (const raw of rawModels) {
+    const id = typeof raw?.id === 'string' ? raw.id.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+
+    const known = staticById.get(id);
+    enriched.push({
+      id,
+      name: known?.name || (raw.name && raw.name.trim()) || id,
+      badge: known?.badge || inferDynamicModelBadge(id),
+      description:
+        known?.description ||
+        (raw.description && raw.description.trim()) ||
+        `Modèle ${LLM_PROVIDERS[normalizedProvider].shortName} récupéré dynamiquement.`,
+    });
+  }
+
+  enriched.sort((a, b) => {
+    const orderA = staticOrder.has(a.id) ? (staticOrder.get(a.id) as number) : Number.MAX_SAFE_INTEGER;
+    const orderB = staticOrder.has(b.id) ? (staticOrder.get(b.id) as number) : Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return a.id.localeCompare(b.id);
+  });
+
+  return enriched;
+};
+
+export const getCachedLlmModelsEntry = (provider: LlmProviderId): CachedLlmModelsEntry | null => {
+  const normalized = normalizeLlmProvider(provider);
+  const raw = safeLocalStorageGet(`${LLM_MODELS_CACHE_PREFIX}${normalized}`);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<CachedLlmModelsEntry>;
+    if (!Array.isArray(parsed?.models) || parsed.models.length === 0) return null;
+    if (typeof parsed.fetchedAt !== 'number') return null;
+    const validModels = parsed.models.filter(
+      (m): m is LlmModelOption =>
+        Boolean(m) && typeof m.id === 'string' && typeof m.name === 'string'
+    );
+    if (validModels.length === 0) return null;
+    return {
+      models: validModels,
+      fetchedAt: parsed.fetchedAt,
+      ...(typeof parsed.baseUrl === 'string' ? { baseUrl: parsed.baseUrl } : {}),
+    };
+  } catch {
+    return null;
+  }
+};
+
+export const getCachedLlmModels = (provider: LlmProviderId): LlmModelOption[] => {
+  return getCachedLlmModelsEntry(provider)?.models ?? [];
+};
+
+export const isLlmModelsCacheStale = (provider: LlmProviderId): boolean => {
+  const entry = getCachedLlmModelsEntry(provider);
+  if (!entry) return true;
+  return Date.now() - entry.fetchedAt > LLM_MODELS_CACHE_TTL_MS;
+};
+
+export const setCachedLlmModels = (
+  provider: LlmProviderId,
+  models: RawDiscoveredLlmModel[] | LlmModelOption[],
+  baseUrl?: string
+): LlmModelOption[] => {
+  const normalized = normalizeLlmProvider(provider);
+  const enriched = normalizeDiscoveredLlmModels(normalized, models);
+  if (enriched.length === 0) return [];
+  const entry: CachedLlmModelsEntry = {
+    models: enriched,
+    fetchedAt: Date.now(),
+    ...(baseUrl && baseUrl.trim() ? { baseUrl: baseUrl.trim().replace(/\/+$/, '') } : {}),
+  };
+  safeLocalStorageSet(`${LLM_MODELS_CACHE_PREFIX}${normalized}`, JSON.stringify(entry));
+  notifyLlmSettingsChanged();
+  return enriched;
+};
+
+export const clearCachedLlmModels = (provider?: LlmProviderId): void => {
+  if (provider) {
+    safeLocalStorageRemove(`${LLM_MODELS_CACHE_PREFIX}${normalizeLlmProvider(provider)}`);
+  } else {
+    LLM_PROVIDER_IDS.forEach((id) => {
+      safeLocalStorageRemove(`${LLM_MODELS_CACHE_PREFIX}${id}`);
+    });
+  }
+  notifyLlmSettingsChanged();
+};
+
+/**
+ * Returns dynamically cached models for a provider when available,
+ * falling back seamlessly to the built-in static list.
+ */
+export const getAvailableLlmModels = (
+  provider: LlmProviderId = getSelectedLlmProvider()
+): LlmModelOption[] => {
+  const normalized = normalizeLlmProvider(provider);
+  const cached = getCachedLlmModels(normalized);
+  return cached.length > 0 ? cached : LLM_PROVIDERS[normalized].models;
 };
 
 export const getActiveLlmConfig = (): ActiveLlmConfig => {
@@ -558,4 +741,172 @@ export const callLlmDirect = async (request: DirectLlmRequest): Promise<string> 
   }
   const data = await response.json();
   return parseOpenAiResponse(data);
+};
+
+interface GeminiModelsListResponse {
+  models?: Array<{
+    name?: string;
+    displayName?: string;
+    description?: string;
+    supportedGenerationMethods?: string[];
+  }>;
+  nextPageToken?: string;
+}
+
+interface OpenAiModelsListResponse {
+  data?: Array<{
+    id?: string;
+    active?: boolean;
+  }>;
+}
+
+interface AnthropicModelsListResponse {
+  data?: Array<{
+    id?: string;
+    display_name?: string;
+  }>;
+}
+
+export const parseGeminiModelsResponse = (data: GeminiModelsListResponse): RawDiscoveredLlmModel[] => {
+  const models = data?.models;
+  if (!Array.isArray(models)) return [];
+  const result: RawDiscoveredLlmModel[] = [];
+  for (const item of models) {
+    if (!item || typeof item.name !== 'string' || !item.name.trim()) continue;
+    const methods = item.supportedGenerationMethods;
+    if (!Array.isArray(methods) || !methods.includes('generateContent')) continue;
+    const id = item.name.startsWith('models/') ? item.name.slice('models/'.length) : item.name;
+    const lower = id.toLowerCase();
+    if (!lower.startsWith('gemini-')) continue;
+    if (EXCLUDED_GEMINI_MODEL_TOKENS.some((token) => lower.includes(token))) continue;
+    result.push({
+      id,
+      name: typeof item.displayName === 'string' && item.displayName.trim() ? item.displayName.trim() : id,
+      description: typeof item.description === 'string' ? item.description.trim() : '',
+    });
+  }
+  return result;
+};
+
+export const parseOpenAiModelsResponse = (
+  data: OpenAiModelsListResponse,
+  isOfficialHost = true
+): RawDiscoveredLlmModel[] => {
+  const items = data?.data;
+  if (!Array.isArray(items)) return [];
+  const result: RawDiscoveredLlmModel[] = [];
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
+    if (item.active === false) continue;
+    const id = item.id.trim();
+    const lower = id.toLowerCase();
+    if (isOfficialHost && EXCLUDED_OPENAI_MODEL_TOKENS.some((token) => lower.includes(token))) {
+      continue;
+    }
+    result.push({ id, name: id, description: '' });
+  }
+  return result;
+};
+
+export const parseAnthropicModelsResponse = (
+  data: AnthropicModelsListResponse
+): RawDiscoveredLlmModel[] => {
+  const items = data?.data;
+  if (!Array.isArray(items)) return [];
+  const result: RawDiscoveredLlmModel[] = [];
+  for (const item of items) {
+    if (!item || typeof item.id !== 'string' || !item.id.trim()) continue;
+    const id = item.id.trim();
+    const displayName =
+      typeof item.display_name === 'string' && item.display_name.trim()
+        ? item.display_name.trim()
+        : id;
+    result.push({ id, name: displayName, description: '' });
+  }
+  return result;
+};
+
+/**
+ * Fetches available models directly from the provider's API using the user's
+ * personal API key, enriches them with known metadata, and caches the result.
+ */
+export const fetchLlmModelsDirect = async (
+  provider: LlmProviderId,
+  apiKey?: string,
+  baseUrl?: string
+): Promise<LlmModelOption[]> => {
+  const normalized = normalizeLlmProvider(provider);
+  const info = LLM_PROVIDERS[normalized];
+  const resolvedKey = (apiKey ?? getLlmApiKey(normalized)).trim();
+  if (!resolvedKey) {
+    throw new Error(`Clé API ${info.shortName} manquante pour actualiser les modèles.`);
+  }
+
+  let rawModels: RawDiscoveredLlmModel[] = [];
+  let effectiveBaseUrl: string | undefined;
+
+  if (normalized === 'GEMINI') {
+    let pageToken = '';
+    for (let page = 0; page < 2; page++) {
+      const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(resolvedKey)}&pageSize=100${tokenParam}`;
+      const response = await fetch(endpoint, { method: 'GET' });
+      if (!response.ok) {
+        const message = await extractErrorMessage(
+          response,
+          `Impossible de récupérer les modèles Gemini (${response.status})`
+        );
+        throw new Error(message);
+      }
+      const data = (await response.json()) as GeminiModelsListResponse;
+      rawModels.push(...parseGeminiModelsResponse(data));
+      pageToken = typeof data?.nextPageToken === 'string' ? data.nextPageToken : '';
+      if (!pageToken) break;
+    }
+  } else if (normalized === 'ANTHROPIC') {
+    const response = await fetch('https://api.anthropic.com/v1/models', {
+      method: 'GET',
+      headers: {
+        'x-api-key': resolvedKey,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      },
+    });
+    if (!response.ok) {
+      const message = await extractErrorMessage(
+        response,
+        `Impossible de récupérer les modèles Claude (${response.status})`
+      );
+      throw new Error(message);
+    }
+    const data = (await response.json()) as AnthropicModelsListResponse;
+    rawModels = parseAnthropicModelsResponse(data);
+  } else {
+    const defaultBase = info.defaultBaseUrl || 'https://api.openai.com/v1';
+    const resolvedBase = (baseUrl && baseUrl.trim() ? baseUrl.trim() : getLlmBaseUrl(normalized) || defaultBase)
+      .replace(/\/+$/, '')
+      .replace(/\/chat\/completions$/, '');
+    effectiveBaseUrl = resolvedBase;
+    const endpoint = `${resolvedBase}/models`;
+    const isOfficialHost =
+      resolvedBase.includes('api.openai.com') || resolvedBase.includes('api.groq.com');
+
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${resolvedKey}`,
+      },
+    });
+    if (!response.ok) {
+      const message = await extractErrorMessage(
+        response,
+        `Impossible de récupérer les modèles ${info.shortName} (${response.status})`
+      );
+      throw new Error(message);
+    }
+    const data = (await response.json()) as OpenAiModelsListResponse;
+    rawModels = parseOpenAiModelsResponse(data, isOfficialHost);
+  }
+
+  return setCachedLlmModels(normalized, rawModels, effectiveBaseUrl);
 };

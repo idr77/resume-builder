@@ -27,6 +27,13 @@ public interface LlmClient {
     }
     
     /**
+     * Récupère dynamiquement la liste des modèles disponibles auprès du fournisseur.
+     */
+    default List<LlmModelInfo> listModels(String apiKey) {
+        return List.of();
+    }
+
+    /**
      * Estime le coût en jetons d'une requête/réponse.
      */
     int estimateTokenCost(String input, String output);

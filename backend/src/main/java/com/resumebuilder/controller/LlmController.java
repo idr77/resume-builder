@@ -57,6 +57,30 @@ public class LlmController {
         return parsed;
     }
 
+    @GetMapping("/models")
+    public ResponseEntity<?> listModels(@RequestParam(defaultValue = "GEMINI") String provider) {
+        UUID userId = getAuthenticatedUserId();
+        try {
+            List<com.resumebuilder.service.llm.LlmModelInfo> models =
+                    aiGatewayService.listAvailableModels(userId, provider);
+            return ResponseEntity.ok(Map.of(
+                    "provider", provider != null && !provider.isBlank() ? provider.trim().toUpperCase() : "GEMINI",
+                    "models", models
+            ));
+        } catch (RateLimitExceededException ex) {
+            return ResponseEntity.status(429).body(Map.of(
+                    "error", ex.getMessage(),
+                    "code", "RATE_LIMIT_EXCEEDED"
+            ));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(502).body(Map.of(
+                    "error", "Impossible de récupérer dynamiquement les modèles: " + ex.getMessage()
+            ));
+        }
+    }
+
     @PostMapping("/apikey")
     public ResponseEntity<?> saveApiKey(@RequestBody Map<String, String> payload) {
         UUID userId = getAuthenticatedUserId();

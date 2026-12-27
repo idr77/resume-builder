@@ -147,6 +147,63 @@ public class AnthropicLlmClient implements LlmClient {
         return trimmed;
     }
 
+    private String resolveModelsUrl() {
+        String trimmed = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        if (trimmed.endsWith("/messages")) {
+            return trimmed.substring(0, trimmed.length() - "/messages".length()) + "/models";
+        }
+        return trimmed + "/models";
+    }
+
+    @Override
+    public List<LlmModelInfo> listModels(String apiKey) {
+        if (apiKey == null || apiKey.isBlank()) {
+            return List.of();
+        }
+        try {
+            String rawResponse = restClient.get()
+                    .uri(resolveModelsUrl())
+                    .header("x-api-key", apiKey.trim())
+                    .header("anthropic-version", "2023-06-01")
+                    .retrieve()
+                    .body(String.class);
+            return parseModelsResponse(rawResponse);
+        } catch (Exception ex) {
+            throw new RuntimeException("Impossible de récupérer les modèles Anthropic.", ex);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    List<LlmModelInfo> parseModelsResponse(String rawJson) {
+        if (rawJson == null || rawJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> responseMap = objectMapper.readValue(rawJson, Map.class);
+            List<Map<String, Object>> data = asMapList(responseMap.get("data"));
+            if (data == null) {
+                return List.of();
+            }
+            List<LlmModelInfo> result = new ArrayList<>();
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            for (Map<String, Object> item : data) {
+                if (item == null || !(item.get("id") instanceof String id) || id.isBlank()) {
+                    continue;
+                }
+                String trimmedId = id.trim();
+                String displayName = item.get("display_name") instanceof String dn && !dn.isBlank()
+                        ? dn.trim()
+                        : trimmedId;
+                if (seen.add(trimmedId)) {
+                    result.add(new LlmModelInfo(trimmedId, displayName, ""));
+                }
+            }
+            return result;
+        } catch (Exception ex) {
+            return List.of();
+        }
+    }
+
     public String getDefaultModel() {
         return defaultModel;
     }

@@ -36,4 +36,44 @@ class GeminiLlmClientTest {
         assertEquals("image/jpeg", inlineData.get("mimeType"));
         assertEquals("ZmFrZS1pbWFnZQ==", inlineData.get("data"));
     }
+
+    @Test
+    void parseModelsResponseFiltersOutNonChatAndUnsupportedModels() {
+        GeminiLlmClient client = new GeminiLlmClient();
+        String json = """
+                {
+                  "models": [
+                    {
+                      "name": "models/gemini-4-hydrogen",
+                      "displayName": "Gemini 4 Hydrogen",
+                      "description": "Fast next-gen model",
+                      "supportedGenerationMethods": ["generateContent"]
+                    },
+                    {
+                      "name": "models/gemini-embedding-001",
+                      "displayName": "Gemini Embedding",
+                      "supportedGenerationMethods": ["embedContent"]
+                    },
+                    {
+                      "name": "models/imagen-3.0-generate-002",
+                      "displayName": "Imagen 3",
+                      "supportedGenerationMethods": ["generateContent"]
+                    },
+                    {
+                      "name": "models/gemini-5-preview",
+                      "displayName": "Gemini 5 Preview",
+                      "description": "Future release",
+                      "supportedGenerationMethods": ["generateContent", "countTokens"]
+                    }
+                  ]
+                }
+                """;
+
+        List<LlmModelInfo> parsed = client.parseModelsResponse(json);
+        assertEquals(2, parsed.size());
+        assertEquals("gemini-4-hydrogen", parsed.get(0).id());
+        assertEquals("Gemini 4 Hydrogen", parsed.get(0).name());
+        assertEquals("gemini-5-preview", parsed.get(1).id());
+        assertEquals("Gemini 5 Preview", parsed.get(1).name());
+    }
 }

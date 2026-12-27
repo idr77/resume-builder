@@ -84,4 +84,26 @@ class LlmControllerWebMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.response").value("OK multimodal"));
     }
+
+    @Test
+    void listModelsShouldReturnDynamicallyFetchedModelsForProvider() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                "user@example.com",
+                userId.toString(),
+                Collections.emptyList()
+        );
+
+        when(aiGatewayService.listAvailableModels(eq(userId), eq("GEMINI"))).thenReturn(List.of(
+                new com.resumebuilder.service.llm.LlmModelInfo("gemini-5-flash", "Gemini 5 Flash", "Next-gen")
+        ));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/llm/models")
+                        .param("provider", "GEMINI")
+                        .with(authentication(auth)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.provider").value("GEMINI"))
+                .andExpect(jsonPath("$.models[0].id").value("gemini-5-flash"))
+                .andExpect(jsonPath("$.models[0].name").value("Gemini 5 Flash"));
+    }
 }

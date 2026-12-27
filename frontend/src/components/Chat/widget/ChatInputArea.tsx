@@ -1,4 +1,4 @@
-import type { ClipboardEvent, KeyboardEvent, RefObject } from 'react';
+import { useEffect, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import { Paperclip, FileText, X, Send, Leaf } from 'lucide-react';
 import { ECO_MODE_HISTORY_LIMIT } from '../../../utils/aiChatService';
 import type { AiChatMode } from '../../../utils/aiChatActionService';
@@ -9,6 +9,8 @@ import {
 } from '../../../utils/chatAttachmentService';
 import {
   LLM_PROVIDER_IDS,
+  LLM_SETTINGS_CHANGED_EVENT,
+  getAvailableLlmModels,
   getLlmProviderInfo,
   type LlmProviderId,
 } from '../../../utils/llmApiService';
@@ -78,6 +80,13 @@ export function ChatInputArea({
   onRequestAdvancedModelsUpgrade,
 }: ChatInputAreaProps) {
   const t = getTranslation(isFr ? 'fr' : 'en').chat.inputArea;
+  const [, setModelsRevision] = useState(0);
+  useEffect(() => {
+    const handleSettingsChanged = () => setModelsRevision((v) => v + 1);
+    window.addEventListener(LLM_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
+    return () => window.removeEventListener(LLM_SETTINGS_CHANGED_EVENT, handleSettingsChanged);
+  }, []);
+  const availableModels = getAvailableLlmModels(llmProvider);
   return (
     <>
       {/* Footer / Input Area */}
@@ -267,12 +276,12 @@ export function ChatInputArea({
               }}
               className="bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-200 text-[10px] rounded-[var(--radius-control)] px-2 py-0.5 border border-border-subtle dark:border-gray-700 focus:outline-none focus:border-accent cursor-pointer font-medium max-w-[140px]"
             >
-              {getLlmProviderInfo(llmProvider).models.map((m) => (
+              {availableModels.map((m) => (
                 <option key={m.id} value={m.id}>
                   {canUseModel(m.id) ? m.name : `${m.name} (Pro)`}
                 </option>
               ))}
-              {!getLlmProviderInfo(llmProvider).models.some((m) => m.id === currentModel) && (
+              {!availableModels.some((m) => m.id === currentModel) && (
                 <option value={currentModel}>{currentModel}</option>
               )}
             </select>
