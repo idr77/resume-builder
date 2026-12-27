@@ -31,6 +31,7 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-26** | 2026-12-18 | Déploiement / Auth | Backend CORS + Nginx | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
 | **BUG-27** | 2026-12-18 | Frontend / Données CV | `types/resume.ts`, `useResumeSync.ts`, `App.tsx`, `SettingsModal.tsx`, `ResumeForm.tsx`, `utils/demoData.ts` | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes / redéploiements ; remplacées par un état vide par défaut et un mode démo activable/supprimable en un clic |
 | **BUG-28** | 2026-12-18 | `814baaa` | UI / Dark Mode | `frontend/src/index.css` | Champ e-mail (et autres champs) restant sur fond blanc en thème sombre lors de l'autofill navigateur |
+| **BUG-29** | 2026-12-27 | `(pending)` | Sécurité / Studio PDF | `frontend/nginx.conf`, `vercel.json` | Aperçu PDF bloqué dans Chrome (`Ce contenu est bloqué`) faute de directive CSP `frame-src 'self' blob:` pour l'iframe `<PDFViewer>` |
 
 ---
 
@@ -218,3 +219,9 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** L'autofill du navigateur (Chrome/Edge/Safari) applique ses propres styles `:-webkit-autofill` (fond blanc/jaune et texte sombre) qui priment sur les classes Tailwind du champ, dès que le navigateur propose/remplit l'e-mail ou le mot de passe.
 * **Correctif :** Ajout dans `frontend/src/index.css` (`@layer base`) de règles globales `input/textarea/select:-webkit-autofill` (et `:autofill` standard) utilisant un `box-shadow` interne et `-webkit-text-fill-color` avec les tokens dynamiques `--surface-subtle` et `--ink-primary`, respectant ainsi les thèmes clair et sombre.
 * **Garde-fou :** Suite frontend (`npm test -- --run`, 570 tests) et build TypeScript/Vite validés.
+
+### BUG-29 — Aperçu PDF bloqué (`Ce contenu est bloqué`) par la CSP
+* **Symptôme :** Dans le Studio PDF, le panneau d'aperçu à droite affiche une icône cassée et le message Chrome *« Ce contenu est bloqué. Pour résoudre le problème, contactez le propriétaire du site. »* alors que le bouton « Télécharger le PDF » reste fonctionnel.
+* **Cause racine :** La politique `Content-Security-Policy` ajoutée dans `frontend/nginx.conf` et `vercel.json` (Lot 1 sécurité / `US-T10`) autorisait `blob:` pour `script-src`, `img-src` et `worker-src`, mais omettait `frame-src` (et `child-src`). Les navigateurs retombaient donc sur `default-src 'self'`, bloquant l'`<iframe src="blob:...">` générée par `<PDFViewer>` de `@react-pdf/renderer`.
+* **Correctif :** Ajout de `frame-src 'self' blob:; child-src 'self' blob:;` dans la directive `Content-Security-Policy` de `frontend/nginx.conf` et `vercel.json`.
+* **Garde-fou :** Vérification manuelle de l'aperçu PDF (CV, Dossier de compétences, Lettre) après déploiement et validation CI `docker compose config --quiet`.
