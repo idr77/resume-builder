@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAtsAdvisorPrompt,
+  buildContactsFollowUpContext,
   buildCoverLetterPrompt,
   buildExtractKeywordsPrompt,
   buildInterviewPrepPrompt,
+  buildPortfolioContext,
   buildSalaryEstimatePrompt,
+  buildWishlistSummaryContext,
   cleanResumeForAiPrompt,
   estimateYearsOfExperience,
   findCachedMatchingApplication,
@@ -22,6 +25,8 @@ import {
 } from '../aiContextBuilder';
 import { apiService } from '../apiService';
 import type { OptimizationResult } from '../atsOptimizer';
+import { CONTACTS_STORAGE_KEY, type ContactRecord } from '../contactCrm';
+import { WISHLIST_STORAGE_KEY, type WishlistOffer } from '../wishlist';
 import type { Experience, ResumeData } from '../../types/resume';
 import type { InterviewStep, JobApplication } from '../../types/tracker';
 
@@ -765,6 +770,153 @@ describe('aiContextBuilder', () => {
       expect(enPair.userPrompt).toContain('English');
       expect(enPair.userPrompt).toContain('Software Quality');
       expect(enPair.userPrompt).toContain('Looking for Java Kubernetes Engineer');
+    });
+  });
+
+  describe('portfolio, wishlist and CRM contacts AI Coach context', () => {
+    const now = new Date(2026, 11, 17, 10, 30); // 2026-12-17 local
+
+    const makeOffer = (overrides: Partial<WishlistOffer> = {}): WishlistOffer => ({
+      id: 'wl-1',
+      companyName: 'CloudScale',
+      roleTitle: 'Staff Engineer',
+      contractType: 'cdi',
+      salary: '75k-85k €',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-10T10:00:00.000Z',
+      ...overrides,
+    });
+
+    const makeContact = (overrides: Partial<ContactRecord> = {}): ContactRecord => ({
+      id: 'c-1',
+      name: 'Alice Martin',
+      role: 'Tech Recruiter',
+      company: 'Acme',
+      email: 'alice@acme.com',
+      phone: '',
+      linkedin: '',
+      relationship: 'recruiter',
+      notes: '',
+      interactions: [],
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+      ...overrides,
+    });
+
+    it('buildWishlistSummaryContext returns compact summary, caps offers, and truncates long values', () => {
+      expect(buildWishlistSummaryContext([], 'fr')).toBe('');
+
+      const offers: WishlistOffer[] = [
+        makeOffer({ id: '1', roleTitle: 'Lead Dev', companyName: 'Alpha', updatedAt: '2026-12-16T00:00:00.000Z' }),
+        makeOffer({
+          id: '2',
+          roleTitle: 'Senior Backend Engineer',
+          companyName: 'Beta',
+          contractType: 'freelance',
+          salary: '700 €/j ' + 'avec bonus tres long pour tester la troncature eco',
+          updatedAt: '2026-12-15T00:00:00.000Z',
+        }),
+        makeOffer({ id: '3', roleTitle: 'Architect', companyName: 'Gamma', updatedAt: '2026-12-14T00:00:00.000Z' }),
+      ];
+
+      const fr = buildWishlistSummaryContext(offers, 'fr', 2);
+      expect(fr).toContain("[VEILLE D'OFFRES]");
+      expect(fr).toContain('Lead Dev @ Alpha | CDI | 75k-85k €');
+      expect(fr).toContain('Senior Backend Engineer @ Beta | Freelance | 700 €/j');
+      expect(fr).toContain('…');
+      expect(fr).not.toContain('Architect @ Gamma');
+      expect(fr).toContain('+1 offre(s)');
+
+      const en = buildWishlistSummaryContext(offers, 'en', 2);
+      expect(en).toContain('[WISHLIST]');
+      expect(en).toContain('+1 more');
+    });
+
+    it('buildContactsFollowUpContext filters due/upcoming within 7 days, sorts by urgency and caps', () => {
+      expect(buildContactsFollowUpContext([], 'fr', now)).toBe('');
+
+      const contacts: ContactRecord[] = [
+        makeContact({ id: 'c-far', name: 'Far', nextFollowUpDate: '2026-12-25' }), // +8d -> excluded
+        makeContact({ id: 'c-edge', name: 'Edge', nextFollowUpDate: '2026-12-24' }), // +7d -> included
+        makeContact({ id: 'c-soon', name: 'Soon', nextFollowUpDate: '2026-12-19' }), // +2d
+        makeContact({ id: 'c-today', name: 'Today', nextFollowUpDate: '2026-12-17' }), // 0d
+        makeContact({ id: 'c-late', name: 'Late', nextFollowUpDate: '2026-12-15' }), // -2d
+        makeContact({ id: 'c-none', name: 'None' }),
+      ];
+
+      const fr = buildContactsFollowUpContext(contacts, 'fr', now, 3);
+      expect(fr).toContain('[CONTACTS CRM À RELANCER]');
+      expect(fr.indexOf('Late')).toBeLessThan(fr.indexOf('Today'));
+      expect(fr.indexOf('Today')).toBeLessThan(fr.indexOf('Soon'));
+      expect(fr).toContain('en retard de 2 j');
+      expect(fr).toContain("aujourd'hui");
+      expect(fr).toContain('dans 2 j');
+      expect(fr).not.toContain('Edge');
+      expect(fr).not.toContain('Far');
+      expect(fr).not.toContain('None');
+      expect(fr).toContain('+1 contact(s)');
+
+      const en = buildContactsFollowUpContext(contacts, 'en', now, 5);
+      expect(en).toContain('[CRM CONTACTS DUE]');
+      expect(en).toContain('2d overdue');
+      expect(en).toContain('today');
+      expect(en).toContain('in 7d');
+      expect(en).not.toContain('Far');
+    });
+
+    it('buildPortfolioContext combines applications, wishlist and CRM contacts and works when applications are empty', () => {
+      // All empty -> empty string
+      expect(
+        buildPortfolioContext([], 'fr', now, { wishlistOffers: [], contacts: [] })
+      ).toBe('');
+
+      // Empty applications but non-empty wishlist & due contact
+      const onlyExtras = buildPortfolioContext([], 'fr', now, {
+        wishlistOffers: [makeOffer()],
+        contacts: [makeContact({ nextFollowUpDate: '2026-12-17' })],
+      });
+      expect(onlyExtras).not.toContain('PORTEFEUILLE DE CANDIDATURES');
+      expect(onlyExtras).toContain("[VEILLE D'OFFRES]");
+      expect(onlyExtras).toContain('Staff Engineer @ CloudScale');
+      expect(onlyExtras).toContain('[CONTACTS CRM À RELANCER]');
+      expect(onlyExtras).toContain('Alice Martin');
+
+      // Combined with applications and opt-out flag
+      const combined = buildPortfolioContext([sampleApplication], 'en', now, {
+        wishlistOffers: [makeOffer()],
+        contacts: [makeContact({ nextFollowUpDate: '2026-12-16' })],
+      });
+      expect(combined).toContain('APPLICATIONS PORTFOLIO (1)');
+      expect(combined).toContain('[WISHLIST]');
+      expect(combined).toContain('[CRM CONTACTS DUE]');
+
+      const excluded = buildPortfolioContext([sampleApplication], 'en', now, {
+        wishlistOffers: [makeOffer()],
+        contacts: [makeContact({ nextFollowUpDate: '2026-12-16' })],
+        includeWishlistAndContacts: false,
+      });
+      expect(excluded).toContain('APPLICATIONS PORTFOLIO (1)');
+      expect(excluded).not.toContain('[WISHLIST]');
+      expect(excluded).not.toContain('[CRM CONTACTS DUE]');
+    });
+
+    it('buildPortfolioContext loads from localStorage safely and does not crash when localStorage is absent', () => {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify([makeOffer()]));
+      localStorage.setItem(
+        CONTACTS_STORAGE_KEY,
+        JSON.stringify([makeContact({ nextFollowUpDate: '2026-12-17' })])
+      );
+
+      const fromStorage = buildPortfolioContext([], 'fr', now);
+      expect(fromStorage).toContain("[VEILLE D'OFFRES]");
+      expect(fromStorage).toContain('[CONTACTS CRM À RELANCER]');
+
+      // Node/SSR safety without localStorage
+      vi.stubGlobal('localStorage', undefined);
+      expect(buildPortfolioContext([], 'fr', now)).toBe('');
+      expect(buildPortfolioContext([sampleApplication], 'en', now)).toContain(
+        'APPLICATIONS PORTFOLIO (1)'
+      );
     });
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { JobApplication } from '../../types/tracker';
+import type { ContactRecord } from '../contactCrm';
 import {
   buildCalendarEvents,
   buildIcsFromApplications,
@@ -16,6 +17,22 @@ const makeApp = (overrides: Partial<JobApplication> = {}): JobApplication => ({
   appliedDate: '2026-12-01',
   status: 'applied',
   interviewSteps: [],
+  ...overrides,
+});
+
+const makeContact = (overrides: Partial<ContactRecord> = {}): ContactRecord => ({
+  id: 'contact-1',
+  name: 'Alice Martin',
+  role: 'Hiring Manager',
+  company: 'Acme',
+  email: 'alice@acme.com',
+  phone: '',
+  linkedin: '',
+  relationship: 'hiring_manager',
+  notes: '',
+  interactions: [],
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
   ...overrides,
 });
 
@@ -101,5 +118,45 @@ describe('icsExport helpers', () => {
     expect(ics).toContain('SUMMARY:Follow-up — Acme\\; Inc (Engineer)');
     expect(ics).toContain('SUMMARY:Interview — Entretien RH (Acme\\; Inc)');
     expect(ics).not.toContain('\n\n');
+  });
+
+  it('includes upcoming CRM contact follow-ups with stable UID and excludes past ones', () => {
+    const contacts: ContactRecord[] = [
+      makeContact({
+        id: 'c-upcoming',
+        name: 'Alice; Martin',
+        role: 'VP, Engineering',
+        company: 'Acme\\Lab',
+        nextFollowUpDate: '2026-12-19',
+      }),
+      makeContact({
+        id: 'c-today',
+        name: 'Bob',
+        role: 'Recruiter',
+        company: 'Beta',
+        nextFollowUpDate: '2026-12-17',
+      }),
+      makeContact({ id: 'c-past', nextFollowUpDate: '2026-12-10' }),
+      makeContact({ id: 'c-invalid', nextFollowUpDate: 'not-a-date' }),
+      makeContact({ id: 'c-none' }),
+    ];
+
+    const events = buildCalendarEvents([], 'fr', now, contacts);
+    expect(events.map((e) => e.uid)).toEqual([
+      'contact-follow-up-c-today@resumebuilder',
+      'contact-follow-up-c-upcoming@resumebuilder',
+    ]);
+    expect(events[1].summary).toContain('Alice; Martin');
+    expect(events[1].description).toContain('VP, Engineering');
+    expect(events[1].description).toContain('Acme\\Lab');
+
+    const ics = buildIcsFromApplications([], 'en', now, contacts);
+    const unfoldedIcs = ics.replace(/\r\n /g, '');
+    expect(ics.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(ics).toContain('UID:contact-follow-up-c-upcoming@resumebuilder');
+    expect(unfoldedIcs).toContain('SUMMARY:CRM Follow-up — Alice\\; Martin (Acme\\\\Lab)');
+    expect(unfoldedIcs).toContain(
+      'DESCRIPTION:Follow up with Alice\\; Martin (VP\\, Engineering) at Acme\\\\Lab.'
+    );
   });
 });

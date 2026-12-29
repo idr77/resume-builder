@@ -53,6 +53,8 @@ export {
 export {
   buildCareerTrackingContext,
   readStandaloneCareerTrackingApplication,
+  buildWishlistSummaryContext,
+  buildContactsFollowUpContext,
   buildPortfolioContext,
 } from './aiContext/careerContext';
 

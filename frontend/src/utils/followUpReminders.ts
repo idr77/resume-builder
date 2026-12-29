@@ -1,6 +1,7 @@
 import type { JobApplication } from '../types/tracker';
 import type { Language } from '../types/resume';
 import { getTranslation } from '../i18n/translations';
+import { loadContacts, type ContactRecord } from './contactCrm';
 import { getDaysUntilIsoDate, parseIsoDateToUtcDay } from './trackerHelpers';
 
 /** Préférence utilisateur : rappels navigateur activés (rétrocompatible : absent = désactivés). */
@@ -22,6 +23,14 @@ export type NotificationPermissionState = NotificationPermission | 'unsupported'
 
 export interface DueReminder {
   application: JobApplication;
+  /** Date normalisée `YYYY-MM-DD` de la relance. */
+  date: string;
+  /** Jours de retard (0 = relance prévue aujourd'hui). */
+  daysOverdue: number;
+}
+
+export interface DueContactReminder {
+  contact: ContactRecord;
   /** Date normalisée `YYYY-MM-DD` de la relance. */
   date: string;
   /** Jours de retard (0 = relance prévue aujourd'hui). */
@@ -77,6 +86,13 @@ export function setReminderPreferenceEnabled(enabled: boolean): void {
 /** Clé de déduplication stable pour une candidature et sa date de relance. */
 export function buildReminderDedupKey(app: Pick<JobApplication, 'id' | 'nextFollowUpDate'>): string {
   return `${app.id}::${(app.nextFollowUpDate ?? '').trim()}`;
+}
+
+/** Clé de déduplication stable pour un contact CRM et sa date de relance. */
+export function buildContactReminderDedupKey(
+  contact: Pick<ContactRecord, 'id' | 'nextFollowUpDate'>
+): string {
+  return `contact::${contact.id}::${(contact.nextFollowUpDate ?? '').trim()}`;
 }
 
 export function getNotifiedReminderKeys(): Set<string> {
@@ -160,35 +176,106 @@ export function buildReminderNotificationContent(
 }
 
 /**
- * Émet au plus une notification navigateur par candidature et par date de relance.
+ * Retourne les contacts CRM dont la relance est due (aujourd'hui ou en retard),
+ * triés du plus en retard au plus récent, puis par identifiant.
+ */
+export function getDueReminderContacts(
+  contacts: ContactRecord[],
+  now: Date = new Date()
+): DueContactReminder[] {
+  const due: DueContactReminder[] = [];
+  for (const contact of contacts) {
+    const rawDate = contact.nextFollowUpDate?.trim();
+    if (!rawDate || parseIsoDateToUtcDay(rawDate) === null) continue;
+    const daysUntil = getDaysUntilIsoDate(rawDate, now);
+    if (daysUntil === null || daysUntil > 0) continue;
+    due.push({ contact, date: rawDate, daysOverdue: Math.abs(daysUntil) });
+  }
+  return due.sort(
+    (a, b) => b.daysOverdue - a.daysOverdue || a.contact.id.localeCompare(b.contact.id)
+  );
+}
+
+/** Filtre les relances CRM dues en retirant celles déjà notifiées pour cette date. */
+export function filterUnnotifiedContactReminders(
+  due: DueContactReminder[],
+  notifiedKeys: Set<string> = getNotifiedReminderKeys()
+): DueContactReminder[] {
+  return due.filter((item) => !notifiedKeys.has(buildContactReminderDedupKey(item.contact)));
+}
+
+/** Construit le titre et le corps bilingues d'une notification de relance CRM. */
+export function buildContactReminderNotificationContent(
+  item: DueContactReminder,
+  language: Language
+): ReminderNotificationContent {
+  const t = getTranslation(language).followUpReminders;
+  const name = item.contact.name.trim() || '—';
+  const company = item.contact.company.trim() || '—';
+  const title =
+    item.daysOverdue === 0
+      ? t.contactNotificationTitleToday.replace('{name}', name)
+      : t.contactNotificationTitleOverdue.replace('{name}', name);
+  const body =
+    item.daysOverdue === 0
+      ? t.contactNotificationBodyToday.replace('{name}', name).replace('{company}', company)
+      : t.contactNotificationBodyOverdue
+          .replace('{name}', name)
+          .replace('{company}', company)
+          .replace('{days}', String(item.daysOverdue));
+  return { title, body };
+}
+
+function emitBrowserNotification(title: string, body: string, tag: string): boolean {
+  try {
+    const notification = new window.Notification(title, { body, tag });
+    notification.onclick = () => {
+      if (typeof window.focus === 'function') window.focus();
+      if (typeof notification.close === 'function') notification.close();
+    };
+    markReminderNotified(tag);
+    return true;
+  } catch {
+    // notification refusée par le navigateur : on n'empêche pas les suivantes
+    return false;
+  }
+}
+
+/**
+ * Émet au plus une notification navigateur par candidature / contact CRM et par date de relance.
  * Retourne le nombre de notifications effectivement émises.
  */
 export function emitDueReminderNotifications(
   applications: JobApplication[],
   language: Language,
-  now: Date = new Date()
+  now: Date = new Date(),
+  contacts: ContactRecord[] = loadContacts()
 ): number {
   if (!isReminderPreferenceEnabled()) return 0;
   if (getNotificationPermission() !== 'granted') return 0;
 
-  const pending = filterUnnotifiedReminders(getDueReminderApplications(applications, now));
+  const notifiedKeys = getNotifiedReminderKeys();
+  const pendingApps = filterUnnotifiedReminders(
+    getDueReminderApplications(applications, now),
+    notifiedKeys
+  );
+  const pendingContacts = filterUnnotifiedContactReminders(
+    getDueReminderContacts(contacts, now),
+    notifiedKeys
+  );
   let emitted = 0;
 
-  for (const item of pending) {
+  for (const item of pendingApps) {
     const { title, body } = buildReminderNotificationContent(item, language);
-    try {
-      const notification = new window.Notification(title, {
-        body,
-        tag: buildReminderDedupKey(item.application),
-      });
-      notification.onclick = () => {
-        if (typeof window.focus === 'function') window.focus();
-        if (typeof notification.close === 'function') notification.close();
-      };
-      markReminderNotified(buildReminderDedupKey(item.application));
+    if (emitBrowserNotification(title, body, buildReminderDedupKey(item.application))) {
       emitted += 1;
-    } catch {
-      // notification refusée par le navigateur : on n'empêche pas les suivantes
+    }
+  }
+
+  for (const item of pendingContacts) {
+    const { title, body } = buildContactReminderNotificationContent(item, language);
+    if (emitBrowserNotification(title, body, buildContactReminderDedupKey(item.contact))) {
+      emitted += 1;
     }
   }
 

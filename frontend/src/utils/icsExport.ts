@@ -1,6 +1,7 @@
 import type { JobApplication } from '../types/tracker';
 import type { Language } from '../types/resume';
 import { getTranslation } from '../i18n/translations';
+import { loadContacts, type ContactRecord } from './contactCrm';
 import { parseIsoDateToUtcDay } from './trackerHelpers';
 
 /** Statuts pour lesquels une relance est exportée dans l'agenda. */
@@ -92,13 +93,15 @@ export function buildVEvent(event: CalendarEventInput): string[] {
 }
 
 /**
- * Construit les événements d'agenda à partir des candidatures :
- * relances à venir (aujourd'hui inclus) des candidatures actives et étapes d'entretien datées.
+ * Construit les événements d'agenda à partir des candidatures et des contacts CRM :
+ * relances à venir (aujourd'hui inclus) des candidatures actives, étapes d'entretien datées
+ * et relances CRM à venir.
  */
 export function buildCalendarEvents(
   applications: JobApplication[],
   language: Language,
-  now: Date = new Date()
+  now: Date = new Date(),
+  contacts: ContactRecord[] = loadContacts()
 ): CalendarEventInput[] {
   const t = getTranslation(language).followUpReminders;
   const todayDay = Math.floor(
@@ -142,6 +145,26 @@ export function buildCalendarEvents(
     }
   }
 
+  for (const contact of contacts) {
+    const rawDate = contact.nextFollowUpDate?.trim();
+    const day = parseIsoDateToUtcDay(rawDate);
+    if (!rawDate || day === null || day < todayDay) continue;
+    const name = contact.name?.trim() || '—';
+    const company = contact.company?.trim() || '—';
+    const role = contact.role?.trim() || '—';
+    events.push({
+      uid: `contact-follow-up-${contact.id}@resumebuilder`,
+      date: rawDate,
+      summary: t.icsContactFollowUpSummary
+        .replace('{name}', name)
+        .replace('{company}', company),
+      description: t.icsContactFollowUpDescription
+        .replace('{name}', name)
+        .replace('{role}', role)
+        .replace('{company}', company),
+    });
+  }
+
   return events.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -149,10 +172,11 @@ export function buildCalendarEvents(
 export function buildIcsFromApplications(
   applications: JobApplication[],
   language: Language,
-  now: Date = new Date()
+  now: Date = new Date(),
+  contacts: ContactRecord[] = loadContacts()
 ): string {
   const t = getTranslation(language).followUpReminders;
-  const events = buildCalendarEvents(applications, language, now);
+  const events = buildCalendarEvents(applications, language, now, contacts);
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
