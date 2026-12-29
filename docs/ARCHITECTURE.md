@@ -259,11 +259,21 @@ flowchart LR
 * **Faiblesses & Compromis :** ces nouvelles données ne sont pas encore synchronisées entre appareils (contrairement aux CV et candidatures) ; une évolution future ajoutera des tables PostgreSQL et endpoints dédiés sans modifier les schémas existants. L'import LinkedIn dépend du format des exports (colonnes variables) et GitHub est limité par le rate-limit public non authentifié. Le simulateur est rattaché à l'entitlement `interview_prep` existant et son évaluation STAR locale reste heuristique (l'IA sert surtout à générer les questions).
 * **Condition de révision :** ajouter une synchronisation Cloud des contacts/wishlist/modèles si le multi-appareil devient requis, et un endpoint serveur pour l'import GitHub si le rate-limit anonyme devient bloquant.
 
-### ADR-22 — Consolidation `EPIC-F10` : Backup complet, intégration inter-modules & Sync Cloud `EPIC-F9` *(Proposé)*
+### ADR-22 — Consolidation `EPIC-F10` : Backup complet, intégration inter-modules & Sync Cloud `EPIC-F9` *(Accepté — Livré)*
 
 * **Contexte :** l'audit de décembre 2026 a mis en évidence 3 axes d'amélioration : (1) plusieurs clés locales `EPIC-F9` et `gemini_model` sont absentes du backup JSON et du Cloud/RGPD, (2) les modules `EPIC-F9` fonctionnent encore en silos (`extractJobOffer`, `followUpReminders`, `icsExport`, `aiContext/` et `MessageLibraryView` ne s'alimentent pas mutuellement), et (3) `SettingsModal.tsx` a dépassé ~1 780 lignes.
 * **Décision cible :**
-  * **Rétrocompatibilité stricte (`US-F62`, `US-F65`) :** étendre le schéma JSON de sauvegarde de façon additive (clés optionnelles), puis ajouter des tables dédiées `V15+` avec FK `user_id ON DELETE CASCADE` et les inclure dans `AccountService.exportAccountData` / `deleteAccount` (`ADR-13`).
+  * **Rétrocompatibilité stricte (`US-F62`, `US-F65`) :** étendre le schéma JSON de sauvegarde de façon additive (clés optionnelles), puis ajouter des tables dédiées `V15` avec FK `user_id ON DELETE CASCADE` et les inclure dans `AccountService.exportAccountData` / `deleteAccount` (`ADR-13`).
   * **Réutilisation sans duplication (`US-F63`, `US-F64`, `US-F66`, `US-F67`) :** réutiliser `apiService.extractJobOffer` dans `WishlistView`, étendre les modules purs `followUpReminders.ts`/`icsExport.ts`/`aiContext/` pour consommer `contactCrm` et `wishlist`, calculer le « Skill Gap » agrégé en fonction pure sur `analyzeResumeMatch`, et croiser candidature + contact CRM + étape d'entretien dans `messageLibrary.ts` (sans placeholder `[...]`).
   * **Découpage structurel pur (`US-T24`) :** extraire des sous-composants dans `components/Form/settings/` selon la même approche que `ApplicationDetail.tsx` (Lot 7) et `App.tsx` (Lot 8).
 * **Conséquences :** aucun changement bloquant pour les utilisateurs hors-ligne ; chaque story reste livrable indépendamment.
+
+### ADR-23 — Persistance Cloud & fusion sans perte des modules `EPIC-F9` (`V15`, `/api/toolkit`, `US-F65`) *(Accepté — Livré)*
+
+* **Contexte :** la Wishlist, les Contacts CRM, la Bibliothèque de messages (FR/EN) et le Simulateur d'entretien étaient stockés uniquement en `localStorage`, sans synchronisation multi-appareils ni couverture RGPD serveur.
+* **Décision :**
+  * **Stockage par utilisateur en JSONB (`V15__job_search_toolkit_sync.sql`) :** 4 tables indexées par `user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` (`user_wishlist_offers`, `user_crm_contacts`, `user_message_templates` avec `templates_fr`/`templates_en` séparés, `user_interview_simulator_sessions`), sans cast `::jsonb` dans les valeurs par défaut afin de rester 100 % compatible PostgreSQL 17 et H2 `MODE=PostgreSQL` (`ddl-auto: validate`).
+  * **API REST dédiée (`/api/toolkit`) :** lecture snapshot (`GET`), upsert partiel (`PUT /api/toolkit`) et endpoints modulaires (`PUT /wishlist`, `/contacts`, `/messages` par langue sans écraser l'autre, `/interview-simulator`) protégés par JWT avec validation `400 {"error": "..."}`.
+  * **Fusion sans perte côté front (`toolkitSync.ts`) :** union par `id` (ou clé de session) avec résolution au `updatedAt` le plus récent, diffusion de l'événement `ats_toolkit_synced`, synchronisation au démarrage/reconnexion (`useResumeSync`) et push asynchrone gardé par `apiService.isLoggedIn()` depuis chaque vue et l'import Backup Cloud.
+  * **RGPD (`AccountService`) :** export dans `GET /api/account/export` (`wishlistOffers`, `contacts`, `messageTemplates`, `interviewSimulatorSessions`) et suppression explicite avant `userRepository.deleteById` en complément d'`ON DELETE CASCADE`.
+* **Conséquences :** rétrocompatibilité totale pour les utilisateurs hors-ligne et simplicité d'évolution des schémas internes sans migration SQL supplémentaire.
