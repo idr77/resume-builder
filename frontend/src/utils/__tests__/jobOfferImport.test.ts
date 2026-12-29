@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { demoResumeState as initialResumeState, type ResumeData } from '../../types/resume';
 import {
   applyJobOfferImport,
+  applyJobOfferToWishlistDraft,
   formatImportedJobDescription,
   mapExtractedJobOffer,
   normalizeJobOfferUrl,
@@ -138,6 +139,100 @@ describe('Job offer URL import helpers (Lot 10)', () => {
 
       expect(next.targetJobTitle).toBe('Titre existant');
       expect(next.targetJobDescription).toContain('Nouveau titre');
+    });
+  });
+
+  describe('applyJobOfferToWishlistDraft', () => {
+    it('maps all extracted fields onto an empty wishlist draft', () => {
+      const draft = {
+        companyName: '',
+        roleTitle: '',
+        location: '',
+        contractType: '' as const,
+        remote: '' as const,
+        salary: '',
+        sourceUrl: '',
+        notes: '',
+        jobDescription: '',
+      };
+
+      const next = applyJobOfferToWishlistDraft(draft, {
+        company: 'Acme Corp',
+        title: 'Senior Frontend Engineer',
+        location: 'Paris',
+        sourceUrl: 'https://jobs.example.com/offer/42',
+        description: '  Build accessible React apps.  ',
+      });
+
+      expect(next).toEqual({
+        companyName: 'Acme Corp',
+        roleTitle: 'Senior Frontend Engineer',
+        location: 'Paris',
+        contractType: '',
+        remote: '',
+        salary: '',
+        sourceUrl: 'https://jobs.example.com/offer/42',
+        notes: '',
+        jobDescription: 'Build accessible React apps.',
+      });
+      expect(draft.companyName).toBe('');
+    });
+
+    it('preserves existing draft fields when extracted metadata is missing or blank', () => {
+      const draft = {
+        companyName: 'Existing Co',
+        roleTitle: 'Staff Engineer',
+        location: 'Lyon',
+        sourceUrl: 'https://existing.example.com/job',
+        jobDescription: 'Old description',
+      };
+
+      const next = applyJobOfferToWishlistDraft(draft, {
+        company: '   ',
+        title: undefined,
+        location: '',
+        sourceUrl: '',
+        description: 'Updated description from page',
+      });
+
+      expect(next).toEqual({
+        companyName: 'Existing Co',
+        roleTitle: 'Staff Engineer',
+        location: 'Lyon',
+        sourceUrl: 'https://existing.example.com/job',
+        jobDescription: 'Updated description from page',
+      });
+    });
+
+    it('preserves extra draft properties untouched', () => {
+      const draft = {
+        companyName: '',
+        roleTitle: '',
+        location: '',
+        contractType: 'cdi' as const,
+        remote: 'hybrid' as const,
+        salary: '70 k€',
+        sourceUrl: '',
+        notes: 'Referred by Alex',
+        jobDescription: '',
+      };
+
+      const next = applyJobOfferToWishlistDraft(draft, {
+        company: 'Beta',
+        title: 'Frontend Dev',
+        sourceUrl: 'https://beta.example.com/jobs/1',
+        description: 'TypeScript & React',
+      });
+
+      expect(next.contractType).toBe('cdi');
+      expect(next.remote).toBe('hybrid');
+      expect(next.salary).toBe('70 k€');
+      expect(next.notes).toBe('Referred by Alex');
+      expect(next.companyName).toBe('Beta');
+      expect(next.roleTitle).toBe('Frontend Dev');
+      expect(next.location).toBe('');
+      expect(next.sourceUrl).toBe('https://beta.example.com/jobs/1');
+      expect(next.jobDescription).toBe('TypeScript & React');
     });
   });
 

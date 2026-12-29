@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResumeData } from '../../types/resume';
 import type { JobApplication } from '../../types/tracker';
 import type { ToastInput } from '../../utils/toastQueue';
+import { apiService } from '../../utils/apiService';
 import {
   createWishlistOffer,
   loadWishlistOffers,
@@ -94,6 +95,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -358,5 +360,136 @@ describe('Tracker/WishlistView', () => {
     expect(
       screen.getAllByRole('button', { name: 'Add offer' }).length
     ).toBeGreaterThan(0);
+  });
+
+  describe("Import d'offre par URL (US-F63)", () => {
+    it('préremplit les champs depuis une URL valide en mode Cloud et permet Annuler', async () => {
+      vi.spyOn(apiService, 'checkHealth').mockResolvedValue(true);
+      vi.spyOn(apiService, 'isLoggedIn').mockReturnValue(true);
+      const extractSpy = vi.spyOn(apiService, 'extractJobOffer').mockResolvedValue({
+        company: 'CloudCorp',
+        title: 'Senior React Engineer',
+        location: 'Lyon',
+        sourceUrl: 'https://jobs.example.com/senior-react',
+        description: 'Build reliable React & TypeScript interfaces.',
+      });
+      const pushToast = vi.fn((input: ToastInput) => {
+        void input;
+        return 'toast-import-1';
+      });
+      renderView({ pushToast });
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Ajouter une offre' })[0]);
+      fireEvent.change(screen.getByLabelText('Entreprise'), {
+        target: { value: 'Ancienne entreprise' },
+      });
+
+      const urlInput = screen.getByLabelText('Importer depuis une URL');
+      fireEvent.change(urlInput, {
+        target: { value: '  https://jobs.example.com/senior-react  ' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Importer l’offre' }));
+
+      await waitFor(() =>
+        expect(extractSpy).toHaveBeenCalledWith('https://jobs.example.com/senior-react')
+      );
+      await waitFor(() => {
+        expect(screen.getByLabelText('Entreprise')).toHaveValue('CloudCorp');
+        expect(screen.getByLabelText('Poste')).toHaveValue('Senior React Engineer');
+        expect(screen.getByLabelText('Lieu')).toHaveValue('Lyon');
+        expect(screen.getByLabelText("URL de l'offre")).toHaveValue(
+          'https://jobs.example.com/senior-react'
+        );
+        expect(screen.getByLabelText('Description du poste')).toHaveValue(
+          'Build reliable React & TypeScript interfaces.'
+        );
+      });
+
+      expect(pushToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: 'success',
+          message: 'Offre importée depuis l’URL',
+          description: 'Senior React Engineer — CloudCorp',
+          onUndo: expect.any(Function),
+        })
+      );
+
+      act(() => {
+        pushToast.mock.calls[0][0].onUndo?.();
+      });
+
+      expect(screen.getByLabelText('Entreprise')).toHaveValue('Ancienne entreprise');
+      expect(screen.getByLabelText('Poste')).toHaveValue('');
+      expect(screen.getByLabelText('Lieu')).toHaveValue('');
+      expect(screen.getByLabelText("URL de l'offre")).toHaveValue('');
+      expect(screen.getByLabelText('Description du poste')).toHaveValue('');
+    });
+
+    it('affiche une erreur sans appeler le serveur lorsque l’URL est invalide', async () => {
+      const healthSpy = vi.spyOn(apiService, 'checkHealth').mockResolvedValue(true);
+      const extractSpy = vi.spyOn(apiService, 'extractJobOffer');
+      renderView();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Ajouter une offre' })[0]);
+      const urlInput = screen.getByLabelText('Importer depuis une URL');
+      fireEvent.change(urlInput, { target: { value: 'not-a-valid-url' } });
+      fireEvent.keyDown(urlInput, { key: 'Enter' });
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Saisissez une URL http(s) valide pour importer une offre.'
+      );
+      expect(healthSpy).not.toHaveBeenCalled();
+      expect(extractSpy).not.toHaveBeenCalled();
+    });
+
+    it('affiche le message Cloud uniquement lorsque hors ligne ou non connecté', async () => {
+      const healthSpy = vi.spyOn(apiService, 'checkHealth').mockResolvedValue(false);
+      const loginSpy = vi.spyOn(apiService, 'isLoggedIn').mockReturnValue(true);
+      const extractSpy = vi.spyOn(apiService, 'extractJobOffer');
+      renderView();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Ajouter une offre' })[0]);
+      fireEvent.change(screen.getByLabelText('Importer depuis une URL'), {
+        target: { value: 'https://jobs.example.com/offer' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Importer l’offre' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'L’import par URL nécessite le mode Cloud.'
+      );
+      expect(extractSpy).not.toHaveBeenCalled();
+
+      healthSpy.mockResolvedValue(true);
+      loginSpy.mockReturnValue(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Importer l’offre' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'L’import par URL nécessite le mode Cloud.'
+      );
+      expect(extractSpy).not.toHaveBeenCalled();
+    });
+
+    it('affiche un ErrorState avec repli manuel lorsque l’API échoue', async () => {
+      vi.spyOn(apiService, 'checkHealth').mockResolvedValue(true);
+      vi.spyOn(apiService, 'isLoggedIn').mockReturnValue(true);
+      vi.spyOn(apiService, 'extractJobOffer').mockRejectedValue(
+        new Error('Le site distant a refusé la requête.')
+      );
+      renderView();
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Ajouter une offre' })[0]);
+      fireEvent.change(screen.getByLabelText('Importer depuis une URL'), {
+        target: { value: 'https://jobs.example.com/blocked' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Importer l’offre' }));
+
+      const alert = await screen.findByRole('alert');
+      expect(alert).toHaveAttribute('data-component', 'error-state');
+      expect(alert).toHaveTextContent('Échec de l’import');
+      expect(alert).toHaveTextContent('Le site distant a refusé la requête.');
+      expect(alert).toHaveTextContent(
+        'Vous pouvez copier le texte de l’offre et le coller manuellement ci-dessus.'
+      );
+    });
   });
 });

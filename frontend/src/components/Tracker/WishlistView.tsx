@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
   Banknote,
@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Link2,
   Loader2,
   MapPin,
   Pencil,
@@ -36,8 +37,16 @@ import {
   type WishlistRemote,
 } from '../../utils/wishlist';
 import { getTranslation } from '../../i18n/translations';
+import { apiService } from '../../utils/apiService';
+import { classifyErrorPreset } from '../../utils/errorHelpers';
+import {
+  applyJobOfferToWishlistDraft,
+  normalizeJobOfferUrl,
+  resolveJobOfferImportErrorMessage,
+} from '../../utils/jobOfferImport';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
+import { ErrorState } from '../Common/ErrorState';
 import {
   MODAL_INPUT_CLASS,
   MODAL_LABEL_CLASS,
@@ -181,6 +190,7 @@ export default function WishlistView({
   onOpenApplications,
 }: WishlistViewProps) {
   const t = getTranslation(language).wishlist;
+  const atsT = getTranslation(language).preview.optimization;
   const comparatorT = getTranslation(language).offerComparator;
   const formId = useId();
 
@@ -192,7 +202,14 @@ export default function WishlistView({
   const [showForm, setShowForm] = useState(false);
   const [editingOffer, setEditingOffer] = useState<WishlistOffer | null>(null);
   const [form, setForm] = useState<WishlistFormState>(EMPTY_FORM);
+  const formRef = useRef(form);
+  useEffect(() => {
+    formRef.current = form;
+  }, [form]);
   const [formError, setFormError] = useState('');
+  const [importUrl, setImportUrl] = useState('');
+  const [isImportingOffer, setIsImportingOffer] = useState(false);
+  const [importError, setImportError] = useState('');
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
   const applyOffers = (next: WishlistOffer[]) => {
@@ -235,12 +252,16 @@ export default function WishlistView({
     setEditingOffer(null);
     setForm(EMPTY_FORM);
     setFormError('');
+    setImportUrl('');
+    setImportError('');
   };
 
   const handleOpenAdd = () => {
     setEditingOffer(null);
     setForm(EMPTY_FORM);
     setFormError('');
+    setImportUrl('');
+    setImportError('');
     setShowForm(true);
   };
 
@@ -248,8 +269,67 @@ export default function WishlistView({
     setEditingOffer(offer);
     setForm(formFromOffer(offer));
     setFormError('');
+    setImportUrl(offer.sourceUrl ?? '');
+    setImportError('');
     setShowForm(true);
   };
+
+  const handleImportOffer = async () => {
+    setImportError('');
+    const normalizedUrl = normalizeJobOfferUrl(importUrl);
+    if (!normalizedUrl) {
+      setImportError(atsT.importFromUrlInvalid);
+      return;
+    }
+
+    const online = await apiService.checkHealth();
+    const isCloudConnected = online && apiService.isLoggedIn();
+    if (!isCloudConnected) {
+      setImportError(atsT.importFromUrlCloudOnly);
+      return;
+    }
+
+    setIsImportingOffer(true);
+    try {
+      const offer = await apiService.extractJobOffer(normalizedUrl);
+      const previousSnapshot = formRef.current;
+      setForm((prev) => applyJobOfferToWishlistDraft(prev, offer));
+      const offerSummary = [offer.title, offer.company].filter(Boolean).join(' — ');
+      pushToast?.({
+        variant: 'success',
+        message: atsT.importFromUrlSuccess,
+        description: offerSummary || atsT.importFromUrlSuccessDesc,
+        onUndo: () => {
+          setForm((current) => ({
+            ...current,
+            companyName: previousSnapshot.companyName,
+            roleTitle: previousSnapshot.roleTitle,
+            location: previousSnapshot.location,
+            sourceUrl: previousSnapshot.sourceUrl,
+            jobDescription: previousSnapshot.jobDescription,
+          }));
+        },
+      });
+    } catch (err: unknown) {
+      setImportError(
+        resolveJobOfferImportErrorMessage(err, {
+          generic: atsT.genericError,
+          emptyResult: atsT.importFromUrlEmpty,
+          manualFallback: atsT.importFromUrlManualFallback,
+        })
+      );
+    } finally {
+      setIsImportingOffer(false);
+    }
+  };
+
+  const resolvedImportError = importError
+    ? {
+        preset: classifyErrorPreset(importError, 'general'),
+        title: atsT.importFromUrlErrorTitle,
+        description: importError,
+      }
+    : null;
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -558,6 +638,72 @@ export default function WishlistView({
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
+            {/* Import from a URL (Cloud mode, server-side fetch — US-F63) */}
+            <div className="sm:col-span-2 rounded-[var(--radius-control)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/50 dark:bg-gray-850/60 p-3">
+              <label
+                htmlFor={`${formId}-import-url`}
+                className="block text-xs font-semibold text-ink-secondary dark:text-gray-200 mb-1.5"
+              >
+                {atsT.importFromUrlLabel}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  id={`${formId}-import-url`}
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  aria-describedby={`${formId}-import-url-hint`}
+                  className="flex-1 min-w-0 px-3 py-2 text-sm bg-white dark:bg-gray-950 text-ink-primary dark:text-gray-100 placeholder:text-ink-muted dark:placeholder:text-gray-500 border border-border-default dark:border-gray-700 rounded-[var(--radius-control)] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 font-sans transition-colors"
+                  placeholder={atsT.importFromUrlPlaceholder}
+                  value={importUrl}
+                  onChange={(event) => {
+                    if (importError) setImportError('');
+                    setImportUrl(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      if (!isImportingOffer && importUrl.trim()) {
+                        void handleImportOffer();
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleImportOffer()}
+                  disabled={isImportingOffer || !importUrl.trim()}
+                  aria-busy={isImportingOffer}
+                  className="btn-press inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-[var(--radius-control)] border border-accent-border dark:border-indigo-800 bg-accent-subtle/60 dark:bg-indigo-950/50 text-accent dark:text-indigo-300 hover:bg-accent-subtle dark:hover:bg-indigo-950 disabled:bg-surface-muted dark:disabled:bg-gray-800 disabled:text-ink-muted dark:disabled:text-gray-500 disabled:border-border-subtle dark:disabled:border-gray-800 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                >
+                  <AppIcon
+                    icon={isImportingOffer ? Loader2 : Link2}
+                    size={14}
+                    className={isImportingOffer ? 'animate-spin' : undefined}
+                  />
+                  <span>{isImportingOffer ? atsT.importingFromUrl : atsT.importFromUrlButton}</span>
+                </button>
+              </div>
+              <p
+                id={`${formId}-import-url-hint`}
+                className="mt-1.5 text-caption text-ink-muted dark:text-gray-400"
+              >
+                {atsT.importFromUrlHint}
+              </p>
+              {resolvedImportError && (
+                <div className="mt-2">
+                  <ErrorState
+                    compact
+                    lang={language}
+                    preset={resolvedImportError.preset}
+                    title={resolvedImportError.title}
+                    description={resolvedImportError.description}
+                    onDismiss={() => setImportError('')}
+                  />
+                </div>
+              )}
+            </div>
+
             <div>
               <label htmlFor={`${formId}-company`} className={MODAL_LABEL_CLASS}>
                 {t.company}

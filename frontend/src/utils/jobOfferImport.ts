@@ -79,6 +79,38 @@ export function applyJobOfferImport(data: ResumeData, offer: ExtractedJobOffer):
   return next;
 }
 
+export interface WishlistOfferDraftFields {
+  companyName: string;
+  roleTitle: string;
+  location: string;
+  sourceUrl: string;
+  jobDescription: string;
+}
+
+/**
+ * Applique une offre importée depuis une URL à un brouillon d'offre en veille.
+ * Préserve les champs existants lorsque la valeur extraite correspondante est absente ou vide,
+ * ainsi que toutes les autres propriétés du brouillon.
+ */
+export function applyJobOfferToWishlistDraft<T extends WishlistOfferDraftFields>(
+  draft: T,
+  offer: ExtractedJobOffer
+): T {
+  const companyName = offer.company?.trim();
+  const roleTitle = offer.title?.trim();
+  const location = offer.location?.trim();
+  const sourceUrl = offer.sourceUrl?.trim();
+
+  return {
+    ...draft,
+    companyName: companyName || draft.companyName,
+    roleTitle: roleTitle || draft.roleTitle,
+    location: location || draft.location,
+    sourceUrl: sourceUrl || draft.sourceUrl,
+    jobDescription: offer.description.trim(),
+  };
+}
+
 export interface JobOfferImportErrorMessages {
   generic: string;
   emptyResult: string;
