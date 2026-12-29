@@ -1,5 +1,9 @@
 import type { ResumeData } from '../types/resume';
 import type { CareerTrackingData, JobApplication } from '../types/tracker';
+import type { ContactRecord } from './contactCrm';
+import type { SimulatorSession } from './interviewSimulator';
+import type { MessageTemplate } from './messageLibrary';
+import type { WishlistOffer } from './wishlist';
 import {
   getLlmApiKey,
   getLlmModel,
@@ -63,6 +67,38 @@ export class VersionConflictError extends Error {
     this.server = server;
   }
 }
+
+export interface ToolkitCloudSnapshot {
+  wishlistOffers: WishlistOffer[];
+  contacts: ContactRecord[];
+  messageTemplatesFr: MessageTemplate[];
+  messageTemplatesEn: MessageTemplate[];
+  interviewSimulatorSessions: Record<string, SimulatorSession>;
+}
+
+const normalizeToolkitSnapshot = (data: unknown): ToolkitCloudSnapshot => {
+  const record =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+  const sessions = record.interviewSimulatorSessions;
+  return {
+    wishlistOffers: Array.isArray(record.wishlistOffers)
+      ? (record.wishlistOffers as WishlistOffer[])
+      : [],
+    contacts: Array.isArray(record.contacts) ? (record.contacts as ContactRecord[]) : [],
+    messageTemplatesFr: Array.isArray(record.messageTemplatesFr)
+      ? (record.messageTemplatesFr as MessageTemplate[])
+      : [],
+    messageTemplatesEn: Array.isArray(record.messageTemplatesEn)
+      ? (record.messageTemplatesEn as MessageTemplate[])
+      : [],
+    interviewSimulatorSessions:
+      sessions && typeof sessions === 'object' && !Array.isArray(sessions)
+        ? (sessions as Record<string, SimulatorSession>)
+        : {},
+  };
+};
 
 /** Réponse JSON permissive des endpoints API (les champs connus sont typés, le reste reste `unknown`). */
 interface ApiPayload {
@@ -659,6 +695,91 @@ class ApiService {
     });
     if (!response.ok) this.handleAuthFailure(response);
     return response.ok;
+  }
+
+  // EPIC-F9 Toolkit Cloud Sync (US-F65) — graceful offline/5xx handling
+  async fetchToolkitSnapshot(): Promise<ToolkitCloudSnapshot | null> {
+    try {
+      const response = await this.apiFetch(`/toolkit`, {
+        method: 'GET',
+        headers: this.getHeaders(),
+      });
+      if (!response.ok) return null;
+      const data = await this.parseJsonSafe(response);
+      return normalizeToolkitSnapshot(data);
+    } catch {
+      return null;
+    }
+  }
+
+  async syncToolkitSnapshot(snapshot: Partial<ToolkitCloudSnapshot>): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/toolkit`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify(snapshot),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async saveWishlistOffersCloud(offers: WishlistOffer[]): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/toolkit/wishlist`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ offers }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async saveContactsCloud(contacts: ContactRecord[]): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/toolkit/contacts`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ contacts }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async saveMessageTemplatesCloud(
+    language: 'fr' | 'en',
+    templates: MessageTemplate[]
+  ): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/toolkit/messages`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ language, templates }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async saveInterviewSimulatorSessionsCloud(
+    sessions: Record<string, SimulatorSession>
+  ): Promise<boolean> {
+    try {
+      const response = await this.apiFetch(`/toolkit/interview-simulator`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify({ sessions }),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    }
   }
 
   // Save Personal API Key to Backend Vault

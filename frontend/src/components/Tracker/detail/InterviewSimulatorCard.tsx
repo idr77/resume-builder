@@ -33,6 +33,10 @@ import {
 } from '../../../utils/interviewSimulator';
 import { getActiveApiKey } from '../../../utils/llmApiService';
 import { apiService } from '../../../utils/apiService';
+import {
+  pushInterviewSimulatorToCloud,
+  readLocalSimulatorSessions,
+} from '../../../utils/toolkitSync';
 
 export interface InterviewSimulatorCardProps {
   applicationId: string;
@@ -227,6 +231,7 @@ function InterviewSimulatorCardInner({
         updatedAt: new Date().toISOString(),
       };
       saveSimulatorSession(sessionKey, nextSession);
+      pushInterviewSimulatorToCloud(readLocalSimulatorSessions());
       setSession(nextSession);
       setCurrentIndex(0);
       setAnswerDraft('');
@@ -244,6 +249,7 @@ function InterviewSimulatorCardInner({
         updatedAt: new Date().toISOString(),
       };
       saveSimulatorSession(sessionKey, nextSession);
+      pushInterviewSimulatorToCloud(readLocalSimulatorSessions());
       setSession(nextSession);
       setCurrentIndex(0);
       setAnswerDraft('');
@@ -290,6 +296,7 @@ function InterviewSimulatorCardInner({
       updatedAt: new Date().toISOString(),
     };
     saveSimulatorSession(sessionKey, nextSession);
+    pushInterviewSimulatorToCloud(readLocalSimulatorSessions());
     setSession(nextSession);
     if (pushToast) {
       pushToast({ message: t.sessionSaved, variant: 'success' });
@@ -306,6 +313,7 @@ function InterviewSimulatorCardInner({
       updatedAt: new Date().toISOString(),
     };
     saveSimulatorSession(sessionKey, nextSession);
+    pushInterviewSimulatorToCloud(readLocalSimulatorSessions());
     setSession(nextSession);
     setCurrentIndex(0);
     setAnswerDraft('');
@@ -316,6 +324,7 @@ function InterviewSimulatorCardInner({
   const handleClearSession = () => {
     stopListening();
     clearSimulatorSession(sessionKey);
+    pushInterviewSimulatorToCloud(readLocalSimulatorSessions());
     setSession(null);
     setCurrentIndex(0);
     setAnswerDraft('');

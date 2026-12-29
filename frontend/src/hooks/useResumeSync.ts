@@ -25,6 +25,7 @@ import {
   flushPendingApplications,
   type SyncableVersion,
 } from '../utils/syncHelpers';
+import { syncToolkitWithCloud } from '../utils/toolkitSync';
 
 interface UseResumeSyncOptions {
   resumeData: ResumeData;
@@ -270,6 +271,7 @@ export function useResumeSync({
         addSyncConflict({ local: conflict.local, cloud: conflict.server })
       );
       await flushPendingApplications(apiService);
+      await syncToolkitWithCloud(apiService);
       refreshPendingCount();
       if (result.pushed.length > 0) {
         window.dispatchEvent(new Event('ats_resumes_history_changed'));
@@ -357,6 +359,7 @@ export function useResumeSync({
               refreshPendingCount();
               window.dispatchEvent(new Event('ats_resumes_history_changed'));
               await syncApplicationsOnStartup();
+              await syncToolkitWithCloud(apiService);
               return;
             }
 
@@ -385,6 +388,7 @@ export function useResumeSync({
             refreshPendingCount();
             window.dispatchEvent(new Event('ats_resumes_history_changed'));
             await syncApplicationsOnStartup();
+            await syncToolkitWithCloud(apiService);
             return;
           } else {
             // Cloud is online, user is not logged in -> CloudLoginPage will be displayed unless offlineBypass is true

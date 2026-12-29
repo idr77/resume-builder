@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   Calendar,
   Copy,
@@ -32,6 +32,10 @@ import {
   type MessageTemplate,
   type MessageTemplateCategory,
 } from '../../utils/messageLibrary';
+import {
+  TOOLKIT_SYNCED_EVENT,
+  pushMessageTemplatesToCloud,
+} from '../../utils/toolkitSync';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 import {
@@ -142,6 +146,20 @@ export default function MessageLibraryView({
     setFormError('');
   }
 
+  useEffect(() => {
+    const handleSynced = () => {
+      const nextTemplates = loadMessageTemplates(language);
+      setTemplates(nextTemplates);
+      setSelectedId((prev) =>
+        nextTemplates.some((item) => item.id === prev)
+          ? prev
+          : nextTemplates[0]?.id ?? ''
+      );
+    };
+    window.addEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+    return () => window.removeEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+  }, [language]);
+
   const selectedTemplate = useMemo(
     () => templates.find((item) => item.id === selectedId) ?? templates[0] ?? null,
     [templates, selectedId]
@@ -247,6 +265,7 @@ export default function MessageLibraryView({
     };
     const nextTemplates = upsertMessageTemplate(language, templateToSave);
     setTemplates(nextTemplates);
+    pushMessageTemplatesToCloud(language, nextTemplates);
     setSelectedId(templateToSave.id);
     closeForm();
     notify(t.savedToast, 'success');
@@ -258,6 +277,7 @@ export default function MessageLibraryView({
     const snapshot = templates.map((item) => ({ ...item }));
     const nextTemplates = deleteMessageTemplate(language, target.id);
     setTemplates(nextTemplates);
+    pushMessageTemplatesToCloud(language, nextTemplates);
     setSelectedId(
       nextTemplates.some((item) => item.id === selectedId)
         ? selectedId
@@ -273,7 +293,9 @@ export default function MessageLibraryView({
         undoLabel: t.undo,
         onUndo: () => {
           saveMessageTemplates(language, snapshot);
-          setTemplates(loadMessageTemplates(language));
+          const restored = loadMessageTemplates(language);
+          setTemplates(restored);
+          pushMessageTemplatesToCloud(language, restored);
           setSelectedId(target.id);
         },
       });
@@ -286,6 +308,7 @@ export default function MessageLibraryView({
     resetMessageTemplates(language);
     const nextTemplates = loadMessageTemplates(language);
     setTemplates(nextTemplates);
+    pushMessageTemplatesToCloud(language, nextTemplates);
     setSelectedId((prev) =>
       nextTemplates.some((item) => item.id === prev)
         ? prev

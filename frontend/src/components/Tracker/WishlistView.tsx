@@ -38,6 +38,7 @@ import {
 } from '../../utils/wishlist';
 import { getTranslation } from '../../i18n/translations';
 import { apiService } from '../../utils/apiService';
+import { TOOLKIT_SYNCED_EVENT, pushWishlistToCloud } from '../../utils/toolkitSync';
 import { classifyErrorPreset } from '../../utils/errorHelpers';
 import {
   applyJobOfferToWishlistDraft,
@@ -217,7 +218,18 @@ export default function WishlistView({
     offersRef.current = sorted;
     setOffers(sorted);
     saveWishlistOffers(sorted);
+    pushWishlistToCloud(sorted);
   };
+
+  useEffect(() => {
+    const handleSynced = () => {
+      const latest = sortWishlistOffers(loadWishlistOffers());
+      offersRef.current = latest;
+      setOffers(latest);
+    };
+    window.addEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+    return () => window.removeEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+  }, []);
 
   const visibleOffers = useMemo(
     () => filterWishlistOffers(offers, searchQuery),

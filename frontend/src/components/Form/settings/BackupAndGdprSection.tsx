@@ -14,6 +14,7 @@ import {
   buildFullBackupPayload,
   restoreFullBackupPayload,
 } from '../../../utils/backupService';
+import { readLocalToolkitSnapshot } from '../../../utils/toolkitSync';
 import { formatPedagogicalError } from '../../../utils/errorHelpers';
 import { clearLlmProviderSettings } from '../../../utils/llmApiService';
 import type { ToastInput } from '../../../utils/toastQueue';
@@ -228,6 +229,7 @@ export function LocalBackupSection({
           if (parsed.anthropic_api_key) {
             await apiService.saveApiKey(parsed.anthropic_api_key, 'ANTHROPIC');
           }
+          await apiService.syncToolkitSnapshot(readLocalToolkitSnapshot());
         }
 
         pushToast({

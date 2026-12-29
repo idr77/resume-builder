@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import {
   CalendarClock,
   Clock,
@@ -38,6 +38,7 @@ import {
   type ContactRecord,
   type ContactRelationship,
 } from '../../utils/contactCrm';
+import { TOOLKIT_SYNCED_EVENT, pushContactsToCloud } from '../../utils/toolkitSync';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 
@@ -572,7 +573,16 @@ export default function ContactsView({ applications, language, pushToast }: Cont
   const persistAndSet = (next: ContactRecord[]) => {
     setContacts(next);
     saveContacts(next);
+    pushContactsToCloud(next);
   };
+
+  useEffect(() => {
+    const handleSynced = () => {
+      setContacts(loadContacts());
+    };
+    window.addEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+    return () => window.removeEventListener(TOOLKIT_SYNCED_EVENT, handleSynced);
+  }, []);
 
   const handleStartCreate = () => {
     setEditingId(null);
@@ -649,16 +659,14 @@ export default function ContactsView({ applications, language, pushToast }: Cont
         durationMs: UNDO_TOAST_DURATION_MS,
         undoLabel: t.undo,
         onUndo: () => {
-          setContacts((prev) => {
-            const restored = restoreItemAtIndex(
-              prev,
-              contact,
-              deletedIndex,
-              (entry) => entry.id
-            );
-            saveContacts(restored);
-            return restored;
-          });
+          const latest = loadContacts();
+          const restored = restoreItemAtIndex(
+            latest,
+            contact,
+            deletedIndex,
+            (entry) => entry.id
+          );
+          persistAndSet(restored);
         },
       });
     }
