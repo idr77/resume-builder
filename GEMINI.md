@@ -13,7 +13,7 @@ DRY (Don't Repeat Yourself): Centralize constants (colors, default labels, data 
 KISS (Keep It Simple, Stupid): Prioritize code readability and maintainability over premature optimization.
 
 2. Architecture & Design Patterns
-   Custom Hooks: All business logic (form state, ATS score calculation, AI API calls) must reside in dedicated hooks (e.g., useResumeData, useAIOptimizer).
+   Custom Hooks: All business logic (form state, ATS score calculation, AI API calls) must reside in dedicated hooks (e.g., `useAppTheme`, `useResumeSync`, `useUndoRedo`).
 
 Strategy Pattern: Implement a common interface for resume templates to allow seamless switching between designs.
 

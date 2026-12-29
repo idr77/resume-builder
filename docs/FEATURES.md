@@ -102,7 +102,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
     * **Suggestions rapides contextuelles** (`aiChatSuggestions.ts`) adaptées au mode et au statut de la candidature ouverte (relance, entretien, négociation d'offre, débrief de refus, bilan de carrière).
     * **Suivi de carrière enrichi** (`CareerTrackingCard.tsx`) : objectifs de carrière, alerte d'échéance de bilan, planification à 6 mois, bouton **« Bilan de carrière IA »** (`buildCareerReviewPrompt`) avec date de dernier bilan et synthèse persistée (`aiReviewSummary`), et prompt de rédaction de **message de relance** (`buildFollowUpMessagePrompt`).
     * **UX carrière simplifiée (`US-F42`) :**
-      * Le tracker propose deux vues explicites `Candidatures | Carrière` (au lieu d'un bouton qui dépliait les cartes sous la liste).
+      * Le tracker propose **3 vues en mode Simple** (`Candidatures | Carrière | Statistiques`) et **7 vues en mode Avancé** (+ `Veille`, `Comparateur`, `Contacts`, `Messages`), au lieu d'un bouton qui dépliait les cartes sous la liste.
       * Une candidature `accepted` s'ouvre directement sur l'onglet **Suivi de carrière** de sa fiche (le reste de la fiche est dans l'onglet `Candidature`) ; plus aucune carte de suivi n'est dupliquée dans la liste.
       * La vue `Carrière` liste les postes acceptés avec un lien vers leur fiche et ne contient que le **suivi général** (compétences, objectifs, bilan), désormais synchronisé dans le cloud (`career_tracking_profiles`, endpoints `/api/career-tracking`, migration `V9__career_tracking_profiles.sql`) en plus du cache local.
       * `CareerTrackingCard` est repliée par défaut (résumé : compétences acquises, objectifs, prochain bilan + CTA unique « Bilan de carrière IA ») ; l'édition est regroupée en 3 blocs (**Où j'en suis**, **Où je vais**, **Bilan & négociation**).
@@ -134,7 +134,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
 
 ---
 
-## 8. Refonte Visuelle & Expérience Utilisateur Premium *(En cours — `EPIC-F7` / `EPIC-T6`)*
+## 8. Refonte Visuelle & Expérience Utilisateur Premium *(Livré — `EPIC-F7` / `EPIC-T6`)*
 * **Points d'entrée :** [`frontend/src/index.css`](../frontend/src/index.css), [`frontend/src/components/Common/`](../frontend/src/components/Common/), [`frontend/src/App.tsx`](../frontend/src/App.tsx) et l'ensemble des vues applicatives (`Form/`, `Preview/`, `Tracker/`, `Chat/`, `Auth/`).
 * **Direction & Objectif :** Donner à ResumeBuilder une identité visuelle **épurée, originale et Premium** (en sortant d'un style générique généré par IA) tout en garantissant zéro régression sur les fonctionnalités métier, la conformité PDF ATS et les tests existants.
 
@@ -172,7 +172,7 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * **Suivi de Carrière Post-Embauche (Pro — `US-F29`) :** pour toute candidature marquée `accepted` dans le Job Tracker, un espace dédié permet de suivre les compétences développées, les compétences à développer, les réalisations clés, la prochaine échéance et de préparer une renégociation salariale via l'IA, avec injection automatique de ce contexte dans le Coach Carrière IA (`aiContextBuilder.ts`).
   * **Estimation de Valeur Profil dans le Studio PDF (Pro — `US-F30`) :** encart dédié dans la vue CV (`PdfStudio.tsx`) permettant d'estimer la valeur marché du profil (salaire annuel brut CDI et TJM Freelance) via un bouton **« Estimer avec IA »**, avec affinage automatique lorsqu'une offre d'emploi cible est renseignée dans l'onglet Matching ATS.
   * **Dossier de Compétences (DC) enrichi (`US-F32`, `US-F34`, `US-F35`) :**
-    * **Import Markdown non destructif (`ImportDossierModal.tsx` & `dossierMarkdownParser.ts`) :** import d'un DC Markdown depuis les candidatures du Tracker (`skillsDossierText`) ou par collage/fichier `.md` directement dans le profil, avec aperçu des ajouts/enrichissements et toast « Annuler ».
+    * **Import unifié CV / Dossier de compétences (`ImportModal.tsx` & `aiDocumentImportService.ts`) :** import IA non destructif depuis PDF, Word (`.docx`), Markdown, texte ou JSON (remplaçant l'ancien `ImportDossierModal.tsx` regex), avec aperçu et toast « Annuler ».
     * **Badges « Outils & Environnement » (`parseTechnicalEnvironmentTags`) :** affichage en pilules/badges dans le PDF DC (`DossierCompetencesPDFTemplate.tsx`) et aperçu en direct dans l'éditeur (`ResumeForm.tsx`), avec vocabulaire universel non limité aux profils développeurs.
     * **Sous-missions multi-clients (`Experience.missions`) :** gestion de plusieurs missions détaillées au sein d'une même expérience (ESN / conseil), avec rendu dédié dans le PDF DC.
   * **Section Projets (Pro) & Génération DC depuis CV (`US-F36`, `US-F37`) :**
@@ -243,3 +243,17 @@ Ce document recense l'ensemble des fonctionnalités livrées dans **ResumeBuilde
   * **CTA d'authentification :** « Essai gratuit / Commencer gratuitement » → `?auth=signup`, « Se connecter » → `?auth=login` ; `App.tsx` lit `?auth=` et ouvre `CloudLoginPage` directement sur le mode demandé, puis nettoie le paramètre après connexion ou passage hors ligne.
   * **Bilingue FR / EN** (détection `navigator.language`, bascule manuelle), thème clair / sombre persisté (`app_theme`), lien d'évitement, libellés `aria`, FAQ native `<details>`/`<summary>`, respect de `prefers-reduced-motion` et de la règle d'icônes `strokeWidth={1.75}`.
   * **Tests :** `frontend/src/utils/__tests__/landingRoute.test.ts` (détection de route, base d'application, `?auth=`, `shouldShowLandingHome`), `frontend/src/components/__tests__/LandingPage.test.tsx` (rendu, CTA, formules Pro, langue, thème, FAQ) et `frontend/src/__tests__/App.test.tsx` (landing à la racine pour un visiteur, application normale pour un utilisateur connecté, `?auth=login` et `?resetToken=` vers `CloudLoginPage`).
+
+---
+
+## 13. Feuille de route : Consolidation & Intégration Avancée *(Planifié — `EPIC-F10`)*
+
+> Ces évolutions complètent les briques existantes sans dupliquer les moteurs (`analyzeResumeMatch`, `POST /api/jobs/extract`, `followUpReminders`, `icsExport`, `aiContext/`). Le suivi d'avancement et les GitHub Issues sont centralisés dans [USER_STORIES.md](USER_STORIES.md) (`EPIC-F10`).
+
+* **Sauvegarde JSON complète à jour (`US-F62`) :** étendre `handleExportFullBackup` / import dans `SettingsModal.tsx` pour inclure `gemini_model` ainsi que les clés locales `EPIC-F9` (`ats_wishlist_offers_v1`, `ats_contacts_crm_v1`, `ats_message_library_v1_*`, `ats_interview_simulator_sessions_v1`, `ats_standalone_career_tracking`).
+* **Import d'offre par URL dans la Wishlist (`US-F63`) :** réutiliser `apiService.extractJobOffer` (`POST /api/jobs/extract`, protégé SSRF et rate-limited) directement dans le formulaire d'ajout de `WishlistView.tsx` pour préremplir les champs et afficher le gap ATS en un clic.
+* **Relances CRM, export `.ics` et Coach IA unifiés (`US-F64`) :** intégrer les dates de relance de `contactCrm.ts` dans `followUpReminders.ts` (notifications navigateur) et `icsExport.ts` (agenda), et injecter un résumé compact de la Wishlist et des contacts dus dans `aiContext/`.
+* **Sync Cloud & export RGPD des modules `EPIC-F9` (`US-F65`) :** ajouter les tables PostgreSQL (Flyway `V15+`, `ON DELETE CASCADE` sur `user_id`), endpoints REST, fusion local ↔ cloud et inclusion dans `GET /api/account/export` / `DELETE /api/account`.
+* **Analyse « Skill Gap » agrégée (`US-F66`) :** regrouper les mots-clés manquants récurrents sur les offres de la Wishlist et du Tracker actif pour prioriser les ajustements du CV ou la formation.
+* **Messages & relances préremplis depuis CRM + entretiens (`US-F67`) :** croiser candidature, étape d'entretien active et contact CRM lié dans `MessageLibraryView.tsx` pour préremplir les variables réelles (zéro placeholder entre crochets).
+* **Découpage modulaire de `SettingsModal.tsx` (`US-T24`) :** extraire les sections de `SettingsModal.tsx` (~1 780 lignes) dans `frontend/src/components/Form/settings/` sans changement fonctionnel.
