@@ -1,4 +1,4 @@
-import type { JobApplication } from '../types/tracker';
+import type { InterviewStep, JobApplication } from '../types/tracker';
 import type { ResumeData } from '../types/resume';
 
 export type MessageTemplateCategory =
@@ -19,12 +19,22 @@ export interface MessageTemplate {
   updatedAt?: string;
 }
 
+export interface MessageContactOption {
+  id: string;
+  name: string;
+  role?: string;
+  company?: string;
+  linkedApplicationId?: string;
+}
+
 export interface MessageBuildContext {
   candidateName?: string;
   companyName?: string;
   roleTitle?: string;
   contactName?: string;
+  contactRole?: string;
   interviewDate?: string;
+  interviewStepTitle?: string;
   startDate?: string;
   salary?: string;
   language: 'fr' | 'en';
@@ -72,7 +82,7 @@ function createDefaultTemplates(language: 'fr' | 'en'): MessageTemplate[] {
       body: fr
         ? `Bonjour {{contactName}},
 
-Je vous remercie pour le temps accordé lors de notre entretien pour le poste de {{roleTitle}} chez {{companyName}}. Nos échanges ont confirmé mon intérêt pour ce rôle et pour votre équipe.
+Je vous remercie pour le temps accordé lors de {{interviewStepTitle}} pour le poste de {{roleTitle}} chez {{companyName}}. Nos échanges ont confirmé mon intérêt pour ce rôle et pour votre équipe.
 
 Je reste à votre disposition pour tout complément d'information.
 
@@ -80,7 +90,7 @@ Bien cordialement,
 {{candidateName}}`
         : `Hello {{contactName}},
 
-Thank you for taking the time to speak with me about the {{roleTitle}} role at {{companyName}}. Our conversation confirmed my interest in this position and in your team.
+Thank you for taking the time to speak with me during {{interviewStepTitle}} about the {{roleTitle}} role at {{companyName}}. Our conversation confirmed my interest in this position and in your team.
 
 I remain available should you need any further information.
 
@@ -321,6 +331,92 @@ function cleanValue(value: string | undefined, fallback: string): string {
   return trimmed || fallback;
 }
 
+function getTodayLocalIso(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Sélectionne l'étape d'entretien la plus pertinente pour préremplir un message.
+ * Priorité :
+ * 1. Prochaine étape `pending` datée à venir (ou la plus récente passée si toutes sont passées).
+ * 2. Dernière étape `pending` sans date.
+ * 3. Dernière étape `completed` (de préférence datée, la plus récente).
+ * 4. Première étape disponible.
+ */
+export function selectRelevantInterviewStep(
+  application: JobApplication | null | undefined
+): InterviewStep | null {
+  const steps = application?.interviewSteps;
+  if (!steps || steps.length === 0) return null;
+
+  const todayIso = getTodayLocalIso();
+  const pendingWithDate = steps.filter(
+    (step) => step.status === 'pending' && Boolean(step.date?.trim())
+  );
+  if (pendingWithDate.length > 0) {
+    const upcoming = pendingWithDate
+      .filter((step) => step.date!.trim() >= todayIso)
+      .sort((a, b) => a.date!.trim().localeCompare(b.date!.trim()));
+    if (upcoming.length > 0) return upcoming[0];
+
+    return pendingWithDate.reduce((latest, step) =>
+      step.date!.trim() >= latest.date!.trim() ? step : latest
+    );
+  }
+
+  const pendingWithoutDate = steps.filter(
+    (step) => step.status === 'pending' && !step.date?.trim()
+  );
+  if (pendingWithoutDate.length > 0) {
+    return pendingWithoutDate[pendingWithoutDate.length - 1];
+  }
+
+  const completed = steps.filter((step) => step.status === 'completed');
+  if (completed.length > 0) {
+    const completedWithDate = completed.filter((step) => Boolean(step.date?.trim()));
+    if (completedWithDate.length > 0) {
+      return completedWithDate.reduce((latest, step) =>
+        step.date!.trim() >= latest.date!.trim() ? step : latest
+      );
+    }
+    return completed[completed.length - 1];
+  }
+
+  return steps[0];
+}
+
+/**
+ * Retrouve le contact CRM associé à une candidature :
+ * 1. Correspondance exacte `linkedApplicationId === application.id`.
+ * 2. Correspondance insensible à la casse (trimmed) sur l'entreprise non vide.
+ */
+export function findLinkedContactForApplication(
+  application: JobApplication | null | undefined,
+  contacts: ReadonlyArray<MessageContactOption> | undefined
+): MessageContactOption | null {
+  if (!application || !contacts || contacts.length === 0) return null;
+
+  if (application.id) {
+    const byId = contacts.find(
+      (contact) => contact.linkedApplicationId === application.id
+    );
+    if (byId) return byId;
+  }
+
+  const targetCompany = (application.companyName || '').trim().toLowerCase();
+  if (!targetCompany) return null;
+
+  return (
+    contacts.find(
+      (contact) => (contact.company || '').trim().toLowerCase() === targetCompany
+    ) ?? null
+  );
+}
+
 /**
  * Remplace les jetons `{{...}}` par des valeurs réelles.
  * Si une donnée est absente, un libellé naturel est utilisé : jamais de placeholder entre crochets.
@@ -337,7 +433,12 @@ export function buildMessageFromTemplate(
     context.contactName,
     fr ? 'Madame, Monsieur' : 'Hiring Team'
   );
+  const contactRole = cleanValue(context.contactRole, '');
   const interviewDate = cleanValue(context.interviewDate, fr ? 'récemment' : 'recently');
+  const interviewStepTitle = cleanValue(
+    context.interviewStepTitle,
+    fr ? 'notre entretien' : 'our interview'
+  );
   const startDate = cleanValue(context.startDate, fr ? 'la date convenue' : 'the agreed date');
   const salary = cleanValue(
     context.salary,
@@ -349,7 +450,9 @@ export function buildMessageFromTemplate(
     '{{companyName}}': companyName,
     '{{roleTitle}}': roleTitle,
     '{{contactName}}': contactName,
+    '{{contactRole}}': contactRole,
     '{{interviewDate}}': interviewDate,
+    '{{interviewStepTitle}}': interviewStepTitle,
     '{{startDate}}': startDate,
     '{{salary}}': salary,
   };
@@ -383,8 +486,13 @@ export function buildMessageContextFromApplication(
   application: JobApplication | null | undefined,
   resumeData: ResumeData | null | undefined,
   language: 'fr' | 'en',
-  overrides: Partial<MessageBuildContext> = {}
+  overrides: Partial<MessageBuildContext> & { interviewStep?: InterviewStep | null } = {}
 ): MessageBuildContext {
+  const { interviewStep, ...contextOverrides } = overrides;
+  const step =
+    interviewStep !== undefined
+      ? interviewStep
+      : selectRelevantInterviewStep(application);
   const fullName = resumeData?.personalInfo?.fullName?.trim();
   const salary =
     application?.salaryOffer !== undefined
@@ -392,14 +500,20 @@ export function buildMessageContextFromApplication(
       : application?.tjmOffer !== undefined
       ? String(application.tjmOffer)
       : undefined;
+  const interviewDate =
+    contextOverrides.interviewDate ??
+    (step?.date?.trim() || application?.lastContactDate || application?.appliedDate);
+  const interviewStepTitle =
+    contextOverrides.interviewStepTitle ?? (step?.title?.trim() || undefined);
   return {
     candidateName: fullName,
     companyName: application?.companyName,
     roleTitle: application?.roleTitle || resumeData?.targetJobTitle,
-    interviewDate: application?.lastContactDate || application?.appliedDate,
     salary,
     language,
-    ...overrides,
+    ...contextOverrides,
+    interviewDate,
+    interviewStepTitle,
   };
 }
 

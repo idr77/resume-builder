@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoResumeState as initialResumeState } from '../../types/resume';
-import type { JobApplication } from '../../types/tracker';
+import type { InterviewStep, JobApplication } from '../../types/tracker';
 import {
   buildMessageContextFromApplication,
   buildMessageFromTemplate,
   createCustomMessageTemplate,
   deleteMessageTemplate,
+  findLinkedContactForApplication,
   formatMessageForClipboard,
   getDefaultMessageTemplates,
   getDefaultTemplateByCategory,
@@ -15,8 +16,10 @@ import {
   loadMessageTemplates,
   resetMessageTemplates,
   saveMessageTemplates,
+  selectRelevantInterviewStep,
   upsertMessageTemplate,
   type MessageBuildContext,
+  type MessageContactOption,
   type MessageTemplateCategory,
 } from '../messageLibrary';
 
@@ -63,6 +66,10 @@ function expectNoPlaceholders(text: string) {
 beforeEach(() => {
   vi.stubGlobal('localStorage', createMemoryStorage());
   localStorage.clear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('messageLibrary — modèles par défaut bilingues', () => {
@@ -357,5 +364,210 @@ describe('messageLibrary — persistance localStorage', () => {
     localStorage.setItem(getMessageLibraryStorageKey('fr'), '{not-json');
     const templates = loadMessageTemplates('fr');
     expect(templates).toHaveLength(5);
+  });
+});
+
+function makeApp(overrides: Partial<JobApplication> = {}): JobApplication {
+  return {
+    id: 'app-1',
+    companyName: 'Doctolib',
+    roleTitle: 'Lead React',
+    jobDescription: '',
+    appliedDate: '2026-11-01',
+    status: 'interviewing',
+    interviewSteps: [],
+    ...overrides,
+  };
+}
+
+function makeStep(overrides: Partial<InterviewStep> = {}): InterviewStep {
+  return {
+    id: 'step-1',
+    title: 'Entretien RH',
+    status: 'pending',
+    notes: '',
+    ...overrides,
+  };
+}
+
+describe('messageLibrary — US-F67 préremplissage CRM & entretiens', () => {
+  it('selectRelevantInterviewStep applique les priorités pending à venir, pending passée, sans date, completed et repli', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T10:00:00'));
+
+    expect(selectRelevantInterviewStep(null)).toBeNull();
+    expect(selectRelevantInterviewStep(undefined)).toBeNull();
+    expect(selectRelevantInterviewStep(makeApp({ interviewSteps: [] }))).toBeNull();
+
+    // 1a. Prochaine étape pending à venir (la plus proche)
+    const upcomingApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'past', status: 'pending', date: '2026-12-01' }),
+        makeStep({ id: 'later', status: 'pending', date: '2026-12-20' }),
+        makeStep({ id: 'soonest', status: 'pending', date: '2026-12-12' }),
+        makeStep({ id: 'undated', status: 'pending', date: undefined }),
+        makeStep({ id: 'done', status: 'completed', date: '2026-11-28' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(upcomingApp)?.id).toBe('soonest');
+
+    // 1b. Toutes les étapes pending datées sont passées -> la plus récente
+    const pastPendingApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'old', status: 'pending', date: '2026-11-15' }),
+        makeStep({ id: 'recent', status: 'pending', date: '2026-12-05' }),
+        makeStep({ id: 'undated', status: 'pending' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(pastPendingApp)?.id).toBe('recent');
+
+    // 2. Pending sans date -> la dernière
+    const undatedPendingApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'p1', status: 'pending' }),
+        makeStep({ id: 'p2', status: 'pending' }),
+        makeStep({ id: 'c1', status: 'completed', date: '2026-12-01' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(undatedPendingApp)?.id).toBe('p2');
+
+    // 3a. Completed datée -> la plus récente avec date
+    const completedDatedApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'c1', status: 'completed', date: '2026-12-08' }),
+        makeStep({ id: 'c2', status: 'completed', date: '2026-11-25' }),
+        makeStep({ id: 'c3', status: 'completed' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(completedDatedApp)?.id).toBe('c1');
+
+    // 3b. Completed sans date -> la dernière completed
+    const completedUndatedApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'c1', status: 'completed' }),
+        makeStep({ id: 'c2', status: 'completed' }),
+        makeStep({ id: 'f1', status: 'failed' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(completedUndatedApp)?.id).toBe('c2');
+
+    // 4. Aucune étape pending/completed -> première étape
+    const fallbackApp = makeApp({
+      interviewSteps: [
+        makeStep({ id: 'f1', status: 'failed' }),
+        makeStep({ id: 'f2', status: 'failed' }),
+      ],
+    });
+    expect(selectRelevantInterviewStep(fallbackApp)?.id).toBe('f1');
+  });
+
+  it('findLinkedContactForApplication priorise linkedApplicationId puis le nom d’entreprise insensible à la casse', () => {
+    const contacts: MessageContactOption[] = [
+      { id: 'c-company', name: 'Claire Martin', company: '  doctolib  ', role: 'HR' },
+      { id: 'c-linked', name: 'Jean Dupont', company: 'Autre', linkedApplicationId: 'app-1', role: 'Tech Lead' },
+      { id: 'c-empty', name: 'Sans entreprise', company: '   ' },
+    ];
+
+    expect(findLinkedContactForApplication(null, contacts)).toBeNull();
+    expect(findLinkedContactForApplication(makeApp(), undefined)).toBeNull();
+    expect(findLinkedContactForApplication(makeApp(), [])).toBeNull();
+
+    // Priorité 1: linkedApplicationId
+    expect(findLinkedContactForApplication(makeApp({ id: 'app-1' }), contacts)?.id).toBe(
+      'c-linked'
+    );
+
+    // Priorité 2: entreprise insensible à la casse + trim
+    expect(
+      findLinkedContactForApplication(
+        makeApp({ id: 'app-2', companyName: 'Doctolib' }),
+        contacts
+      )?.id
+    ).toBe('c-company');
+
+    // Entreprise vide -> aucun faux match
+    expect(
+      findLinkedContactForApplication(
+        makeApp({ id: 'app-3', companyName: '   ' }),
+        contacts
+      )
+    ).toBeNull();
+
+    // Aucune correspondance
+    expect(
+      findLinkedContactForApplication(
+        makeApp({ id: 'app-4', companyName: 'Qonto' }),
+        contacts
+      )
+    ).toBeNull();
+  });
+
+  it('buildMessageContextFromApplication injecte interviewDate/interviewStepTitle depuis l’étape et respecte interviewStep: null', () => {
+    const resume = {
+      ...initialResumeState,
+      personalInfo: { ...initialResumeState.personalInfo, fullName: 'Alice Martin' },
+    };
+    const app = makeApp({
+      appliedDate: '2026-11-01',
+      lastContactDate: '2026-11-10',
+      interviewSteps: [
+        makeStep({ id: 's1', title: 'Entretien technique', status: 'completed', date: '2026-12-02' }),
+        makeStep({ id: 's2', title: 'Entretien final', status: 'pending', date: '2026-12-20' }),
+      ],
+    });
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T10:00:00'));
+
+    const autoContext = buildMessageContextFromApplication(app, resume, 'fr');
+    expect(autoContext.interviewDate).toBe('2026-12-20');
+    expect(autoContext.interviewStepTitle).toBe('Entretien final');
+
+    const explicitStepContext = buildMessageContextFromApplication(app, resume, 'fr', {
+      interviewStep: app.interviewSteps[0],
+      contactRole: 'Engineering Manager',
+    });
+    expect(explicitStepContext.interviewDate).toBe('2026-12-02');
+    expect(explicitStepContext.interviewStepTitle).toBe('Entretien technique');
+    expect(explicitStepContext.contactRole).toBe('Engineering Manager');
+
+    const clearedStepContext = buildMessageContextFromApplication(app, resume, 'fr', {
+      interviewStep: null,
+    });
+    expect(clearedStepContext.interviewDate).toBe('2026-11-10');
+    expect(clearedStepContext.interviewStepTitle).toBeUndefined();
+  });
+
+  it('buildMessageFromTemplate remplace {{interviewStepTitle}} et {{contactRole}} sans placeholder entre crochets', () => {
+    const template = {
+      subject: 'Merci suite à {{interviewStepTitle}}',
+      body: 'Bonjour {{contactName}} {{contactRole}}, merci pour {{interviewStepTitle}} le {{interviewDate}}.',
+    };
+
+    const filled = buildMessageFromTemplate(template, {
+      contactName: 'Marie Dupont',
+      contactRole: 'Talent Acquisition',
+      interviewStepTitle: 'Entretien technique',
+      interviewDate: '2026-12-15',
+      language: 'fr',
+    });
+    expect(filled.subject).toBe('Merci suite à Entretien technique');
+    expect(filled.body).toBe(
+      'Bonjour Marie Dupont Talent Acquisition, merci pour Entretien technique le 2026-12-15.'
+    );
+    expectNoPlaceholders(filled.subject);
+    expectNoPlaceholders(filled.body);
+
+    const sparseFr = buildMessageFromTemplate(template, { language: 'fr' });
+    expect(sparseFr.subject).toBe('Merci suite à notre entretien');
+    expect(sparseFr.body).toContain('notre entretien');
+    expectNoPlaceholders(sparseFr.subject);
+    expectNoPlaceholders(sparseFr.body);
+
+    const sparseEn = buildMessageFromTemplate(template, { language: 'en' });
+    expect(sparseEn.subject).toBe('Merci suite à our interview');
+    expect(sparseEn.body).toContain('our interview');
+    expectNoPlaceholders(sparseEn.subject);
+    expectNoPlaceholders(sparseEn.body);
   });
 });

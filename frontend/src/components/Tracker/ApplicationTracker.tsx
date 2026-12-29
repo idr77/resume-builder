@@ -596,7 +596,13 @@ export default function ApplicationTracker({
 
   const messageContacts = useMemo(() => {
     if (trackerView !== 'messages') return [];
-    return loadContacts().map((contact) => ({ id: contact.id, name: contact.name }));
+    return loadContacts().map((contact) => ({
+      id: contact.id,
+      name: contact.name,
+      role: contact.role || undefined,
+      company: contact.company || undefined,
+      linkedApplicationId: contact.linkedApplicationId || undefined,
+    }));
   }, [trackerView]);
 
   const handleExportIcs = () => {

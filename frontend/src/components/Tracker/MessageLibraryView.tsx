@@ -1,7 +1,9 @@
 import { useId, useMemo, useState, type FormEvent } from 'react';
 import {
+  Calendar,
   Copy,
   Info,
+  Link2,
   Mail,
   Pencil,
   Plus,
@@ -18,12 +20,15 @@ import {
   buildMessageFromTemplate,
   createCustomMessageTemplate,
   deleteMessageTemplate,
+  findLinkedContactForApplication,
   formatMessageForClipboard,
   getMessageCategoryLabel,
   loadMessageTemplates,
   resetMessageTemplates,
   saveMessageTemplates,
+  selectRelevantInterviewStep,
   upsertMessageTemplate,
+  type MessageContactOption,
   type MessageTemplate,
   type MessageTemplateCategory,
 } from '../../utils/messageLibrary';
@@ -41,7 +46,7 @@ interface Props {
   applications: JobApplication[];
   activeResumeData: ResumeData;
   language: 'en' | 'fr';
-  contacts?: Array<{ id: string; name: string }>;
+  contacts?: MessageContactOption[];
   pushToast?: (input: ToastInput) => string;
 }
 
@@ -106,7 +111,18 @@ export default function MessageLibraryView({
   const [selectedAppId, setSelectedAppId] = useState<string>(
     () => applications[0]?.id ?? ''
   );
-  const [selectedContactId, setSelectedContactId] = useState<string>('');
+  const [selectedContactId, setSelectedContactId] = useState<string>(() => {
+    const initialApp = applications[0] ?? null;
+    return findLinkedContactForApplication(initialApp, contacts)?.id ?? '';
+  });
+  const [isContactAutoLinked, setIsContactAutoLinked] = useState<boolean>(() => {
+    const initialApp = applications[0] ?? null;
+    return Boolean(findLinkedContactForApplication(initialApp, contacts));
+  });
+  const [selectedStepId, setSelectedStepId] = useState<string>(() => {
+    const initialApp = applications[0] ?? null;
+    return selectRelevantInterviewStep(initialApp)?.id ?? '';
+  });
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [draft, setDraft] = useState<MessageTemplate | null>(null);
   const [formError, setFormError] = useState('');
@@ -135,6 +151,9 @@ export default function MessageLibraryView({
     applications.find((application) => application.id === selectedAppId) ?? null;
   const selectedContact =
     contacts?.find((contact) => contact.id === selectedContactId) ?? null;
+  const selectedStep =
+    selectedApplication?.interviewSteps.find((step) => step.id === selectedStepId) ??
+    null;
 
   const builtMessage = useMemo(() => {
     if (!selectedTemplate) return null;
@@ -142,10 +161,21 @@ export default function MessageLibraryView({
       selectedApplication,
       activeResumeData,
       language,
-      { contactName: selectedContact?.name }
+      {
+        contactName: selectedContact?.name,
+        contactRole: selectedContact?.role,
+        interviewStep: selectedStep,
+      }
     );
     return buildMessageFromTemplate(selectedTemplate, context);
-  }, [selectedTemplate, selectedApplication, activeResumeData, language, selectedContact]);
+  }, [
+    selectedTemplate,
+    selectedApplication,
+    activeResumeData,
+    language,
+    selectedContact,
+    selectedStep,
+  ]);
 
   const notify = (message: string, variant: LocalNotice['variant'] = 'success') => {
     if (pushToast) {
@@ -159,6 +189,21 @@ export default function MessageLibraryView({
     setIsFormOpen(false);
     setDraft(null);
     setFormError('');
+  };
+
+  const handleApplicationChange = (nextAppId: string) => {
+    setSelectedAppId(nextAppId);
+    const nextApp =
+      applications.find((application) => application.id === nextAppId) ?? null;
+    const linkedContact = findLinkedContactForApplication(nextApp, contacts);
+    setSelectedContactId(linkedContact?.id ?? '');
+    setIsContactAutoLinked(Boolean(linkedContact));
+    setSelectedStepId(selectRelevantInterviewStep(nextApp)?.id ?? '');
+  };
+
+  const handleContactChange = (nextContactId: string) => {
+    setSelectedContactId(nextContactId);
+    setIsContactAutoLinked(false);
   };
 
   const handleSelectTemplate = (templateId: string) => {
@@ -490,7 +535,9 @@ export default function MessageLibraryView({
                     <select
                       id={`${baseId}-application`}
                       value={selectedAppId}
-                      onChange={(event) => setSelectedAppId(event.target.value)}
+                      onChange={(event) =>
+                        handleApplicationChange(event.target.value)
+                      }
                       className={SELECT_CLASS}
                     >
                       <option value="">{t.applicationNone}</option>
@@ -506,29 +553,81 @@ export default function MessageLibraryView({
 
                   {contacts && contacts.length > 0 && (
                     <div>
-                      <label
-                        htmlFor={`${baseId}-contact`}
-                        className={MODAL_LABEL_CLASS}
-                      >
-                        {t.contactLabel}
-                      </label>
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor={`${baseId}-contact`}
+                          className="block text-xs font-medium text-ink-secondary dark:text-gray-300"
+                        >
+                          {t.contactLabel}
+                        </label>
+                        {isContactAutoLinked && selectedContact && (
+                          <span
+                            data-testid="linked-contact-badge"
+                            className={`${DEFAULT_BADGE_CLASS} gap-1`}
+                          >
+                            <AppIcon icon={Link2} size={11} />
+                            <span>{t.linkedContactBadge}</span>
+                          </span>
+                        )}
+                      </div>
                       <select
                         id={`${baseId}-contact`}
                         value={selectedContactId}
                         onChange={(event) =>
-                          setSelectedContactId(event.target.value)
+                          handleContactChange(event.target.value)
                         }
                         className={SELECT_CLASS}
                       >
                         <option value="">{t.contactNone}</option>
                         {contacts.map((contact) => (
                           <option key={contact.id} value={contact.id}>
-                            {contact.name}
+                            {contact.role
+                              ? `${contact.name} (${contact.role})`
+                              : contact.name}
                           </option>
                         ))}
                       </select>
                     </div>
                   )}
+
+                  {selectedApplication &&
+                    selectedApplication.interviewSteps.length > 0 && (
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor={`${baseId}-step`}
+                          className={MODAL_LABEL_CLASS}
+                        >
+                          {t.interviewStepLabel}
+                        </label>
+                        <select
+                          id={`${baseId}-step`}
+                          value={selectedStepId}
+                          onChange={(event) =>
+                            setSelectedStepId(event.target.value)
+                          }
+                          className={SELECT_CLASS}
+                        >
+                          <option value="">{t.interviewStepNone}</option>
+                          {selectedApplication.interviewSteps.map((step) => (
+                            <option key={step.id} value={step.id}>
+                              {[step.title, step.date]
+                                .filter(Boolean)
+                                .join(' — ') || '—'}
+                            </option>
+                          ))}
+                        </select>
+                        {selectedStep && (
+                          <p className="mt-1 flex items-center gap-1 text-caption text-ink-muted dark:text-gray-400">
+                            <AppIcon
+                              icon={Calendar}
+                              size={12}
+                              className="shrink-0"
+                            />
+                            <span>{t.autoStepHint}</span>
+                          </p>
+                        )}
+                      </div>
+                    )}
                 </div>
 
                 <div className="rounded-[var(--radius-control)] border border-border-subtle bg-surface-subtle/60 p-4 dark:border-gray-800 dark:bg-gray-850/60">

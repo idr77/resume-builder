@@ -85,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
 });
 
 describe('Tracker/MessageLibraryView — rendu et personnalisation', () => {
@@ -469,5 +470,167 @@ describe('Tracker/MessageLibraryView — anglais', () => {
     expect(body).toHaveTextContent('your company');
     expect(body).not.toHaveTextContent('{{');
     expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+  });
+});
+
+describe('Tracker/MessageLibraryView — US-F67 préremplissage CRM & entretiens', () => {
+  it('auto-sélectionne le contact lié par linkedApplicationId, affiche le badge et le retire après modification manuelle', () => {
+    const crmContacts = [
+      {
+        id: 'c-1',
+        name: 'Claire Martin',
+        role: 'Recruteuse',
+        company: 'Doctolib',
+        linkedApplicationId: 'app-1',
+      },
+      {
+        id: 'c-2',
+        name: 'Paul Bernard',
+        role: 'CTO',
+        company: 'alan',
+      },
+    ];
+
+    render(
+      <MessageLibraryView
+        applications={applications}
+        activeResumeData={resumeData}
+        language="fr"
+        contacts={crmContacts}
+      />
+    );
+
+    expect(screen.getByLabelText('Contact')).toHaveValue('c-1');
+    expect(screen.getByTestId('linked-contact-badge')).toHaveTextContent(
+      'Lié depuis le CRM'
+    );
+    expect(screen.getByTestId('message-preview-body')).toHaveTextContent(
+      'Bonjour Claire Martin'
+    );
+
+    // Changement vers app-2 : repli par nom d'entreprise insensible à la casse
+    fireEvent.change(screen.getByLabelText('Personnaliser pour une candidature'), {
+      target: { value: 'app-2' },
+    });
+    expect(screen.getByLabelText('Contact')).toHaveValue('c-2');
+    expect(screen.getByTestId('linked-contact-badge')).toBeInTheDocument();
+    expect(screen.getByTestId('message-preview-body')).toHaveTextContent(
+      'Bonjour Paul Bernard'
+    );
+
+    // Modification manuelle du contact -> masque le badge auto-lié
+    fireEvent.change(screen.getByLabelText('Contact'), {
+      target: { value: 'c-1' },
+    });
+    expect(screen.getByLabelText('Contact')).toHaveValue('c-1');
+    expect(screen.queryByTestId('linked-contact-badge')).toBeNull();
+  });
+
+  it('affiche le sélecteur d’étape d’entretien, met à jour l’aperçu et ne laisse aucun crochet', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-10T10:00:00'));
+
+    const appsWithSteps: JobApplication[] = [
+      {
+        id: 'app-steps',
+        companyName: 'Doctolib',
+        roleTitle: 'Staff Engineer',
+        jobDescription: '',
+        appliedDate: '2026-11-15',
+        status: 'interviewing',
+        interviewSteps: [
+          {
+            id: 'step-hr',
+            title: 'Entretien RH',
+            date: '2026-12-01',
+            status: 'completed',
+            notes: '',
+          },
+          {
+            id: 'step-tech',
+            title: 'Entretien technique',
+            date: '2026-12-14',
+            status: 'pending',
+            notes: '',
+          },
+        ],
+      },
+      {
+        id: 'app-empty',
+        companyName: 'Qonto',
+        roleTitle: 'Frontend Lead',
+        jobDescription: '',
+        appliedDate: '2026-12-02',
+        status: 'applied',
+        interviewSteps: [],
+      },
+    ];
+
+    const custom = createCustomMessageTemplate();
+    custom.name = 'Merci daté';
+    custom.subject = 'Suite à {{interviewStepTitle}}';
+    custom.body =
+      'Bonjour {{contactName}} ({{contactRole}}), merci pour {{interviewStepTitle}} le {{interviewDate}}.';
+    upsertMessageTemplate('fr', custom);
+
+    render(
+      <MessageLibraryView
+        applications={appsWithSteps}
+        activeResumeData={resumeData}
+        language="fr"
+        contacts={[
+          {
+            id: 'c-1',
+            name: 'Claire Martin',
+            role: 'Engineering Manager',
+            linkedApplicationId: 'app-steps',
+          },
+        ]}
+      />
+    );
+
+    // Étape pertinente pré-sélectionnée (pending à venir)
+    expect(screen.getByLabelText("Étape d'entretien")).toHaveValue('step-tech');
+    expect(screen.getByTestId('message-preview-body')).toHaveTextContent(
+      'Entretien technique'
+    );
+
+    // Bascule sur le modèle personnalisé pour vérifier {{interviewDate}} + {{contactRole}}
+    fireEvent.click(screen.getByTestId(`message-template-${custom.id}`));
+    expect(screen.getByTestId('message-preview-subject')).toHaveTextContent(
+      'Suite à Entretien technique'
+    );
+    expect(screen.getByTestId('message-preview-body')).toHaveTextContent(
+      'Bonjour Claire Martin (Engineering Manager), merci pour Entretien technique le 2026-12-14.'
+    );
+
+    // Sélection manuelle d'une autre étape
+    fireEvent.change(screen.getByLabelText("Étape d'entretien"), {
+      target: { value: 'step-hr' },
+    });
+    expect(screen.getByTestId('message-preview-subject')).toHaveTextContent(
+      'Suite à Entretien RH'
+    );
+    expect(screen.getByTestId('message-preview-body')).toHaveTextContent('2026-12-01');
+
+    // Aucune étape spécifique -> repli naturel sans crochets
+    fireEvent.change(screen.getByLabelText("Étape d'entretien"), {
+      target: { value: '' },
+    });
+    const subjectText = screen.getByTestId('message-preview-subject').textContent ?? '';
+    const bodyText = screen.getByTestId('message-preview-body').textContent ?? '';
+    expect(subjectText).toContain('notre entretien');
+    expect(bodyText).not.toContain('[');
+    expect(bodyText).not.toContain(']');
+    expect(subjectText).not.toContain('[');
+    expect(subjectText).not.toContain(']');
+
+    // Changement vers une candidature sans étapes -> masque le sélecteur d'étape
+    fireEvent.change(screen.getByLabelText('Personnaliser pour une candidature'), {
+      target: { value: 'app-empty' },
+    });
+    expect(screen.queryByLabelText("Étape d'entretien")).toBeNull();
+
+    vi.useRealTimers();
   });
 });
