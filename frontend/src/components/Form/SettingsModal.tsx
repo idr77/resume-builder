@@ -70,6 +70,10 @@ import {
   setUiMode as persistUiMode,
   type UiMode,
 } from '../../utils/uiMode';
+import {
+  buildFullBackupPayload,
+  restoreFullBackupPayload,
+} from '../../utils/backupService';
 
 interface Props {
   isOpen: boolean;
@@ -550,24 +554,7 @@ export default function SettingsModal({
   };
 
   const handleExportFullBackup = () => {
-    const backup = {
-      ats_resumes_history: JSON.parse(localStorage.getItem('ats_resumes_history') || '[]'),
-      ats_applications_tracker: JSON.parse(localStorage.getItem('ats_applications_tracker') || '[]'),
-      ats_default_cv_version_id: localStorage.getItem('ats_default_cv_version_id') || null,
-      gemini_api_key: getLlmApiKey('GEMINI'),
-      llm_provider: getSelectedLlmProvider(),
-      openai_api_key: getLlmApiKey('OPENAI'),
-      openai_model: getLlmModel('OPENAI'),
-      openai_base_url: getLlmBaseUrl('OPENAI'),
-      groq_api_key: getLlmApiKey('GROQ'),
-      groq_model: getLlmModel('GROQ'),
-      anthropic_api_key: getLlmApiKey('ANTHROPIC'),
-      anthropic_model: getLlmModel('ANTHROPIC'),
-      app_theme: localStorage.getItem('app_theme') || 'light',
-      ats_ai_eco_mode: localStorage.getItem('ats_ai_eco_mode') ?? 'true',
-      ats_ui_mode: localStorage.getItem(UI_MODE_STORAGE_KEY) || 'advanced',
-      exportedAt: new Date().toISOString(),
-    };
+    const backup = buildFullBackupPayload();
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -664,53 +651,12 @@ export default function SettingsModal({
     reader.onload = async (event) => {
       try {
         const parsed = JSON.parse(event.target?.result as string);
-        if (!parsed || typeof parsed !== 'object') {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new Error(
             tSettings.invalidBackup
           );
         }
-        if (Array.isArray(parsed.ats_resumes_history)) {
-          localStorage.setItem('ats_resumes_history', JSON.stringify(parsed.ats_resumes_history));
-        }
-        if (Array.isArray(parsed.ats_applications_tracker)) {
-          localStorage.setItem('ats_applications_tracker', JSON.stringify(parsed.ats_applications_tracker));
-        }
-        if (parsed.ats_default_cv_version_id) {
-          localStorage.setItem('ats_default_cv_version_id', parsed.ats_default_cv_version_id);
-        }
-        if (parsed.gemini_api_key) {
-          localStorage.setItem('gemini_api_key', parsed.gemini_api_key);
-        }
-        if (typeof parsed.openai_api_key === 'string') {
-          localStorage.setItem('openai_api_key', parsed.openai_api_key);
-        }
-        if (typeof parsed.openai_model === 'string') {
-          localStorage.setItem('openai_model', parsed.openai_model);
-        }
-        if (typeof parsed.openai_base_url === 'string') {
-          localStorage.setItem('openai_base_url', parsed.openai_base_url);
-        }
-        if (typeof parsed.groq_api_key === 'string') {
-          localStorage.setItem('groq_api_key', parsed.groq_api_key);
-        }
-        if (typeof parsed.groq_model === 'string') {
-          localStorage.setItem('groq_model', parsed.groq_model);
-        }
-        if (typeof parsed.anthropic_api_key === 'string') {
-          localStorage.setItem('anthropic_api_key', parsed.anthropic_api_key);
-        }
-        if (typeof parsed.anthropic_model === 'string') {
-          localStorage.setItem('anthropic_model', parsed.anthropic_model);
-        }
-        if (typeof parsed.llm_provider === 'string') {
-          localStorage.setItem('llm_provider', parsed.llm_provider.toUpperCase());
-        }
-        if (parsed.app_theme) {
-          localStorage.setItem('app_theme', parsed.app_theme);
-        }
-        if (parsed.ats_ai_eco_mode !== undefined) {
-          localStorage.setItem('ats_ai_eco_mode', String(parsed.ats_ai_eco_mode));
-        }
+        restoreFullBackupPayload(parsed);
         if (parsed.ats_ui_mode === 'simple' || parsed.ats_ui_mode === 'advanced') {
           persistUiMode(parsed.ats_ui_mode);
         }
