@@ -63,6 +63,7 @@ public class AccountService {
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final RefreshTokenService refreshTokenService;
+    private final JobSearchToolkitService jobSearchToolkitService;
     private final PasswordEncoder passwordEncoder;
 
     public AccountService(UserRepository userRepository,
@@ -79,6 +80,7 @@ public class AccountService {
                           PasswordResetTokenRepository passwordResetTokenRepository,
                           RefreshTokenRepository refreshTokenRepository,
                           RefreshTokenService refreshTokenService,
+                          JobSearchToolkitService jobSearchToolkitService,
                           PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.resumeRepository = resumeRepository;
@@ -94,6 +96,7 @@ public class AccountService {
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.refreshTokenService = refreshTokenService;
+        this.jobSearchToolkitService = jobSearchToolkitService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -183,6 +186,8 @@ public class AccountService {
                 .map(this::mapApiKeyMetadata)
                 .toList());
 
+        root.putAll(jobSearchToolkitService.buildGdprExportSections(userId));
+
         return root;
     }
 
@@ -224,6 +229,8 @@ public class AccountService {
         // Revoke active refresh tokens (audit trail) then remove all refresh token rows.
         refreshTokenService.revokeAllForUser(userId);
         refreshTokenRepository.deleteAllByUserId(userId);
+
+        jobSearchToolkitService.deleteAllForUser(userId);
 
         userRepository.deleteById(userId);
     }

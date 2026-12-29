@@ -61,6 +61,7 @@ class AccountServiceTest {
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private RefreshTokenService refreshTokenService;
+    @Mock private JobSearchToolkitService jobSearchToolkitService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private AccountService service;
@@ -83,6 +84,7 @@ class AccountServiceTest {
                 passwordResetTokenRepository,
                 refreshTokenRepository,
                 refreshTokenService,
+                jobSearchToolkitService,
                 passwordEncoder
         );
         user = new User("camille@example.com", passwordEncoder.encode("Secret123!"));
@@ -157,11 +159,27 @@ class AccountServiceTest {
         apiKey.setEncryptionIv("SUPER_SECRET_IV");
         when(apiKeyRepository.findByUserId(userId)).thenReturn(List.of(apiKey));
 
+        when(jobSearchToolkitService.buildGdprExportSections(userId)).thenReturn(Map.of(
+                "wishlistOffers", List.of(Map.of("id", "offer-1", "title", "Staff Engineer")),
+                "contacts", List.of(Map.of("id", "contact-1", "name", "Alice")),
+                "messageTemplates", Map.of(
+                        "fr", List.of(Map.of("id", "tpl-fr-1")),
+                        "en", List.of(Map.of("id", "tpl-en-1"))
+                ),
+                "interviewSimulatorSessions", Map.of("session-1", Map.of("score", 85))
+        ));
+
         Map<String, Object> export = service.exportAccountData(userId);
 
         assertThat(export).containsKeys(
                 "exportedAt", "user", "resumes", "resumeVersions", "applications",
-                "careerTracking", "chatSessions", "subscription", "tokenUsageLogs", "apiKeys");
+                "careerTracking", "chatSessions", "subscription", "tokenUsageLogs", "apiKeys",
+                "wishlistOffers", "contacts", "messageTemplates", "interviewSimulatorSessions");
+        assertThat((Map<String, Object>) export.get("messageTemplates"))
+                .containsKeys("fr", "en");
+        assertThat((List<Object>) export.get("wishlistOffers")).hasSize(1);
+        assertThat((List<Object>) export.get("contacts")).hasSize(1);
+        assertThat((Map<String, Object>) export.get("interviewSimulatorSessions")).containsKey("session-1");
         assertThat((Map<String, Object>) export.get("user"))
                 .containsEntry("email", "camille@example.com")
                 .doesNotContainKey("passwordHash");
@@ -190,6 +208,7 @@ class AccountServiceTest {
         verify(interviewStepRepository, never()).deleteAllByUserId(userId);
         verify(applicationRepository, never()).deleteAllByUserId(userId);
         verify(refreshTokenService, never()).revokeAllForUser(userId);
+        verify(jobSearchToolkitService, never()).deleteAllForUser(userId);
         verify(userRepository, never()).deleteById(userId);
     }
 
@@ -215,6 +234,7 @@ class AccountServiceTest {
         verify(passwordResetTokenRepository).deleteAllByUserId(userId);
         verify(refreshTokenService).revokeAllForUser(userId);
         verify(refreshTokenRepository).deleteAllByUserId(userId);
+        verify(jobSearchToolkitService).deleteAllForUser(userId);
         verify(userRepository).deleteById(userId);
     }
 
@@ -230,6 +250,7 @@ class AccountServiceTest {
                 .hasMessageContaining("dernier compte administrateur");
 
         verify(userRepository, never()).deleteById(userId);
+        verify(jobSearchToolkitService, never()).deleteAllForUser(userId);
         verify(refreshTokenService, never()).revokeAllForUser(userId);
     }
 }

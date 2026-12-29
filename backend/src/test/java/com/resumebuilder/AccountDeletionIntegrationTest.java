@@ -13,7 +13,11 @@ import com.resumebuilder.entity.ResumeVersion;
 import com.resumebuilder.entity.TokenUsageLog;
 import com.resumebuilder.entity.User;
 import com.resumebuilder.entity.UserApiKey;
+import com.resumebuilder.entity.UserCrmContacts;
+import com.resumebuilder.entity.UserInterviewSimulatorSessions;
+import com.resumebuilder.entity.UserMessageTemplates;
 import com.resumebuilder.entity.UserTokensQuota;
+import com.resumebuilder.entity.UserWishlistOffers;
 import com.resumebuilder.repository.AiChatMessageRepository;
 import com.resumebuilder.repository.AiChatSessionRepository;
 import com.resumebuilder.repository.CareerTrackingProfileRepository;
@@ -26,8 +30,12 @@ import com.resumebuilder.repository.ResumeShareLinkRepository;
 import com.resumebuilder.repository.ResumeVersionRepository;
 import com.resumebuilder.repository.TokenUsageLogRepository;
 import com.resumebuilder.repository.UserApiKeyRepository;
+import com.resumebuilder.repository.UserCrmContactsRepository;
+import com.resumebuilder.repository.UserInterviewSimulatorSessionsRepository;
+import com.resumebuilder.repository.UserMessageTemplatesRepository;
 import com.resumebuilder.repository.UserRepository;
 import com.resumebuilder.repository.UserTokensQuotaRepository;
+import com.resumebuilder.repository.UserWishlistOffersRepository;
 import com.resumebuilder.service.AccountService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
@@ -38,6 +46,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -69,6 +78,10 @@ class AccountDeletionIntegrationTest {
     @Autowired private PasswordResetTokenRepository passwordResetTokenRepository;
     @Autowired private RefreshTokenRepository refreshTokenRepository;
     @Autowired private ResumeShareLinkRepository resumeShareLinkRepository;
+    @Autowired private UserWishlistOffersRepository wishlistOffersRepository;
+    @Autowired private UserCrmContactsRepository crmContactsRepository;
+    @Autowired private UserMessageTemplatesRepository messageTemplatesRepository;
+    @Autowired private UserInterviewSimulatorSessionsRepository interviewSessionsRepository;
 
     @Test
     void deleteAccountRemovesAllOwnedRowsOnly() {
@@ -78,6 +91,7 @@ class AccountDeletionIntegrationTest {
 
         User other = new User("other@example.com", passwordEncoder.encode("Secret123!"));
         other = userRepository.save(other);
+        UUID otherId = other.getId();
 
         // Other user's data that must survive
         JobApplication otherApp = new JobApplication();
@@ -86,6 +100,27 @@ class AccountDeletionIntegrationTest {
         otherApp.setRoleTitle("Tester");
         otherApp.setAppliedDate("2026-12-01");
         otherApp = applicationRepository.save(otherApp);
+
+        UserWishlistOffers otherWishlist = new UserWishlistOffers();
+        otherWishlist.setUserId(otherId);
+        otherWishlist.setOffers(List.of(Map.of("id", "other-offer")));
+        wishlistOffersRepository.save(otherWishlist);
+
+        UserCrmContacts otherContacts = new UserCrmContacts();
+        otherContacts.setUserId(otherId);
+        otherContacts.setContacts(List.of(Map.of("id", "other-contact")));
+        crmContactsRepository.save(otherContacts);
+
+        UserMessageTemplates otherMessages = new UserMessageTemplates();
+        otherMessages.setUserId(otherId);
+        otherMessages.setTemplatesFr(List.of(Map.of("id", "other-fr")));
+        otherMessages.setTemplatesEn(List.of(Map.of("id", "other-en")));
+        messageTemplatesRepository.save(otherMessages);
+
+        UserInterviewSimulatorSessions otherSessions = new UserInterviewSimulatorSessions();
+        otherSessions.setUserId(otherId);
+        otherSessions.setSessions(Map.of("other-session", Map.of("score", 90)));
+        interviewSessionsRepository.save(otherSessions);
 
         Resume resume = new Resume();
         resume.setUser(victim);
@@ -153,6 +188,27 @@ class AccountDeletionIntegrationTest {
         shareLink.setTokenHash("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
         resumeShareLinkRepository.save(shareLink);
 
+        UserWishlistOffers victimWishlist = new UserWishlistOffers();
+        victimWishlist.setUserId(victimId);
+        victimWishlist.setOffers(List.of(Map.of("id", "victim-offer")));
+        wishlistOffersRepository.save(victimWishlist);
+
+        UserCrmContacts victimContacts = new UserCrmContacts();
+        victimContacts.setUserId(victimId);
+        victimContacts.setContacts(List.of(Map.of("id", "victim-contact")));
+        crmContactsRepository.save(victimContacts);
+
+        UserMessageTemplates victimMessages = new UserMessageTemplates();
+        victimMessages.setUserId(victimId);
+        victimMessages.setTemplatesFr(List.of(Map.of("id", "victim-fr")));
+        victimMessages.setTemplatesEn(List.of(Map.of("id", "victim-en")));
+        messageTemplatesRepository.save(victimMessages);
+
+        UserInterviewSimulatorSessions victimSessions = new UserInterviewSimulatorSessions();
+        victimSessions.setUserId(victimId);
+        victimSessions.setSessions(Map.of("victim-session", Map.of("score", 70)));
+        interviewSessionsRepository.save(victimSessions);
+
         entityManager.flush();
         entityManager.clear();
 
@@ -161,7 +217,7 @@ class AccountDeletionIntegrationTest {
         entityManager.clear();
 
         assertThat(userRepository.findById(victimId)).isEmpty();
-        assertThat(userRepository.findById(other.getId())).isPresent();
+        assertThat(userRepository.findById(otherId)).isPresent();
         assertThat(resumeRepository.findByUserId(victimId)).isEmpty();
         assertThat(resumeVersionRepository.findByResumeUser_Id(victimId)).isEmpty();
         assertThat(applicationRepository.findByUserId(victimId)).isEmpty();
@@ -175,6 +231,14 @@ class AccountDeletionIntegrationTest {
         assertThat(passwordResetTokenRepository.findByTokenHash("reset-hash")).isEmpty();
         assertThat(refreshTokenRepository.findByTokenHash("refresh-hash")).isEmpty();
         assertThat(resumeShareLinkRepository.countByUserId(victimId)).isZero();
-        assertThat(applicationRepository.findByUserId(other.getId())).hasSize(1);
+        assertThat(wishlistOffersRepository.findById(victimId)).isEmpty();
+        assertThat(crmContactsRepository.findById(victimId)).isEmpty();
+        assertThat(messageTemplatesRepository.findById(victimId)).isEmpty();
+        assertThat(interviewSessionsRepository.findById(victimId)).isEmpty();
+        assertThat(applicationRepository.findByUserId(otherId)).hasSize(1);
+        assertThat(wishlistOffersRepository.findById(otherId)).isPresent();
+        assertThat(crmContactsRepository.findById(otherId)).isPresent();
+        assertThat(messageTemplatesRepository.findById(otherId)).isPresent();
+        assertThat(interviewSessionsRepository.findById(otherId)).isPresent();
     }
 }
