@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactElement } from 'react';
 import { PDFViewer, PDFDownloadLink, pdf } from '@react-pdf/renderer';
 import {
   AlertCircle,
@@ -106,9 +107,28 @@ export default function PdfStudio({
   const [showContentFilter, setShowContentFilter] = useState(false);
   const [showMobileTools, setShowMobileTools] = useState(false);
   const [exactPageCount, setExactPageCount] = useState<number | null>(null);
+  const renderSeqRef = useRef(0);
+  const activeDocRef = useRef<ReactElement | null>(null);
+  const lastCountedDocRef = useRef<ReactElement | null>(null);
   const [rawContentSelection, setContentSelection] = useState<PdfContentSelection>(() =>
     createDefaultPdfSelection(resumeData)
   );
+
+  // Comptage exact sur le blob réellement généré par `<PDFViewer>` (zéro double rendu).
+  const handleCvPdfRender = useCallback(({ blob }: { blob?: Blob }) => {
+    if (!blob) return;
+    const seq = ++renderSeqRef.current;
+    const renderedDoc = activeDocRef.current;
+    void countPdfPagesInBlob(blob)
+      .then((pages) => {
+        if (seq !== renderSeqRef.current) return;
+        lastCountedDocRef.current = renderedDoc;
+        setExactPageCount(pages);
+      })
+      .catch(() => {
+        // Repli silencieux sur l'estimation si la lecture échoue.
+      });
+  }, []);
 
   // Keep selection in sync when new items are added to the profile.
   // Derived during render (instead of filtering state inside an effect) to avoid
@@ -139,35 +159,44 @@ export default function PdfStudio({
       <PDFTemplate
         data={filteredDebouncedData}
         template={filteredDebouncedData.styleSettings?.template || 'classic'}
+        onRender={handleCvPdfRender}
       />
     );
-  }, [debouncedResumeData, filteredDebouncedData, previewTab, cvOrDc]);
+  }, [debouncedResumeData, filteredDebouncedData, previewTab, cvOrDc, handleCvPdfRender]);
 
   const isCvDocument = previewTab === 'cv' && cvOrDc === 'cv';
   const styleSettings = resumeData.styleSettings;
 
   // Fallback estimation (content length) shown immediately, before/without exact PDF measurement.
   const estimatedPageCount = useMemo(
-    () => estimateCvPageCount(filteredDebouncedData, styleSettings),
+    () => estimateCvPageCount(filteredDebouncedData, filteredDebouncedData.styleSettings ?? styleSettings),
     [filteredDebouncedData, styleSettings]
   );
 
-  // Exact page count: renders the same document to a blob and reads its page count
-  // with lazy-loaded `pdfjs-dist`. Any failure silently falls back to the estimation.
+  // Synchronise la référence du document courant et conserve un repli différé si
+  // `<PDFViewer>` n'a pas encore déclenché `onRender` pour ce document.
   useEffect(() => {
+    activeDocRef.current = memoizedPdfDocument;
     if (!isCvDocument) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
+      if (lastCountedDocRef.current === memoizedPdfDocument) return;
+      const seq = ++renderSeqRef.current;
       void (async () => {
         try {
           const blob = await pdf(memoizedPdfDocument).toBlob();
           const pages = await countPdfPagesInBlob(blob);
-          if (!cancelled) setExactPageCount(pages);
+          if (!cancelled && seq === renderSeqRef.current) {
+            lastCountedDocRef.current = memoizedPdfDocument;
+            setExactPageCount(pages);
+          }
         } catch {
-          if (!cancelled) setExactPageCount(null);
+          if (!cancelled && seq === renderSeqRef.current) {
+            setExactPageCount(null);
+          }
         }
       })();
-    }, 450);
+    }, 600);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

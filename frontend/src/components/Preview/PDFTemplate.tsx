@@ -75,9 +75,11 @@ const renderStyledText = (text: string, font: string) => {
 interface Props {
   data: ResumeData;
   template?: 'classic' | 'modern' | 'executive';
+  /** Appelé par `@react-pdf/renderer` une fois le PDF généré avec son `blob`. */
+  onRender?: (props: { blob?: Blob }) => void;
 }
 
-export default function PDFTemplate({ data: rawData }: Props) {
+export default function PDFTemplate({ data: rawData, onRender }: Props) {
   const data = {
     ...rawData,
     experience: rawData.experience.filter((e) => e.showInCv !== false),
@@ -739,7 +741,7 @@ export default function PDFTemplate({ data: rawData }: Props) {
   );
 
   return (
-    <Document>
+    <Document onRender={onRender}>
       {settings.template === 'classic' && renderClassicTemplate()}
       {settings.template === 'modern' && renderModernTemplate()}
       {settings.template === 'executive' && renderExecutiveTemplate()}

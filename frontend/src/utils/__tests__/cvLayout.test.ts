@@ -5,6 +5,8 @@ import { demoResumeState as initialResumeState, type ResumeData, type ResumeStyl
 import {
   DEFAULT_MARKET_PROFILE,
   RECOMMENDED_MAX_PAGES,
+  countPdfPagesInBlob,
+  countPdfPagesInBytes,
   estimateCvPageCount,
   evaluateCvPagination,
   getRecommendedMaxPages,
@@ -12,9 +14,19 @@ import {
   resolveShowPhoto,
 } from '../cvPagination';
 
+const capturedDocumentOnRender: { current: unknown } = { current: undefined };
+
 vi.mock('@react-pdf/renderer', () => ({
-  Document: ({ children }: { children: React.ReactNode }) =>
-    React.createElement('div', { 'data-pdf-doc': 'true' }, children),
+  Document: ({
+    children,
+    onRender,
+  }: {
+    children: React.ReactNode;
+    onRender?: unknown;
+  }) => {
+    capturedDocumentOnRender.current = onRender;
+    return React.createElement('div', { 'data-pdf-doc': 'true' }, children);
+  },
   Page: ({ children }: { children: React.ReactNode }) =>
     React.createElement('div', { 'data-pdf-page': 'true' }, children),
   Text: ({ children }: { children: React.ReactNode }) => React.createElement('span', null, children),
@@ -147,9 +159,118 @@ describe('cvPagination helpers (Lot 12)', () => {
     expect(heavyMedium).toBeGreaterThan(2);
     expect(heavyLarge).toBeGreaterThanOrEqual(heavyMedium);
   });
+
+  it('excludes DC-only fields and showInCv=false entries from the fallback estimate', () => {
+    const base: ResumeData = {
+      ...initialResumeState,
+      summary: 'Short summary',
+      experience: [
+        {
+          id: 'exp-1',
+          company: 'Acme',
+          role: 'Engineer',
+          startDate: '2022',
+          endDate: '2024',
+          current: false,
+          description: 'Built APIs.',
+          detailedDescription: 'X'.repeat(8000),
+          missions: [
+            {
+              id: 'm-1',
+              title: 'Huge DC mission',
+              description: 'M'.repeat(4000),
+              tasks: [
+                {
+                  id: 't-1',
+                  title: 'T'.repeat(2000),
+                  subtasks: ['S'.repeat(2000)],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: 'exp-hidden',
+          company: 'Hidden Co',
+          role: 'Old role',
+          startDate: '2018',
+          endDate: '2020',
+          current: false,
+          description: 'H'.repeat(8000),
+          showInCv: false,
+        },
+      ],
+      projects: [
+        {
+          id: 'p-1',
+          name: 'DC Project',
+          description: 'P'.repeat(6000),
+        },
+      ],
+      education: [],
+      skills: [],
+      resumeLanguages: [],
+      interests: [],
+    };
+    expect(estimateCvPageCount(base, baseSettings)).toBe(1);
+  });
+
+  it('counts pages accurately directly from PDF bytes without a worker', async () => {
+    const toBytes = (pdfText: string) => new TextEncoder().encode(pdfText);
+
+    // 1-page PDF
+    expect(
+      countPdfPagesInBytes(
+        toBytes('%PDF-1.3\n1 0 obj\n<< /Type /Pages /Kids [2 0 R] /Count 1 >>\nendobj\n%%EOF')
+      )
+    ).toBe(1);
+
+    // 2-page PDF with nested /Pages tree (root Count 2, child Count 1)
+    const twoPagePdf =
+      '%PDF-1.3\n' +
+      '1 0 obj\n<< /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >>\nendobj\n' +
+      '2 0 obj\n<< /Type /Pages /Count 1 /Kids [4 0 R] >>\nendobj\n' +
+      '4 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n' +
+      '%%EOF';
+    expect(countPdfPagesInBytes(toBytes(twoPagePdf))).toBe(2);
+    expect(await countPdfPagesInBlob(new Blob([twoPagePdf], { type: 'application/pdf' }))).toBe(2);
+
+    // Reversed key order (/Count before /Type /Pages)
+    expect(
+      countPdfPagesInBytes(
+        toBytes('%PDF-1.3\n1 0 obj\n<< /Count 3 /Type /Pages /Kids [2 0 R] >>\nendobj\n%%EOF')
+      )
+    ).toBe(3);
+
+    // Fallback counting /Type /Page leaf objects when /Pages /Count is absent
+    expect(
+      countPdfPagesInBytes(
+        toBytes(
+          '%PDF-1.3\n2 0 obj\n<< /Type /Page >>\nendobj\n3 0 obj\n<< /Type /Page >>\nendobj\n%%EOF'
+        )
+      )
+    ).toBe(2);
+
+    // Immunity to fake /Type /Page or /Type /Pages inside stream ... endstream
+    const pdfWithStreamNoise =
+      '%PDF-1.3\n' +
+      '1 0 obj\n<< /Type /Pages /Kids [2 0 R 3 0 R] /Count 2 >>\nendobj\n' +
+      '4 0 obj\n<< /Length 50 >>\nstream\n/Type /Pages /Count 99 /Type /Page /Type /Page\nendstream\nendobj\n' +
+      '%%EOF';
+    expect(countPdfPagesInBytes(toBytes(pdfWithStreamNoise))).toBe(2);
+
+    // Non-PDF bytes return null so caller can fall back to pdfjs-dist
+    expect(countPdfPagesInBytes(toBytes('not a pdf'))).toBeNull();
+  });
 });
 
 describe('PDFTemplate photo filtering (Lot 12)', () => {
+  it('forwards onRender to @react-pdf Document so PdfStudio counts the rendered blob', () => {
+    capturedDocumentOnRender.current = undefined;
+    const onRender = vi.fn();
+    renderToStaticMarkup(React.createElement(PDFTemplate, { data: resumeWithPhoto, onRender }));
+    expect(capturedDocumentOnRender.current).toBe(onRender);
+  });
   it('shows the photo by default and hides it when showPhoto is false', () => {
     const defaultHtml = renderToStaticMarkup(
       React.createElement(PDFTemplate, { data: resumeWithPhoto })

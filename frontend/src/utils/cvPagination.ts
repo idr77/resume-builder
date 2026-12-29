@@ -81,7 +81,8 @@ const CHARS_PER_PAGE_BY_FONT_SIZE: Record<NonNullable<ResumeStyleSettings['fontS
 
 /**
  * Estimation de repli du nombre de pages à partir de la longueur du contenu
- * (utilisée tant que le comptage exact du PDF rendu n'est pas disponible).
+ * réellement affiché dans le CV (`PDFTemplate.tsx`), en excluant les champs
+ * réservés au Dossier de compétences (`missions`, `tasks`, `subtasks`, `detailedDescription`, `projects`).
  */
 export function estimateCvPageCount(
   data: ResumeData,
@@ -90,33 +91,82 @@ export function estimateCvPageCount(
   let chars = 0;
   chars += data.personalInfo?.fullName?.length ?? 0;
   chars += data.personalInfo?.jobTitle?.length ?? 0;
-  chars += 300; // contact / en-tête
+  chars += data.personalInfo?.email?.length ?? 0;
+  chars += data.personalInfo?.phone?.length ?? 0;
+  chars += data.personalInfo?.location?.length ?? 0;
+  chars += data.personalInfo?.linkedin?.length ?? 0;
+  chars += data.personalInfo?.portfolio?.length ?? 0;
+  chars += 120; // espacements d'en-tête
   chars += data.summary?.length ?? 0;
 
   for (const exp of data.experience || []) {
     if (exp.showInCv === false) continue;
-    chars += (exp.role?.length ?? 0) + (exp.company?.length ?? 0) + 60;
+    chars += (exp.role?.length ?? 0) + (exp.company?.length ?? 0) + (exp.location?.length ?? 0);
+    chars += (exp.startDate?.length ?? 0) + (exp.endDate?.length ?? 0) + 60;
     chars += exp.description?.length ?? 0;
-    for (const mission of exp.missions || []) {
-      chars += (mission.title?.length ?? 0) + (mission.description?.length ?? 0);
-      for (const task of mission.tasks || []) {
-        chars += (task.title?.length ?? 0) + 20;
-        for (const sub of task.subtasks || []) chars += sub.length + 10;
-      }
-    }
   }
   for (const edu of data.education || []) {
     if (edu.showInCv === false) continue;
     chars += (edu.degree?.length ?? 0) + (edu.school?.length ?? 0) + (edu.description?.length ?? 0) + 40;
   }
-  for (const skill of data.skills || []) chars += (skill.name?.length ?? 0) + 8;
-  for (const lang of data.resumeLanguages || []) chars += (lang.name?.length ?? 0) + 12;
-  for (const interest of data.interests || []) chars += (interest.name?.length ?? 0) + 6;
+  for (const skill of data.skills || []) {
+    if (!skill.name?.trim()) continue;
+    chars += skill.name.length + 8;
+  }
+  for (const lang of data.resumeLanguages || []) {
+    if (!lang.name?.trim()) continue;
+    chars += lang.name.length + 12;
+  }
+  for (const interest of data.interests || []) {
+    if (!interest.name?.trim()) continue;
+    chars += interest.name.length + 6;
+  }
 
   const charsPerPage =
     CHARS_PER_PAGE_BY_FONT_SIZE[settings?.fontSize ?? 'medium'] || CHARS_PER_PAGE_BY_FONT_SIZE.medium;
 
   return Math.max(1, Math.min(6, Math.ceil(chars / charsPerPage)));
+}
+
+/**
+ * Compte le nombre de pages réel directement depuis la structure binaire PDF
+ * (synchrone, sans Web Worker, sans dépendance externe) afin d'éviter tout repli
+ * sur une estimation si `pdfjs-dist` échoue (CSP, sous-chemin, worker bloqué).
+ *
+ * Les flux `stream ... endstream` sont neutralisés avant analyse pour éviter
+ * tout faux positif provenant du texte ou des images du CV.
+ */
+export function countPdfPagesInBytes(bytes: Uint8Array): number | null {
+  if (!bytes || bytes.length === 0) return null;
+  const raw = new TextDecoder('latin1').decode(bytes);
+  const sanitized = raw.replace(/stream[\r\n]+[\s\S]*?endstream/g, 'stream endstream');
+
+  let maxPagesCount = 0;
+  const pagesCountPatterns = [
+    /\/Type\s*\/Pages\b(?:(?!>>|endobj)[\s\S])*?\/Count\s+(\d+)/g,
+    /\/Count\s+(\d+)(?:(?!>>|endobj)[\s\S])*?\/Type\s*\/Pages\b/g,
+  ];
+  for (const pattern of pagesCountPatterns) {
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(sanitized)) !== null) {
+      const value = Number.parseInt(match[1], 10);
+      if (Number.isFinite(value) && value > maxPagesCount) {
+        maxPagesCount = value;
+      }
+    }
+  }
+  if (maxPagesCount >= 1) {
+    return maxPagesCount;
+  }
+
+  // Repli si aucun nœud `/Type /Pages` avec `/Count` n'est détecté :
+  // compter les objets feuilles `/Type /Page` (sans correspondre à `/Pages`).
+  const leafMatches = sanitized.match(/\/Type\s*\/Page\b(?!s)/g);
+  if (leafMatches && leafMatches.length >= 1) {
+    return leafMatches.length;
+  }
+
+  return null;
 }
 
 interface PdfJsLike {
@@ -128,11 +178,18 @@ interface PdfJsLike {
 }
 
 /**
- * Compte le nombre de pages réel d'un PDF généré en lisant le blob avec
- * `pdfjs-dist` chargé en lazy (même mécanisme que `chatAttachmentService.ts`).
+ * Compte le nombre de pages réel d'un PDF généré : parse d'abord la structure
+ * binaire du PDF (instantané, fiable même sans worker), puis se replie sur
+ * `pdfjs-dist` chargé en lazy uniquement si nécessaire.
  */
 export async function countPdfPagesInBlob(blob: Blob): Promise<number> {
   const buffer = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const fastCount = countPdfPagesInBytes(bytes);
+  if (fastCount !== null) {
+    return fastCount;
+  }
+
   const nodeProcess = (globalThis as { process?: { versions?: { node?: string } } }).process;
   const isNodeEnv =
     typeof window === 'undefined' ||
@@ -152,7 +209,7 @@ export async function countPdfPagesInBlob(blob: Blob): Promise<number> {
   }
 
   const loadingTask = pdfjsLib.getDocument({
-    data: new Uint8Array(buffer),
+    data: bytes,
     useWorkerFetch: false,
     isEvalSupported: false,
     verbosity: 0,

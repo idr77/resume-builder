@@ -37,10 +37,22 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-27** | 2026-12-18 | `f470099` / `fc31705` | Frontend / Données CV | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes ; remplacées par un état vide et un mode démo opt-in |
 | **BUG-28** | 2026-12-18 | `814baaa` / [#32](https://github.com/idr77/resume-builder/issues/32) | UI / Dark Mode (`index.css`) | Champ e-mail (et autres champs) restant sur fond blanc en thème sombre lors de l'autofill navigateur |
 | **BUG-29** | 2026-12-27 | `26d4bc5` / [#33](https://github.com/idr77/resume-builder/issues/33) | Sécurité / Studio PDF (`nginx.conf`, `vercel.json`) | Aperçu PDF bloqué dans Chrome (`Ce contenu est bloqué`) faute de directive CSP `frame-src 'self' blob:` pour l'iframe `<PDFViewer>` |
+| **BUG-30** | 2026-12-29 | `(en cours)` | Studio PDF (`cvPagination.ts`, `PDFTemplate.tsx`, `PdfStudio.tsx`) | Compteur de pages affichant 3 pages pour un CV réel de 2 pages (estimation gonflée par les missions/tâches DC non affichées dans le CV + repli silencieux quand le worker `pdfjs-dist` échoue) |
 
 ---
 
 ## Détail des Post-Mortems
+
+### BUG-30 — Compteur de pages du CV surévalué (3 pages au lieu de 2)
+* **Symptôme :** dans le Studio PDF (`PdfStudio.tsx`), le badge indiquait `3 pages` alors que le CV PDF généré et affiché ne comportait que `2 pages`.
+* **Causes racines :**
+  1. `estimateCvPageCount` (`frontend/src/utils/cvPagination.ts`) comptabilisait les champs `exp.missions`, `mission.tasks` et `task.subtasks`, qui ne sont rendus **que** dans le Dossier de compétences (`DossierCompetencesPDFTemplate.tsx`) et jamais dans le CV (`PDFTemplate.tsx`).
+  2. `countPdfPagesInBlob` dépendait exclusivement du Web Worker `pdfjs-dist` (`pdf.worker.min.mjs`) et d'un rendu concurrent `pdf(memoizedPdfDocument).toBlob()`. En cas d'échec ou de course avec `<PDFViewer>`, `PdfStudio.tsx` retombait silencieusement sur l'estimation gonflée.
+* **Correctif :**
+  1. Ajout d'un parseur binaire synchrone sans worker `countPdfPagesInBytes(bytes)` (neutralisation des flux `stream ... endstream`, lecture de `/Count` sur les dictionnaires `/Type /Pages` dans les deux ordres, repli sur le comptage des feuilles `/Type /Page`), utilisé en priorité dans `countPdfPagesInBlob` avant tout repli `pdfjs-dist`.
+  2. Transmission d'un callback stable `onRender` de `PDFTemplate.tsx` vers `<Document>` afin que `PdfStudio.tsx` compte directement le `blob` réellement rendu par `<PDFViewer>` (sans double rendu dans le cas nominal, avec repli différé si `onRender` n'a pas encore compté ce document).
+  3. Alignement de `estimateCvPageCount` sur les seuls champs effectivement affichés dans `PDFTemplate.tsx` (suppression de `missions` / `tasks` / `subtasks`).
+* **Garde-fou de non-régression :** tests ajoutés dans `frontend/src/utils/__tests__/cvLayout.test.ts` (arbres `/Pages` imbriqués, ordre inversé, repli `/Type /Page`, immunité aux flux `stream`, exclusion des champs DC-only et `showInCv: false`, propagation `onRender`).
 
 ### BUG-01 — Échec de création de compte (`Unexpected end of JSON input`) & synchro Cloud
 * **Symptôme :** Impossible de créer un compte sur la VM déployée ; les CVs n'étaient pas sauvegardés dans PostgreSQL.
