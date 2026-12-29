@@ -1,6 +1,6 @@
 # ResumeBuilder — ATS CV Builder, AI Optimizer & Job Tracker
 
-**ResumeBuilder** est une application web full-stack (mode hybride **Local / Cloud**) permettant de concevoir des CV 100 % compatibles ATS, d'optimiser son profil face à une offre d'emploi via Google Gemini, de générer des lettres de motivation ciblées, d'estimer sa rémunération (CDI / Freelance TJM) et de piloter ses candidatures.
+**ResumeBuilder** est une application web full-stack (mode hybride **Local / Cloud**) permettant de concevoir des CV 100 % compatibles ATS, d'optimiser son profil face à une offre d'emploi via IA multi-fournisseurs (Google Gemini, OpenAI-compatible, Groq, Anthropic), de générer des lettres de motivation ciblées, d'estimer sa rémunération (CDI / Freelance TJM) et de piloter ses candidatures.
 
 Ce README sert de **point d'entrée rapide** pour les développeurs et les agents IA. Toute la documentation vivante (architecture, features, user stories, bugfixes, journal des commits) est structurée dans [`docs/`](docs/README.md).
 
@@ -23,9 +23,9 @@ Ce README sert de **point d'entrée rapide** pour les développeurs et les agent
 
 ## Stack Technique
 
-* **Front-end (`frontend/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable, chargé via `React.lazy`), `lucide-react`, Vitest 4 + Testing Library / jsdom (tests de composants), Playwright (smoke E2E).
-* **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, Flyway (`ddl-auto: validate`), PostgreSQL 17.
-* **IA (Google Gemini) :** Sélection dynamique de modèles (`gemini-4-hydrogen` par défaut, `gemini-3.5-flash-lite`, `gemini-4-argon`, ou modèle personnalisé) en appel direct ou via proxy serveur sécurisé.
+* **Front-end (`frontend/`) :** React 19, TypeScript 5.9, Vite 8, Tailwind CSS v4, `@react-pdf/renderer` (PDF texte sélectionnable, chargé via `React.lazy`), `lucide-react`, Vitest 4 + Testing Library / jsdom + `@vitest/coverage-v8`, Playwright (smoke E2E).
+* **Back-end (`backend/`) :** Java 25 (LTS, Virtual Threads), Spring Boot 4.1.2, Spring Security (JWT stateless), Spring Data JPA / Hibernate ORM 7, Flyway (`ddl-auto: validate`), PostgreSQL 17, JaCoCo `0.8.14`.
+* **IA multi-fournisseurs :** Google Gemini (`gemini-4-hydrogen` par défaut, `gemini-3.5-flash-lite` forcé pour les comptes Free sur clé serveur, `gemini-4-argon`), OpenAI-compatible (URL configurable), Groq et Anthropic Claude, avec **découverte dynamique des modèles** (`GET /api/llm/models`, cache `localStorage` 24h) en appel direct BYOK ou via proxy serveur sécurisé.
 * **Déploiement :** Docker Compose (`ats_postgres`, `ats_backend`, `ats_frontend`) derrière un reverse proxy Nginx indépendant sur le port 80 (`/resume-builder/`).
 
 ---
@@ -82,6 +82,8 @@ docker compose --env-file .env.example config --quiet
 ```text
 ResumeBuilder/
 ├── .github/workflows/ci.yml  # Pipeline CI GitHub Actions (frontend, e2e, backend, docker)
+├── .github/workflows/sonarcloud.yml # Analyse SonarQube Cloud non bloquante (couverture LCOV + JaCoCo)
+├── sonar-project.properties  # Configuration SonarQube Cloud mono-repo (front + back)
 ├── AGENTS.md                 # Règles IA, conventions & workflow
 ├── GEMINI.md                 # Standards ATS, PDF & Dark Mode
 ├── README.md                 # Ce point d'entrée rapide
@@ -91,13 +93,13 @@ ResumeBuilder/
 ├── frontend/                 # Application React 19 + TypeScript + Vite 8
 │   ├── Dockerfile            # Build multi-stage Front-end (Node 22 → Nginx Alpine)
 │   ├── nginx.conf            # Configuration Nginx de ats_frontend (/resume-builder/ & /api/)
-│   ├── package.json          # Dépendances & scripts npm (dev, test, test:e2e, build, lint)
+│   ├── package.json          # Dépendances & scripts npm (dev, test, test:coverage, test:e2e, build, lint)
 │   ├── playwright.config.ts  # Configuration smoke E2E (vite preview sur port 4173)
 │   ├── e2e/                  # Specs Playwright (smoke.spec.ts, mode hors-ligne forcé)
-│   └── src/                  # components/ (+ __tests__ composants), i18n/, types/, utils/, test/
+│   └── src/                  # components/ (+ __tests__ composants), hooks/, i18n/, types/, utils/, test/
 └── backend/                  # API Spring Boot 4 / Java 25
     ├── Dockerfile            # Build multi-stage (eclipse-temurin:25-jdk → jre-alpine)
-    ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, Flyway, JJWT)
+    ├── pom.xml               # Dépendances Maven (Spring Boot 4.1.2, Java 25, Flyway, JJWT, JaCoCo)
     └── src/
         ├── main/             # config, controller, dto, entity, repository, service, db/migration
         └── test/             # Tests unitaires, @WebMvcTest & validation Flyway/H2

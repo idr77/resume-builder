@@ -21,17 +21,22 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 | **BUG-11** | 2026-12-13 | Sécurité / Frontend | Dépendances npm | Vulnérabilités connues dans des dépendances transitive du build, dont une critique |
 | **BUG-12** | 2026-12-14 | IA / Contexte CV & Tracker | Frontend (`aiContextBuilder`, `ApplicationDetail`, `AIChatWidget`, `OptimizationDashboard`) | Notes d'étapes d'entretien (et brouillons en cours de saisie) absentes des analyses IA, diagnostic ATS ignoré, divergences Cloud/Direct |
 | **BUG-13** | 2026-12-14 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Tableaux Markdown affichés en texte brut dans les réponses IA |
-| **BUG-12** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
+| **BUG-14** | 2026-12-15 | Frontend / PWA | Installation App | Impossible d'installer l'application en PWA (absence de manifeste, d'icônes PNG et de service worker) |
 | **BUG-15** | 2026-12-15 | Frontend / UI | `App.tsx` (Header responsive) | Chevauchement du logo/sélecteur de version et débordement de la barre utilitaire au redimensionnement (`sm`/`md`) |
 | **BUG-16** | 2026-12-15 | CI / Docker Compose | `.github/workflows/ci.yml` | Échec de `docker compose --env-file .env.example config --quiet` sur GitHub Actions (variables secrètes requises vides dans `.env.example`) |
 | **BUG-17** | 2026-12-15 | UI / Markdown | Frontend (`MarkdownRenderer.tsx`) | Séparateurs horizontaux (`---`) et italique (`*text*`) affichés en texte brut dans les réponses IA |
+| **BUG-18** | 2026-12-15 | Import DC | Frontend (`dossierMarkdownParser.ts`) | Sous-missions en gras non détectées et `Experience.description` écrasée lors de la fusion DC |
+| **BUG-19** | 2026-12-15 | Import DC / CV | Frontend (`ResumeForm.tsx`, `types/resume.ts`) | Pollution de `skills` du CV par les compétences DC et absence de déduplication / annulation persistante |
+| **BUG-20** | 2026-12-15 | Import DC | Frontend (`dossierMarkdownParser.ts`) | Duplication expériences/formations et inversion `Entreprise — Rôle` / `Rôle — Entreprise` |
+| **BUG-21** | 2026-12-15 | Import DC | Frontend (`dossierMarkdownParser.ts`) | Missions en puces avec titre en gras en ligne non découpées en tâches |
 | **BUG-22** | 2026-12-15 | Import IA / DC PDF | Frontend (`aiDocumentImportService.ts`, `ImportModal.tsx`, `ResumeForm.tsx`, `DossierCompetencesPDFTemplate.tsx`) | Remplacement de l'import MVP et du parsing DC regex par un import unifié CV/DC par IA, champ renommé en « Contexte », et pas de copie de `exp.description` dans le PDF DC si des missions existent |
+| **BUG-23** | 2026-12-15 | `1c700a1` | UI / Chat IA (`AIChatWidget.tsx`) | Race condition lors du changement de conversation pendant une réponse IA |
 | **BUG-24** | 2026-12-18 | `#7` | Sync Cloud / Local | Perte silencieuse des modifications locales (versions et candidatures) à la connexion et écrasement sans contrôle de révision |
 | **BUG-25** | 2026-12-18 | Tests frontend | Environnement Node 26 / Vitest | `localStorage` expérimental non initialisé masquant celui de jsdom et faisant échouer les tests composants |
-| **BUG-26** | 2026-12-18 | Déploiement / Auth | Backend CORS + Nginx | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
-| **BUG-27** | 2026-12-18 | Frontend / Données CV | `types/resume.ts`, `useResumeSync.ts`, `App.tsx`, `SettingsModal.tsx`, `ResumeForm.tsx`, `utils/demoData.ts` | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes / redéploiements ; remplacées par un état vide par défaut et un mode démo activable/supprimable en un clic |
-| **BUG-28** | 2026-12-18 | `814baaa` | UI / Dark Mode | `frontend/src/index.css` | Champ e-mail (et autres champs) restant sur fond blanc en thème sombre lors de l'autofill navigateur |
-| **BUG-29** | 2026-12-27 | `(pending)` | Sécurité / Studio PDF | `frontend/nginx.conf`, `vercel.json` | Aperçu PDF bloqué dans Chrome (`Ce contenu est bloqué`) faute de directive CSP `frame-src 'self' blob:` pour l'iframe `<PDFViewer>` |
+| **BUG-26** | 2026-12-18 | `db59dbf` | Déploiement / Auth (CORS + Nginx) | `Invalid CORS request` à la connexion derrière Nginx/reverse-proxy et en dev via `127.0.0.1` |
+| **BUG-27** | 2026-12-18 | `f470099` / `fc31705` | Frontend / Données CV | Données de démo « Jane Doe » codées en dur comme état initial et injectées dans les nouveaux comptes ; remplacées par un état vide et un mode démo opt-in |
+| **BUG-28** | 2026-12-18 | `814baaa` / [#32](https://github.com/idr77/resume-builder/issues/32) | UI / Dark Mode (`index.css`) | Champ e-mail (et autres champs) restant sur fond blanc en thème sombre lors de l'autofill navigateur |
+| **BUG-29** | 2026-12-27 | `26d4bc5` / [#33](https://github.com/idr77/resume-builder/issues/33) | Sécurité / Studio PDF (`nginx.conf`, `vercel.json`) | Aperçu PDF bloqué dans Chrome (`Ce contenu est bloqué`) faute de directive CSP `frame-src 'self' blob:` pour l'iframe `<PDFViewer>` |
 
 ---
 
@@ -122,11 +127,17 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Correctif :** Détection des en-têtes et lignes séparatrices Markdown dans `MarkdownRenderer.tsx` (`isTableRow`, `isTableSeparator`, `parseTableRow`, `parseTableAlignments`), rendu en `<table>` HTML responsive (`overflow-x-auto`) avec alignement des colonnes, styles clair/sombre contrastés et support du formatage inline (`**gras**`, `` `code` ``) dans les cellules.
 * **Garde-fou :** Tests Vitest et build TypeScript/Vite vérifiés après modification.
 
-### BUG-12 — Impossible d'installer l'application comme une PWA
+### BUG-14 — Impossible d'installer l'application comme une PWA
 * **Symptôme :** Le navigateur ne proposait pas l'installation de ResumeBuilder en tant qu'application (PWA) sur desktop ou mobile.
 * **Cause racine :** Absence de fichier `manifest.webmanifest`, d'icônes PNG aux formats requis (`192x192` et `512x512`), de balises `<link rel="manifest">` / `<meta name="theme-color">` dans `frontend/index.html`, et de service worker enregistré.
 * **Correctif :** Ajout de `frontend/public/manifest.webmanifest`, génération des icônes `pwa-192x192.png` et `pwa-512x512.png`, ajout d'un service worker network-first (`frontend/public/sw.js`) ignorant les routes `/api/`, référencement dans `frontend/index.html` et enregistrement au chargement dans `frontend/src/main.tsx`.
 * **Garde-fou :** Vérifier la présence de `manifest.webmanifest`, `sw.js` et des icônes PNG dans `frontend/dist/` après `npm run build` ; tester l'installabilité PWA sous `/resume-builder/` et `/`.
+
+### BUG-15 — Chevauchement et débordement du header responsive (`App.tsx`)
+* **Symptôme :** Aux largeurs intermédiaires (`sm`/`md`), le logo, le sélecteur de version et la barre utilitaire pouvaient se chevaucher ou déborder.
+* **Cause racine :** Contraintes de largeur et regroupement responsive insuffisants dans l'en-tête.
+* **Correctif :** Réorganisation responsive du header (`App.tsx`, puis `AppHeader.tsx`) avec allègement de la barre mobile.
+* **Garde-fou :** Vérifier le header sur mobile, `sm`, `md` et desktop après toute modification de navigation.
 
 ### BUG-16 — Échec de la validation Docker Compose sur GitHub Actions
 * **Symptôme :** Le job `Docker Compose Validation` de `.github/workflows/ci.yml` échouait systématiquement avec `error while interpolating services.postgres.environment.POSTGRES_PASSWORD: required variable SPRING_DATASOURCE_PASSWORD is missing a value: Set SPRING_DATASOURCE_PASSWORD in .env`.
@@ -139,6 +150,18 @@ Ce document capitalise les bugs majeurs rencontrés et corrigés sur **ResumeBui
 * **Cause racine :** `MarkdownRenderer.tsx` ne gérait pas les règles horizontales dans le parseur de blocs et `parseInlineStyles` ne découpait que `**gras**` et `` `code` ``.
 * **Correctif :** Ajout de la détection `/^(-{3,}|\*{3,}|_{3,})$/` rendue en `<hr />` avec bordure contrastée clair/sombre, et extension de `parseInlineStyles` pour prendre en charge `*text*` en `<em className="italic">` sans interférer avec `**gras**` ni les astérisques entourés d'espaces.
 * **Garde-fou :** Exécution de `npm test -- --run` (152 tests) et `npm run build` après modification.
+
+### BUG-18 — Sous-missions en gras non détectées et `Experience.description` écrasée à l'import DC
+* **Symptôme :** Lors de l'import d'un Dossier de compétences Markdown, les sous-missions en gras (`**Mission ...**`) étaient ignorées et `Experience.description` (concis CV) risquait d'être écrasé.
+* **Cause racine :** `parseDossierMarkdown` / `mergeDossierIntoResume` ne distinguaient pas suffisamment les sous-missions en gras et ne protégeaient pas la description CV existante.
+* **Correctif :** Détection des sous-missions en gras et préservation de `Experience.description` lors de la fusion DC (puis remplacé par l'import IA unifié dans `BUG-22`).
+* **Garde-fou :** Tests unitaires `dossierMarkdownParser.test.ts`.
+
+### BUG-19 — Pollution de `skills` du CV par les compétences DC
+* **Symptôme :** Importer un Dossier de compétences encombrait le tableau `skills` du CV et ne permettait pas de dédupliquer ni d'annuler facilement.
+* **Cause racine :** Absence de champ dédié aux compétences DC dans `ResumeData`.
+* **Correctif :** Ajout de `ResumeData.dossierSkills`, déduplication floue des expériences/formations et bannière persistante « Annuler l'import » dans `ResumeForm.tsx`.
+* **Garde-fou :** Garder strictement séparés `skills` (CV) et `dossierSkills` (DC).
 
 ### BUG-20 — Duplication des expériences/formations et mélange des missions lors de l'import d'un DC Markdown
 * **Symptôme :** À l'import d'un Dossier de Compétences, les expériences existantes étaient dupliquées, les formations préfixées par l'année (`YYYY : ...`) étaient dupliquées, et certaines lignes de mission contenant des mots-clés de section cassaient le découpage.

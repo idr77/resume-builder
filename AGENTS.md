@@ -8,7 +8,7 @@ Ce fichier est la **source de vérité opérationnelle** pour tout développeur 
 
 ### Principes fondamentaux
 * **KISS & YAGNI :** privilégier la lisibilité et la maintenabilité sur la sur-ingénierie.
-* **DRY :** centraliser constantes, dictionnaires de compétences (`frontend/src/utils/itSkillsDictionary.ts`), traductions (`frontend/src/i18n/translations.ts`), schémas de données (`frontend/src/types/`) et configurations de modèles IA (`frontend/src/utils/geminiApiService.ts`).
+* **DRY :** centraliser constantes, dictionnaires de compétences (`frontend/src/utils/itSkillsDictionary.ts`), traductions (`frontend/src/i18n/translations.ts`), schémas de données (`frontend/src/types/`) et configurations de modèles IA (`frontend/src/utils/llmApiService.ts`).
 * **SOLID :**
   * **S (Single Responsibility) :** isoler le parsing, le calcul de score ATS, les appels IA, la génération PDF et la gestion de formulaires. Côté back-end : `controller` (HTTP), `service` (métier/passerelle IA), `service/llm` (clients LLM), `repository` (BDD), `entity` (JPA), `config` (sécurité/JWT).
   * **O (Open/Closed) :** le système de templates PDF et le registre des modèles/fournisseurs LLM (`LlmClient`) doivent permettre d'ajouter un design ou un modèle sans modifier le moteur central.
@@ -39,7 +39,7 @@ Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 * **Stack :** React 19, TypeScript, Vite 8, Tailwind CSS v4, `@react-pdf/renderer`, `lucide-react`, Vitest 4.
 * **Workspace unifié :** 4 modes de travail (`editor`, `ats`, `preview`, `tracker`) cohérents sur desktop et mobile.
 * **Mode hybride Local / Cloud :** l'application doit rester utilisable hors ligne (`localStorage`) et se synchroniser de façon transparente avec le back-end PostgreSQL lorsqu'il est détecté (`apiService.checkHealth()`).
-* **Modèles IA multi-fournisseurs :** Google Gemini (modèle par défaut **`gemini-4-hydrogen`**, `DEFAULT_GEMINI_MODEL`), OpenAI-compatible (URL de base configurable), Groq et Anthropic Claude ; sélection dynamique par fournisseur via `frontend/src/utils/llmApiService.ts` (les fonctions historiques de `geminiApiService.ts` restent rétrocompatibles) ou un ID personnalisé. Le fournisseur de la clé serveur est configurable via `APP_SERVER_LLM_PROVIDER` (ex. `GROQ` avec `GROQ_API_KEY` pour les comptes Free). Pour un compte Free utilisant la clé serveur Gemini, le modèle est forcé à `gemini-3.5-flash-lite` (`GEMINI_FREE_SERVER_MODEL`).
+* **Modèles IA multi-fournisseurs :** Google Gemini (modèle par défaut **`gemini-4-hydrogen`**, `DEFAULT_GEMINI_MODEL`), OpenAI-compatible (URL de base configurable), Groq et Anthropic Claude ; sélection et **découverte dynamique** des modèles par fournisseur via `frontend/src/utils/llmApiService.ts` (`GET /api/llm/models` en mode Cloud, `fetchLlmModelsDirect` en BYOK avec cache `localStorage` 24h et repli statique ; les fonctions historiques de `geminiApiService.ts` restent rétrocompatibles) ou un ID personnalisé. Le fournisseur de la clé serveur est configurable via `APP_SERVER_LLM_PROVIDER` (ex. `GROQ` avec `GROQ_API_KEY` pour les comptes Free). Pour un compte Free utilisant la clé serveur Gemini, le modèle est forcé à `gemini-3.5-flash-lite` (`GEMINI_FREE_SERVER_MODEL`).
 * **JSDoc :** documenter les fonctions complexes (parsing, scoring ATS, construction de prompts IA).
 
 ### Conventions UI/UX Premium & Refontes Visuelles
@@ -62,22 +62,27 @@ Sources de vérité détaillées : [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 
 ## 3. Stratégie de Tests & Non-Régression
 
-Avant tout commit ou déploiement :
-1. **Tests unitaires Front-end (Vitest) :**
+Avant tout commit ou déploiement (et vérifiés par `.github/workflows/ci.yml` + `.github/workflows/sonarcloud.yml` non bloquant) :
+1. **Lint Front-end (ESLint) :**
+   ```bash
+   cd frontend && npm run lint
+   ```
+2. **Tests unitaires & composants Front-end (Vitest + couverture V8) :**
    ```bash
    cd frontend && npm test -- --run
+   cd frontend && npm run test:coverage
    ```
    Toute nouvelle logique métier (calcul ATS, parsing, formatage, services IA, helpers Tracker) doit inclure des tests dans `frontend/src/utils/__tests__/`.
-2. **Build TypeScript + Vite :**
+3. **Build TypeScript + Vite & Smoke E2E Playwright :**
    ```bash
-   cd frontend && npm run build
+   cd frontend && npm run build && npm run test:e2e
    ```
    Doit compiler sans aucune erreur `tsc` ni erreur de bundle.
-3. **Tests Back-end (JUnit 5 + `@WebMvcTest` + Flyway) :**
+4. **Tests Back-end (JUnit 5 + `@WebMvcTest` + Flyway + JaCoCo) :**
    ```bash
    cd backend && mvn test
    ```
-3. **Vérifications de non-régression manuelles / fonctionnelles :**
+5. **Vérifications de non-régression manuelles / fonctionnelles :**
    * Import/Export JSON et gestion des versions (verrouillage + branchement automatique sans doublons).
    * Génération PDF (CV + Lettre de motivation) avec texte sélectionnable.
    * Lisibilité complète en thèmes **Clair** et **Sombre**.
