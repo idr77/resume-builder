@@ -1,0 +1,130 @@
+name: Project v2 Sync — ResumeBuilder
+
+on:
+  issues:
+    types: [opened, reopened, closed, labeled, unlabeled, edited]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number || 'all' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  sync-project:
+    name: Sync issues with GitHub Project v2 (#8)
+    runs-on: ubuntu-latest
+    # Ne bloque jamais la CI tant que le secret PROJECT_TOKEN n'est pas configuré
+    continue-on-error: true
+    env:
+      PROJECT_OWNER: idr77
+      PROJECT_NUMBER: "8"
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Check if PROJECT_TOKEN is configured
+        id: token_check
+        env:
+          HAS_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Project v2 Sync skipped::Secret PROJECT_TOKEN is not configured yet. Add a PAT with 'project' and 'repo' scopes in Settings -> Secrets and variables -> Actions to enable automatic sync with Project #8."
+          fi
+
+      - name: Sync issue(s) to Project v2
+        if: steps.token_check.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+
+          PROJECT_ID=$(gh project view "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json --jq '.id')
+          FIELDS_JSON=$(gh project field-list "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --format json)
+
+          get_field_id() {
+            echo "$FIELDS_JSON" | jq -r --arg name "$1" '.fields[] | select(.name == $name) | .id // empty'
+          }
+          get_option_id() {
+            echo "$FIELDS_JSON" | jq -r --arg fname "$1" --arg oname "$2" '.fields[] | select(.name == $fname) | .options[]? | select(.name == $oname) | .id // empty'
+          }
+
+          STATUS_FIELD_ID=$(get_field_id "Status")
+          PRIO_FIELD_ID=$(get_field_id "Priorité")
+          SIZE_FIELD_ID=$(get_field_id "Charge")
+          US_FIELD_ID=$(get_field_id "US")
+
+          sync_one() {
+            local num="$1"
+            local issue_json url state title labels item_id status_name status_opt prio_name prio_opt size_name size_opt us_id
+            issue_json=$(gh issue view "$num" -R "$REPO" --json url,state,title,labels)
+            url=$(echo "$issue_json" | jq -r '.url')
+            state=$(echo "$issue_json" | jq -r '.state')
+            title=$(echo "$issue_json" | jq -r '.title')
+            labels=$(echo "$issue_json" | jq -r '[.labels[].name] | join(",")')
+
+            # Ajoute l'issue au Project v2 (idempotent) et récupère son item ID
+            item_id=$(gh project item-add "$PROJECT_NUMBER" --owner "$PROJECT_OWNER" --url "$url" --format json --jq '.id')
+
+            # Statut : closed -> Done, label status:in-progress -> In Progress, sinon Todo
+            if [ "$state" = "CLOSED" ]; then
+              status_name="Done"
+            elif echo ",$labels," | grep -q ",status:in-progress,"; then
+              status_name="In Progress"
+            else
+              status_name="Todo"
+            fi
+            status_opt=$(get_option_id "Status" "$status_name")
+            if [ -n "$STATUS_FIELD_ID" ] && [ -n "$status_opt" ]; then
+              gh project item-edit --project-id "$PROJECT_ID" --id "$item_id" --field-id "$STATUS_FIELD_ID" --single-select-option-id "$status_opt"
+            fi
+
+            # Priorité depuis labels priority:P0 / P1 / P2
+            prio_name=""
+            for p in P0 P1 P2; do
+              if echo ",$labels," | grep -q ",priority:$p,"; then prio_name="$p"; fi
+            done
+            if [ -n "$PRIO_FIELD_ID" ] && [ -n "$prio_name" ]; then
+              prio_opt=$(get_option_id "Priorité" "$prio_name")
+              [ -n "$prio_opt" ] && gh project item-edit --project-id "$PROJECT_ID" --id "$item_id" --field-id "$PRIO_FIELD_ID" --single-select-option-id "$prio_opt"
+            fi
+
+            # Charge depuis labels size:S / M / L
+            size_name=""
+            for s in S M L; do
+              if echo ",$labels," | grep -q ",size:$s,"; then size_name="$s"; fi
+            done
+            if [ -n "$SIZE_FIELD_ID" ] && [ -n "$size_name" ]; then
+              size_opt=$(get_option_id "Charge" "$size_name")
+              [ -n "$size_opt" ] && gh project item-edit --project-id "$PROJECT_ID" --id "$item_id" --field-id "$SIZE_FIELD_ID" --single-select-option-id "$size_opt"
+            fi
+
+            # Identifiant US depuis le préfixe [US-xxx] du titre
+            us_id=$(echo "$title" | sed -nE 's/^\[([A-Za-z0-9-]+)\].*/\1/p')
+            if [ -n "$US_FIELD_ID" ] && [ -n "$us_id" ]; then
+              gh project item-edit --project-id "$PROJECT_ID" --id "$item_id" --field-id "$US_FIELD_ID" --text "$us_id"
+            fi
+
+            echo "Synced #$num ($us_id): Status=$status_name Priorité=${prio_name:-n/a} Charge=${size_name:-n/a}"
+          }
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            NUMS=$(gh issue list -R "$REPO" --state all --label "epic:F10" --limit 100 --json number --jq '.[].number')
+            for n in $NUMS; do
+              sync_one "$n"
+            done
+          else
+            # Ne synchronise automatiquement que les issues du backlog ouvert (ou déjà taggées epic:F10)
+            LABELS=$(gh issue view "$ISSUE_NUMBER" -R "$REPO" --json labels --jq '[.labels[].name] | join(",")')
+            if echo ",$LABELS," | grep -qE ",(epic:F10|status:planned|status:in-progress),"; then
+              sync_one "$ISSUE_NUMBER"
+            else
+              echo "Skipping #$ISSUE_NUMBER (no backlog label: epic:F10 / status:planned / status:in-progress)"
+            fi
+          fi

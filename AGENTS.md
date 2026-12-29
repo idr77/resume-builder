@@ -106,6 +106,10 @@ Avant toute modification, l'agent IA consulte dans l'ordre :
   3. Mettre à jour **[docs/FEATURES.md](docs/FEATURES.md)** si une fonctionnalité est ajoutée ou modifiée.
   4. Ajouter une entrée dans **[docs/BUGFIXES.md](docs/BUGFIXES.md)** pour toute correction de bug non triviale (symptôme, cause racine, correctif, garde-fou de non-régression).
   5. Ajouter ou réviser un ADR dans **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** pour toute décision structurante.
+* **Synchronisation GitHub Issues & Project v2 :**
+  * Le backlog ouvert est piloté via le [Project v2 #8 (`ResumeBuilder — Backlog EPIC-F10`)](https://github.com/users/idr77/projects/8) et le [milestone #1 (`EPIC-F10`)](https://github.com/idr77/resume-builder/milestone/1).
+  * Toute nouvelle issue du backlog doit porter les labels `epic:*`, `status:*` (`status:planned` / `status:in-progress`), `priority:P0|P1|P2`, `size:S|M|L`, `type:*` et `area:*`, et être référencée dans [docs/USER_STORIES.md](docs/USER_STORIES.md).
+  * Le workflow [.github/workflows/project-sync.yml](.github/workflows/project-sync.yml) synchronise automatiquement les issues vers le Project v2 (champs `Status`, `Priorité`, `Charge`, `US`) dès que le secret `PROJECT_TOKEN` (PAT `project` + `repo`) est configuré. En attendant, fermer l'issue avec `Fixes #<num>` dans le commit/PR ou mettre à jour son label `status:*`.
 
 ### 3. Commits & Hygiène Git
 * **Commits sémantiques :** `feat(...)`, `fix(...)`, `chore(...)`, `docs(...)`, `refactor(...)`, `test(...)`.
