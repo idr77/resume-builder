@@ -969,6 +969,8 @@ function MainApp({
                 onSelectApplication={setSelectedApplication} 
                 language={resumeData.language}
                 uiMode={uiMode}
+                onNavigateToEditor={() => setWorkflowTab('editor')}
+                onNavigateToAts={() => setWorkflowTab('ats')}
               />
               </div>
             )}

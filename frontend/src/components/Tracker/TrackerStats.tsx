@@ -1,17 +1,20 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Activity,
   Briefcase,
   Calendar,
   CheckCircle2,
   Clock,
+  FileEdit,
   ListChecks,
   Percent,
   Plus,
   Send,
+  Sparkles,
+  Target,
 } from 'lucide-react';
 import type { JobApplication } from '../../types/tracker';
-import type { Language } from '../../types/resume';
+import type { Language, ResumeData } from '../../types/resume';
 import type { UiMode } from '../../utils/uiMode';
 import { getTranslation } from '../../i18n/translations';
 import { getApplicationStatusMeta } from '../../utils/trackerHelpers';
@@ -20,6 +23,8 @@ import {
   type TrackerBreakdownItem,
   type TrackerFunnelStage,
 } from '../../utils/trackerStats';
+import { computeAggregatedSkillGap, type SkillGapScope } from '../../utils/skillGap';
+import { loadWishlistOffers, type WishlistOffer } from '../../utils/wishlist';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 
@@ -31,6 +36,14 @@ interface Props {
   onAddApplication?: () => void;
   /** Date de référence injectable (tests / rendu serveur). */
   now?: Date;
+  /** CV actif permettant de calculer l'analyse Skill Gap agrégée. */
+  activeResumeData?: ResumeData;
+  /** Offres en veille (sinon chargées depuis `localStorage` via `loadWishlistOffers`). */
+  wishlistOffers?: WishlistOffer[];
+  /** Redirige vers l'éditeur de CV pour ajouter les compétences manquantes. */
+  onNavigateToEditor?: () => void;
+  /** Redirige vers l'onglet d'analyse ATS. */
+  onNavigateToAts?: () => void;
 }
 
 const CARD_SURFACE_CLASS =
@@ -74,16 +87,35 @@ export function TrackerStats({
   uiMode = 'advanced',
   onAddApplication,
   now,
+  activeResumeData,
+  wishlistOffers,
+  onNavigateToEditor,
+  onNavigateToAts,
 }: Props) {
   const t = getTranslation(language).trackerStats;
   const isSimpleMode = uiMode === 'simple';
   const isFrench = language === 'fr';
+  const [skillGapScope, setSkillGapScope] = useState<SkillGapScope>('all');
 
   const referenceDate = useMemo(() => now ?? new Date(), [now]);
   const stats = useMemo(
     () => computeTrackerStats(applications, referenceDate),
     [applications, referenceDate]
   );
+
+  const resolvedWishlistOffers = useMemo(
+    () => wishlistOffers ?? loadWishlistOffers(),
+    [wishlistOffers]
+  );
+
+  const skillGap = useMemo(() => {
+    if (!activeResumeData || isSimpleMode || stats.total === 0) {
+      return null;
+    }
+    return computeAggregatedSkillGap(activeResumeData, applications, resolvedWishlistOffers, {
+      scope: skillGapScope,
+    });
+  }, [activeResumeData, applications, isSimpleMode, resolvedWishlistOffers, skillGapScope, stats.total]);
 
   if (stats.total === 0) {
     return (
@@ -428,6 +460,154 @@ export function TrackerStats({
               })}
             </div>
           </div>
+
+          {/* Skill Gap across targeted offers (US-F66) */}
+          {skillGap && (
+            <div className={`${CARD_SURFACE_CLASS} p-4 space-y-4`} data-testid="tracker-stats-skill-gap">
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <AppIcon icon={Target} size={15} className="text-accent dark:text-indigo-300 shrink-0" />
+                    <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100">
+                      {t.skillGapTitle}
+                    </h3>
+                    <span
+                      data-testid="skill-gap-analyzed-count"
+                      className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-300 tabular-nums"
+                    >
+                      {t.skillGapAnalyzedCount.replace('{count}', String(skillGap.analyzedOffersCount))}
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink-muted dark:text-gray-400">
+                    {t.skillGapSubtitle}
+                  </p>
+                </div>
+
+                {/* Scope filter pills */}
+                <div
+                  role="group"
+                  aria-label={t.skillGapTitle}
+                  className="inline-flex items-center gap-1 p-1 rounded-[var(--radius-control)] bg-surface-subtle dark:bg-gray-800 border border-border-subtle dark:border-gray-700 shrink-0 self-start"
+                >
+                  {(
+                    [
+                      { key: 'all', label: t.skillGapFilterAll },
+                      { key: 'active', label: t.skillGapFilterActive },
+                      { key: 'wishlist', label: t.skillGapFilterWishlist },
+                    ] as const
+                  ).map((option) => {
+                    const isSelected = skillGapScope === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        data-testid={`skill-gap-filter-${option.key}`}
+                        aria-pressed={isSelected}
+                        onClick={() => setSkillGapScope(option.key)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-[calc(var(--radius-control)-2px)] transition-colors duration-[var(--duration-fast)] cursor-pointer ${
+                          isSelected
+                            ? 'bg-white dark:bg-gray-900 text-ink-primary dark:text-gray-100 shadow-xs'
+                            : 'text-ink-muted dark:text-gray-400 hover:text-ink-primary dark:hover:text-gray-200'
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {skillGap.analyzedOffersCount === 0 || skillGap.items.length === 0 ? (
+                <p
+                  data-testid="skill-gap-empty"
+                  className="text-xs text-ink-muted dark:text-gray-400 py-2"
+                >
+                  {t.skillGapEmpty}
+                </p>
+              ) : (
+                <ul className="space-y-3" data-testid="skill-gap-list">
+                  {skillGap.items.map((item) => {
+                    const width = clampPercent(item.frequencyPct);
+                    const visibleSources = item.sources.slice(0, 3);
+                    const remainingSourcesCount = item.sources.length - visibleSources.length;
+                    const sourcesTitle = item.sources.join(', ');
+                    return (
+                      <li
+                        key={item.keyword}
+                        data-testid={`skill-gap-item-${item.keyword}`}
+                        className="space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-ink-primary dark:text-gray-100">
+                            {item.keyword}
+                          </span>
+                          <div className="inline-flex items-center gap-2 shrink-0">
+                            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-300 tabular-nums">
+                              {t.skillGapMissingIn
+                                .replace('{count}', String(item.count))
+                                .replace('{total}', String(item.totalOffers))}
+                            </span>
+                            <span className="text-xs font-semibold tabular-nums text-ink-primary dark:text-gray-100 w-9 text-right">
+                              {item.frequencyPct}%
+                            </span>
+                          </div>
+                        </div>
+                        <div
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={width}
+                          aria-label={`${item.keyword}: ${item.frequencyPct}%`}
+                          className="h-1.5 w-full rounded-full bg-surface-subtle dark:bg-gray-800 overflow-hidden"
+                        >
+                          <div
+                            className="h-full rounded-full bg-status-warning dark:bg-amber-400"
+                            style={{ width: `${width}%` }}
+                          />
+                        </div>
+                        {visibleSources.length > 0 && (
+                          <p
+                            title={sourcesTitle}
+                            className="text-[11px] text-ink-muted dark:text-gray-400 truncate"
+                          >
+                            {visibleSources.join(', ')}
+                            {remainingSourcesCount > 0 ? ` +${remainingSourcesCount}` : ''}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {(onNavigateToEditor || onNavigateToAts) && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-subtle dark:border-gray-800">
+                  {onNavigateToEditor && (
+                    <button
+                      type="button"
+                      data-testid="skill-gap-go-editor"
+                      onClick={onNavigateToEditor}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-[var(--radius-control)] bg-surface-card dark:bg-gray-850 text-ink-secondary dark:text-gray-200 border border-border-default dark:border-gray-700 hover:bg-surface-subtle dark:hover:bg-gray-800 hover:text-ink-primary dark:hover:text-white transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                    >
+                      <AppIcon icon={FileEdit} size={14} />
+                      <span>{t.skillGapGoEditor}</span>
+                    </button>
+                  )}
+                  {onNavigateToAts && (
+                    <button
+                      type="button"
+                      data-testid="skill-gap-go-ats"
+                      onClick={onNavigateToAts}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-[var(--radius-control)] bg-accent text-white hover:bg-accent/90 dark:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors duration-[var(--duration-fast)] cursor-pointer"
+                    >
+                      <AppIcon icon={Sparkles} size={14} />
+                      <span>{t.skillGapGoAts}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>

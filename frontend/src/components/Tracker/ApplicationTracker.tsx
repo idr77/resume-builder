@@ -87,6 +87,10 @@ interface Props {
   /** Liste initiale optionnelle (utile notamment pour le rendu serveur et les tests). */
   initialApplications?: JobApplication[];
   uiMode?: UiMode;
+  /** Redirige vers l'éditeur de CV depuis la vue Statistiques / Skill Gap. */
+  onNavigateToEditor?: () => void;
+  /** Redirige vers l'analyse ATS depuis la vue Statistiques / Skill Gap. */
+  onNavigateToAts?: () => void;
 }
 
 const CARD_SURFACE_CLASS =
@@ -111,6 +115,8 @@ export default function ApplicationTracker({
   language,
   initialApplications = [],
   uiMode = 'advanced',
+  onNavigateToEditor,
+  onNavigateToAts,
 }: Props) {
   const t = getTranslation(language).tracker;
   const statsT = getTranslation(language).trackerStats;
@@ -1508,6 +1514,9 @@ export default function ApplicationTracker({
           applications={applications}
           language={language}
           uiMode={uiMode}
+          activeResumeData={activeResumeData}
+          onNavigateToEditor={onNavigateToEditor}
+          onNavigateToAts={onNavigateToAts}
           onAddApplication={() => {
             setTrackerView('applications');
             setShowAddForm(true);

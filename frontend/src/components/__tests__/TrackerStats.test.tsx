@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { JobApplication } from '../../types/tracker';
+import { demoResumeState, type ResumeData } from '../../types/resume';
+import { createWishlistOffer } from '../../utils/wishlist';
 import { TrackerStats } from '../Tracker/TrackerStats';
 
 afterEach(() => {
@@ -127,5 +129,128 @@ describe('Tracker/TrackerStats — rendu', () => {
       'Response rate'
     );
     expect(screen.getByTestId('tracker-stats-kpi-total').className).toContain('dark:bg-gray-900');
+  });
+
+  it('affiche la carte Skill Gap en mode avancé, bascule le filtre de scope et déclenche la navigation', () => {
+    const activeResume: ResumeData = {
+      ...demoResumeState,
+      language: 'fr',
+      summary: 'Développeur frontend.',
+      experience: [],
+      education: [],
+      skills: [{ id: 'sk-1', name: 'React' }],
+      resumeLanguages: [],
+    };
+    const appsWithJd: JobApplication[] = [
+      {
+        ...applications[0],
+        jobDescription: 'Nous recherchons React, Docker et Kubernetes.',
+      },
+      {
+        ...applications[1],
+        jobDescription: 'Stack : React, Docker, Terraform.',
+      },
+    ];
+    const wishlist = [
+      createWishlistOffer({
+        id: 'w-1',
+        companyName: 'Datadog',
+        roleTitle: 'Frontend Engineer',
+        jobDescription: 'Stack : GraphQL et Terraform.',
+      }),
+    ];
+    const onEditor = vi.fn();
+    const onAts = vi.fn();
+
+    render(
+      <TrackerStats
+        applications={appsWithJd}
+        language="fr"
+        now={NOW}
+        activeResumeData={activeResume}
+        wishlistOffers={wishlist}
+        onNavigateToEditor={onEditor}
+        onNavigateToAts={onAts}
+      />
+    );
+
+    const card = screen.getByTestId('tracker-stats-skill-gap');
+    expect(card).toHaveTextContent('Skill Gap sur vos offres ciblées');
+    expect(screen.getByTestId('skill-gap-analyzed-count')).toHaveTextContent('3 offres analysées');
+    expect(screen.getByTestId('skill-gap-item-docker')).toHaveTextContent('2/3 offres');
+    expect(screen.getByTestId('skill-gap-item-terraform')).toHaveTextContent('2/3 offres');
+    expect(screen.getByTestId('skill-gap-item-graphql')).toHaveTextContent('Datadog');
+
+    // Filtre Actives
+    const activeBtn = screen.getByTestId('skill-gap-filter-active');
+    fireEvent.click(activeBtn);
+    expect(activeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('skill-gap-analyzed-count')).toHaveTextContent('2 offres analysées');
+    expect(screen.queryByTestId('skill-gap-item-graphql')).toBeNull();
+    expect(screen.getByTestId('skill-gap-item-docker')).toHaveTextContent('100%');
+
+    // Filtre Veille
+    const wishlistBtn = screen.getByTestId('skill-gap-filter-wishlist');
+    fireEvent.click(wishlistBtn);
+    expect(wishlistBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('skill-gap-analyzed-count')).toHaveTextContent('1 offres analysées');
+    expect(screen.getByTestId('skill-gap-item-graphql')).toBeInTheDocument();
+    expect(screen.queryByTestId('skill-gap-item-docker')).toBeNull();
+
+    // Boutons CTA navigation
+    fireEvent.click(screen.getByTestId('skill-gap-go-editor'));
+    expect(onEditor).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('skill-gap-go-ats'));
+    expect(onAts).toHaveBeenCalledTimes(1);
+  });
+
+  it('affiche le message vide Skill Gap quand aucune offre ne contient de description', () => {
+    const activeResume: ResumeData = {
+      ...demoResumeState,
+      language: 'fr',
+      summary: '',
+      experience: [],
+      education: [],
+      skills: [],
+      resumeLanguages: [],
+    };
+
+    render(
+      <TrackerStats
+        applications={applications}
+        language="fr"
+        now={NOW}
+        activeResumeData={activeResume}
+        wishlistOffers={[]}
+      />
+    );
+
+    expect(screen.getByTestId('tracker-stats-skill-gap')).toBeInTheDocument();
+    expect(screen.getByTestId('skill-gap-empty')).toHaveTextContent(
+      'Aucune compétence manquante détectée.'
+    );
+  });
+
+  it('masque la carte Skill Gap en Mode Simplifié', () => {
+    const activeResume: ResumeData = {
+      ...demoResumeState,
+      language: 'fr',
+      skills: [],
+    };
+
+    render(
+      <TrackerStats
+        applications={[
+          { ...applications[0], jobDescription: 'Docker Kubernetes' },
+        ]}
+        language="fr"
+        uiMode="simple"
+        now={NOW}
+        activeResumeData={activeResume}
+        wishlistOffers={[]}
+      />
+    );
+
+    expect(screen.queryByTestId('tracker-stats-skill-gap')).toBeNull();
   });
 });
