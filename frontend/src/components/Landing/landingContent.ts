@@ -415,6 +415,7 @@ const FR: LandingCopy = {
       'Lettre de motivation, préparation d’entretien et conseiller ATS IA',
       'Simulateur salarial CDI / TJM et estimation de valeur du profil',
       'Dossier de compétences, section Projets et partage public en lecture seule',
+      'Analyse « Skill Gap » agrégée et synchronisation Cloud multi-appareils (Veille, CRM, Messages, Simulateur)',
       'Pièces jointes multimodales dans le chat et modèle Gemini 4 Argon',
     ],
     cycles: [
@@ -724,6 +725,7 @@ const EN: LandingCopy = {
       'AI cover letter, interview prep and ATS advisor',
       'Permanent / day-rate salary simulator and profile value estimate',
       'Skills dossier, Projects section and read-only public sharing',
+      'Aggregated Skill Gap analysis and multi-device Cloud sync (Watchlist, CRM, Messages, Simulator)',
       'Multimodal chat attachments and Gemini 4 Argon model',
     ],
     cycles: [

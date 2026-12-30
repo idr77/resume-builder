@@ -832,6 +832,8 @@ const enTranslations = {
         chat_multimodal: 'Multimodal attachments (PDF, DOCX, job offer screenshots) in the AI Coach are included in Pro.',
         advanced_ai_models: 'Advanced AI models (Gemini 4 Argon, custom models) are available on the Pro plan.',
         public_share: 'Public read-only sharing of a resume version link is available on the Pro plan.',
+        toolkit_cloud_sync: 'Multi-device Cloud sync for Watchlist, CRM Contacts, Message templates, and Interview Simulator is included in Pro. Your data remains available locally in Free.',
+        skill_gap_analysis: 'Aggregated Skill Gap analysis across your active applications and watchlist is available on the Pro plan.',
       },
       proBenefits: [
         'Modern & Executive templates + 5 accent palettes',
@@ -840,6 +842,7 @@ const enTranslations = {
         '1-click Global Optimization, FR ↔ EN Translation & Cover Letter PDF',
         'AI Interview Prep (STAR), Salary/Rate Estimator & AI ATS Advisor',
         'Multimodal AI Career Coach (PDF, DOCX, screenshots) + Gemini 4 Argon',
+        'Aggregated Skill Gap analysis & multi-device Cloud sync (Watchlist, CRM, Messages, Simulator)',
       ],
     },
     admin: {
@@ -906,6 +909,8 @@ const enTranslations = {
         chat_multimodal: 'AI Coach multimodal attachments',
         advanced_ai_models: 'Advanced AI models (Gemini 4 Argon, GPT-4o, Claude Sonnet)',
         public_share: 'Public read-only share links',
+        toolkit_cloud_sync: 'Cloud sync for Watchlist, CRM, Messages & Simulator',
+        skill_gap_analysis: 'Aggregated Skill Gap analysis',
       },
     },
     adminUsage: {
@@ -1303,6 +1308,13 @@ const enTranslations = {
     skillGapMissingIn: '{count}/{total} offers',
     skillGapGoEditor: 'Add to resume',
     skillGapGoAts: 'Open ATS analysis',
+    skillGapProLockedDesc: 'Identify recurring missing keywords across all your targeted offers and watchlist to prioritize resume updates and learning.',
+    skillGapOffersReady: '{count} offer(s) ready to analyze',
+    skillGapUnlockPro: 'Unlock with Pro',
+  },
+  toolkitSync: {
+    localOnlyHint: 'Saved locally on this device. Upgrade to Pro for multi-device Cloud sync.',
+    unlockCloudSync: 'Enable Cloud sync',
   },
   publicShare: {
     loading: 'Loading shared resume...',
@@ -2608,6 +2620,8 @@ const frTranslations: TranslationShape = {
         chat_multimodal: 'Les pièces jointes multimodales (PDF, DOCX, captures d’offres) dans le Coach IA sont incluses dans Pro.',
         advanced_ai_models: 'Les modèles IA avancés (Gemini 4 Argon, modèles personnalisés) sont réservés au plan Pro.',
         public_share: 'Le partage public en lecture seule d’une version de CV est réservé au plan Pro.',
+        toolkit_cloud_sync: 'La synchronisation Cloud multi-appareils (Veille, Contacts CRM, Messages et Simulateur) est incluse dans Pro. Vos données restent utilisables localement en Free.',
+        skill_gap_analysis: 'L’analyse « Skill Gap » agrégée sur vos candidatures actives et votre veille est réservée au plan Pro.',
       },
       proBenefits: [
         'Templates Modern & Executive + 5 palettes d’accent',
@@ -2616,6 +2630,7 @@ const frTranslations: TranslationShape = {
         'Optimisation Globale 1 clic, Traduction FR ↔ EN & Lettre PDF',
         'Prépa entretien IA (STAR), Simulateur Salarial/TJM & Conseiller ATS',
         'Coach Carrière IA multimodal (PDF, DOCX, captures d’offres) + Gemini 4 Argon',
+        'Analyse « Skill Gap » agrégée & synchronisation Cloud multi-appareils (Veille, CRM, Messages, Simulateur)',
       ],
     },
     admin: {
@@ -2682,6 +2697,8 @@ const frTranslations: TranslationShape = {
         chat_multimodal: 'Coach IA : pièces jointes PDF/Images',
         advanced_ai_models: 'Modèles IA avancés (Gemini 4 Argon, GPT-4o, Claude Sonnet)',
         public_share: 'Liens de partage public en lecture seule',
+        toolkit_cloud_sync: 'Sync Cloud Veille, CRM, Messages & Simulateur',
+        skill_gap_analysis: 'Analyse « Skill Gap » agrégée',
       },
     },
     adminUsage: {
@@ -3079,6 +3096,13 @@ const frTranslations: TranslationShape = {
     skillGapMissingIn: '{count}/{total} offres',
     skillGapGoEditor: 'Ajouter au CV',
     skillGapGoAts: 'Ouvrir l’analyse ATS',
+    skillGapProLockedDesc: 'Identifiez les mots-clés manquants récurrents sur l’ensemble de vos offres ciblées et de votre veille pour prioriser vos mises à jour CV.',
+    skillGapOffersReady: '{count} offre(s) prête(s) à analyser',
+    skillGapUnlockPro: 'Débloquer avec Pro',
+  },
+  toolkitSync: {
+    localOnlyHint: 'Enregistré localement sur cet appareil. Passez à Pro pour la synchronisation Cloud multi-appareils.',
+    unlockCloudSync: 'Activer la sync Cloud',
   },
   publicShare: {
     loading: 'Chargement du CV partagé...',

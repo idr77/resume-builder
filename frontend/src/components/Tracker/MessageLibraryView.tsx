@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import {
   Calendar,
+  CloudOff,
   Copy,
   Info,
   Link2,
@@ -36,6 +37,9 @@ import {
   TOOLKIT_SYNCED_EVENT,
   pushMessageTemplatesToCloud,
 } from '../../utils/toolkitSync';
+import { apiService } from '../../utils/apiService';
+import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
 import {
@@ -105,6 +109,10 @@ export default function MessageLibraryView({
   pushToast,
 }: Props) {
   const t = getTranslation(language).messageLibrary;
+  const toolkitSyncT = getTranslation(language).toolkitSync;
+  const { freemiumEnabled, canUseFeature, openUpgradeModal } = useEntitlements();
+  const isToolkitSyncLocked =
+    freemiumEnabled && !canUseFeature('toolkit_cloud_sync') && apiService.isLoggedIn();
   const baseId = useId();
 
   const [templates, setTemplates] = useState<MessageTemplate[]>(() =>
@@ -364,6 +372,26 @@ export default function MessageLibraryView({
           </button>
         </div>
       </header>
+
+      {isToolkitSyncLocked && (
+        <div
+          data-testid="toolkit-cloud-sync-pro-banner"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-3.5 py-2.5 rounded-[var(--radius-card)] border border-border-subtle dark:border-gray-800 bg-surface-subtle/70 dark:bg-gray-900/70 text-xs text-ink-secondary dark:text-gray-300"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AppIcon icon={CloudOff} size={14} className="text-ink-muted dark:text-gray-400 shrink-0" />
+            <span className="leading-snug">{toolkitSyncT.localOnlyHint}</span>
+            <ProBadge className="shrink-0" />
+          </div>
+          <button
+            type="button"
+            onClick={() => openUpgradeModal('toolkit_cloud_sync')}
+            className="btn-press inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-[var(--radius-control)] border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-950/70 cursor-pointer shrink-0 self-start sm:self-center"
+          >
+            {toolkitSyncT.unlockCloudSync}
+          </button>
+        </div>
+      )}
 
       {localNotice && (
         <div

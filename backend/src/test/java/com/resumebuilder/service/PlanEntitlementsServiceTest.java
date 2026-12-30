@@ -67,9 +67,16 @@ class PlanEntitlementsServiceTest {
         assertDoesNotThrow(() -> service.assertCanCreateVersion(userId, 1));
         assertDoesNotThrow(() -> service.assertCanCreateApplication(userId, 4));
         assertFalse(ent.features().get("public_share"));
+        assertFalse(ent.features().get("toolkit_cloud_sync"));
+        assertFalse(ent.features().get("skill_gap_analysis"));
 
         // Option A: Pro features, multimodal attachments & advanced models blocked
         assertThrows(FeatureLockedException.class, () -> service.assertCanUsePublicShare(userId));
+        FeatureLockedException toolkitLocked = assertThrows(
+                FeatureLockedException.class,
+                () -> service.assertCanUseToolkitCloudSync(userId)
+        );
+        assertEquals("toolkit_cloud_sync", toolkitLocked.getFeature());
         assertThrows(FeatureLockedException.class,
                 () -> service.assertCanUseAiFeature(userId, "GLOBAL_OPTIMIZE", "gemini-4-hydrogen", false));
         assertThrows(FeatureLockedException.class,
@@ -109,6 +116,9 @@ class PlanEntitlementsServiceTest {
         assertDoesNotThrow(() -> service.assertCanCreateVersion(adminId, 99));
         assertDoesNotThrow(() -> service.assertCanUsePublicShare(adminId));
         assertTrue(ent.features().get("public_share"));
+        assertDoesNotThrow(() -> service.assertCanUseToolkitCloudSync(adminId));
+        assertTrue(ent.features().get("toolkit_cloud_sync"));
+        assertTrue(ent.features().get("skill_gap_analysis"));
     }
 
     @Test
@@ -129,5 +139,8 @@ class PlanEntitlementsServiceTest {
         assertDoesNotThrow(() -> service.assertCanCreateVersion(userId, 100));
         assertDoesNotThrow(() -> service.assertCanUseAiFeature(userId, "INTERVIEW_PREP", "gemini-4-argon", true));
         assertDoesNotThrow(() -> service.assertCanUsePublicShare(userId));
+        assertDoesNotThrow(() -> service.assertCanUseToolkitCloudSync(userId));
+        assertTrue(ent.features().get("toolkit_cloud_sync"));
+        assertTrue(ent.features().get("skill_gap_analysis"));
     }
 }

@@ -12,6 +12,7 @@ import {
 import { getTranslation } from '../../../i18n/translations';
 import type { Language } from '../../../types/resume';
 import { apiService } from '../../../utils/apiService';
+import { readLocalToolkitSnapshot } from '../../../utils/toolkitSync';
 import { formatPedagogicalError } from '../../../utils/errorHelpers';
 import {
   LLM_PROVIDER_IDS,
@@ -73,6 +74,7 @@ export function CloudSyncSettingsSection({
     isPro,
     freemiumEnabled,
     stripeConfigured,
+    canUseFeature,
     openUpgradeModal,
   } = useEntitlements();
 
@@ -160,6 +162,10 @@ export function CloudSyncSettingsSection({
         if (localKey) {
           await apiService.saveApiKey(localKey, provider);
         }
+      }
+
+      if (canUseFeature('toolkit_cloud_sync')) {
+        await apiService.syncToolkitSnapshot(readLocalToolkitSnapshot());
       }
 
       pushToast({

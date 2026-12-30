@@ -119,6 +119,7 @@ class ApiService {
   private applicationDetailCache = new Map<string, JobApplication>();
   private serverFreemiumEnabled = false;
   private serverStripeConfigured = false;
+  private toolkitCloudSyncLocked = false;
 
   private refreshPromise: Promise<boolean> | null = null;
 
@@ -142,6 +143,7 @@ class ApiService {
    */
   private clearSession() {
     this.invalidateApplicationCaches();
+    this.toolkitCloudSyncLocked = false;
     localStorage.removeItem('ats_backend_jwt');
     localStorage.removeItem('ats_backend_email');
     localStorage.removeItem('ats_backend_role');
@@ -292,6 +294,7 @@ class ApiService {
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
     if (data.role) localStorage.setItem('ats_backend_role', data.role);
+    this.toolkitCloudSyncLocked = false;
     this.dispatchAuthChanged();
     return data;
   }
@@ -309,6 +312,7 @@ class ApiService {
     localStorage.setItem('ats_backend_jwt', data.token);
     localStorage.setItem('ats_backend_email', data.email);
     if (data.role) localStorage.setItem('ats_backend_role', data.role);
+    this.toolkitCloudSyncLocked = false;
     this.dispatchAuthChanged();
     return data;
   }
@@ -697,14 +701,32 @@ class ApiService {
     return response.ok;
   }
 
-  // EPIC-F9 Toolkit Cloud Sync (US-F65) — graceful offline/5xx handling
+  // EPIC-F9 Toolkit Cloud Sync (US-F65) — Pro-gated on SaaS, graceful offline/403/5xx handling
+  canUseToolkitCloudSync(): boolean {
+    return !this.toolkitCloudSyncLocked;
+  }
+
+  private async handleToolkitLockedResponse(response: Response): Promise<boolean> {
+    if (response.status !== 403) return false;
+    const data = await this.parseJsonSafe(response);
+    if (data.code === 'FEATURE_REQUIRES_PRO' && data.feature === 'toolkit_cloud_sync') {
+      this.toolkitCloudSyncLocked = true;
+      return true;
+    }
+    return false;
+  }
+
   async fetchToolkitSnapshot(): Promise<ToolkitCloudSnapshot | null> {
+    if (this.toolkitCloudSyncLocked) return null;
     try {
       const response = await this.apiFetch(`/toolkit`, {
         method: 'GET',
         headers: this.getHeaders(),
       });
-      if (!response.ok) return null;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return null;
+      }
       const data = await this.parseJsonSafe(response);
       return normalizeToolkitSnapshot(data);
     } catch {
@@ -713,39 +735,54 @@ class ApiService {
   }
 
   async syncToolkitSnapshot(snapshot: Partial<ToolkitCloudSnapshot>): Promise<boolean> {
+    if (this.toolkitCloudSyncLocked) return false;
     try {
       const response = await this.apiFetch(`/toolkit`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify(snapshot),
       });
-      return response.ok;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
   }
 
   async saveWishlistOffersCloud(offers: WishlistOffer[]): Promise<boolean> {
+    if (this.toolkitCloudSyncLocked) return false;
     try {
       const response = await this.apiFetch(`/toolkit/wishlist`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify({ offers }),
       });
-      return response.ok;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
   }
 
   async saveContactsCloud(contacts: ContactRecord[]): Promise<boolean> {
+    if (this.toolkitCloudSyncLocked) return false;
     try {
       const response = await this.apiFetch(`/toolkit/contacts`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify({ contacts }),
       });
-      return response.ok;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -755,13 +792,18 @@ class ApiService {
     language: 'fr' | 'en',
     templates: MessageTemplate[]
   ): Promise<boolean> {
+    if (this.toolkitCloudSyncLocked) return false;
     try {
       const response = await this.apiFetch(`/toolkit/messages`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify({ language, templates }),
       });
-      return response.ok;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -770,13 +812,18 @@ class ApiService {
   async saveInterviewSimulatorSessionsCloud(
     sessions: Record<string, SimulatorSession>
   ): Promise<boolean> {
+    if (this.toolkitCloudSyncLocked) return false;
     try {
       const response = await this.apiFetch(`/toolkit/interview-simulator`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify({ sessions }),
       });
-      return response.ok;
+      if (!response.ok) {
+        await this.handleToolkitLockedResponse(response);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
@@ -822,7 +869,13 @@ class ApiService {
       this.handleAuthFailure(response, data.code);
       throw new Error(data.error || 'Impossible de charger les droits du compte');
     }
-    return data as unknown as EntitlementsResponse;
+    const entitlements = data as unknown as EntitlementsResponse;
+    this.toolkitCloudSyncLocked = Boolean(
+      entitlements.freemiumEnabled &&
+        !entitlements.effectivePro &&
+        !entitlements.features?.toolkit_cloud_sync
+    );
+    return entitlements;
   }
 
   async createCheckoutSession(billingCycle: BillingCycle): Promise<{ url: string }> {

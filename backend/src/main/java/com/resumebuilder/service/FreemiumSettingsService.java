@@ -28,7 +28,9 @@ public class FreemiumSettingsService {
             "onenote_export",
             "chat_multimodal",
             "advanced_ai_models",
-            "public_share"
+            "public_share",
+            "toolkit_cloud_sync",
+            "skill_gap_analysis"
     );
 
     private final FreemiumSettingsRepository repository;

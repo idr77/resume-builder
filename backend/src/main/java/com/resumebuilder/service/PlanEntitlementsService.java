@@ -377,6 +377,25 @@ public class PlanEntitlementsService {
     }
 
     @Transactional
+    public void assertCanUseToolkitCloudSync(UUID userId) {
+        if (!isFreemiumEnabled()) {
+            return;
+        }
+        if (!getProOnlyFeatures().contains("toolkit_cloud_sync")) {
+            return;
+        }
+        UserTokensQuota quota = getOrCreateQuota(userId);
+        if (quota.isEffectivePro(OffsetDateTime.now())) {
+            return;
+        }
+        throw new FeatureLockedException(
+                "FEATURE_REQUIRES_PRO",
+                "toolkit_cloud_sync",
+                "La synchronisation Cloud multi-appareils (Veille, Contacts CRM, Messages et Simulateur) est réservée au plan Pro."
+        );
+    }
+
+    @Transactional
     public void assertCanUseAiFeature(UUID userId, String featureUsed, String model, boolean hasAttachments) {
         if (!isFreemiumEnabled()) {
             return;

@@ -18,7 +18,9 @@ export type FeatureKey =
   | 'onenote_export'
   | 'chat_multimodal'
   | 'advanced_ai_models'
-  | 'public_share';
+  | 'public_share'
+  | 'toolkit_cloud_sync'
+  | 'skill_gap_analysis';
 
 export interface EntitlementsResponse {
   planTier: PlanTier;
@@ -149,6 +151,8 @@ export const DEFAULT_OFFLINE_ENTITLEMENTS: EntitlementsResponse = {
     chat_multimodal: true,
     advanced_ai_models: true,
     public_share: true,
+    toolkit_cloud_sync: true,
+    skill_gap_analysis: true,
   },
 };
 
@@ -202,6 +206,8 @@ export const DEFAULT_FREE_GUEST_ENTITLEMENTS: EntitlementsResponse = {
     chat_multimodal: false,
     advanced_ai_models: false,
     public_share: false,
+    toolkit_cloud_sync: false,
+    skill_gap_analysis: false,
   },
 };
 

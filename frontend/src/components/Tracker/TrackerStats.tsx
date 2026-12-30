@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Crown,
   FileEdit,
   ListChecks,
   Percent,
@@ -27,6 +28,8 @@ import { computeAggregatedSkillGap, type SkillGapScope } from '../../utils/skill
 import { loadWishlistOffers, type WishlistOffer } from '../../utils/wishlist';
 import { AppIcon } from '../Common/AppIcon';
 import { EmptyState } from '../Common/EmptyState';
+import { useEntitlements } from '../Billing/EntitlementsContext';
+import { ProBadge } from '../Billing/ProBadge';
 
 interface Props {
   applications: JobApplication[];
@@ -93,6 +96,8 @@ export function TrackerStats({
   onNavigateToAts,
 }: Props) {
   const t = getTranslation(language).trackerStats;
+  const { canUseFeature, openUpgradeModal } = useEntitlements();
+  const canUseSkillGap = canUseFeature('skill_gap_analysis');
   const isSimpleMode = uiMode === 'simple';
   const isFrench = language === 'fr';
   const [skillGapScope, setSkillGapScope] = useState<SkillGapScope>('all');
@@ -461,8 +466,50 @@ export function TrackerStats({
             </div>
           </div>
 
-          {/* Skill Gap across targeted offers (US-F66) */}
-          {skillGap && (
+          {/* Skill Gap across targeted offers (US-F66 — Pro) */}
+          {skillGap &&
+            (!canUseSkillGap ? (
+              <div
+                className={`${CARD_SURFACE_CLASS} p-4 space-y-3`}
+                data-testid="tracker-stats-skill-gap-locked"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <AppIcon
+                        icon={Target}
+                        size={15}
+                        className="text-accent dark:text-indigo-300 shrink-0"
+                      />
+                      <h3 className="text-sm font-semibold text-ink-primary dark:text-gray-100">
+                        {t.skillGapTitle}
+                      </h3>
+                      <ProBadge />
+                      {skillGap.analyzedOffersCount > 0 && (
+                        <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-surface-subtle dark:bg-gray-800 text-ink-secondary dark:text-gray-300 tabular-nums">
+                          {t.skillGapOffersReady.replace(
+                            '{count}',
+                            String(skillGap.analyzedOffersCount)
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-ink-muted dark:text-gray-400">
+                      {t.skillGapProLockedDesc}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="skill-gap-unlock-pro"
+                    onClick={() => openUpgradeModal('skill_gap_analysis')}
+                    className="btn-press inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-[var(--radius-control)] bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-950/70 transition-colors duration-[var(--duration-fast)] cursor-pointer shrink-0 self-start sm:self-center"
+                  >
+                    <AppIcon icon={Crown} size={14} />
+                    <span>{t.skillGapUnlockPro}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
             <div className={`${CARD_SURFACE_CLASS} p-4 space-y-4`} data-testid="tracker-stats-skill-gap">
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                 <div className="space-y-1 min-w-0">
@@ -607,7 +654,7 @@ export function TrackerStats({
                 </div>
               )}
             </div>
-          )}
+            ))}
         </>
       )}
     </section>

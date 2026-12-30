@@ -31,6 +31,7 @@ import {
   MODAL_SECONDARY_BTN_CLASS,
 } from '../../Common/Modal';
 import { SETTINGS_SECTION_TITLE_CLASS } from './settingsStyles';
+import { useEntitlements } from '../../Billing/EntitlementsContext';
 
 export interface GdprAccountSectionProps {
   isOpen: boolean;
@@ -163,6 +164,7 @@ export function LocalBackupSection({
 }: LocalBackupSectionProps) {
   const [backupError, setBackupError] = useState('');
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const { canUseFeature } = useEntitlements();
   const tSettings = getTranslation(language).form.settings;
 
   useEffect(() => {
@@ -229,7 +231,9 @@ export function LocalBackupSection({
           if (parsed.anthropic_api_key) {
             await apiService.saveApiKey(parsed.anthropic_api_key, 'ANTHROPIC');
           }
-          await apiService.syncToolkitSnapshot(readLocalToolkitSnapshot());
+          if (canUseFeature('toolkit_cloud_sync')) {
+            await apiService.syncToolkitSnapshot(readLocalToolkitSnapshot());
+          }
         }
 
         pushToast({

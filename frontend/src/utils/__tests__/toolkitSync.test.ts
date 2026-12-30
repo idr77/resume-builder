@@ -387,4 +387,31 @@ describe('apiService — toolkit snapshot normalization & graceful failure', () 
     expect(await apiService.saveMessageTemplatesCloud('fr', [])).toBe(false);
     expect(await apiService.saveInterviewSimulatorSessionsCloud({})).toBe(false);
   });
+
+  it('caches 403 FEATURE_REQUIRES_PRO lock for toolkit_cloud_sync and resets on logout', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: 'Pro required',
+          code: 'FEATURE_REQUIRES_PRO',
+          feature: 'toolkit_cloud_sync',
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(apiService.canUseToolkitCloudSync()).toBe(true);
+    expect(await apiService.fetchToolkitSnapshot()).toBeNull();
+    expect(apiService.canUseToolkitCloudSync()).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Subsequent calls skip fetch while locked
+    expect(await apiService.saveWishlistOffersCloud([])).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Logout clears the lock
+    await apiService.logout();
+    expect(apiService.canUseToolkitCloudSync()).toBe(true);
+  });
 });

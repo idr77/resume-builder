@@ -3,7 +3,9 @@ package com.resumebuilder.controller;
 import com.resumebuilder.config.JwtFilter;
 import com.resumebuilder.config.JwtUtils;
 import com.resumebuilder.config.SecurityConfig;
+import com.resumebuilder.exception.FeatureLockedException;
 import com.resumebuilder.service.JobSearchToolkitService;
+import com.resumebuilder.service.PlanEntitlementsService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -40,6 +43,9 @@ class JobSearchToolkitControllerWebMvcTest {
 
     @MockitoBean
     private JobSearchToolkitService toolkitService;
+
+    @MockitoBean
+    private PlanEntitlementsService entitlementsService;
 
     @MockitoBean
     private JwtUtils jwtUtils;
@@ -284,6 +290,33 @@ class JobSearchToolkitControllerWebMvcTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"language\":null,\"templates\":[]}"))
                 .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        verifyNoInteractions(toolkitService);
+    }
+
+    @Test
+    void endpointsReturn403WhenToolkitCloudSyncIsLockedForFreeUser() throws Exception {
+        UUID userId = UUID.randomUUID();
+        doThrow(new FeatureLockedException(
+                "FEATURE_REQUIRES_PRO",
+                "toolkit_cloud_sync",
+                "La synchronisation Cloud multi-appareils est réservée au plan Pro."
+        )).when(entitlementsService).assertCanUseToolkitCloudSync(userId);
+
+        mockMvc.perform(get("/api/toolkit").with(authentication(authFor(userId))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FEATURE_REQUIRES_PRO"))
+                .andExpect(jsonPath("$.feature").value("toolkit_cloud_sync"))
+                .andExpect(jsonPath("$.error").exists());
+
+        mockMvc.perform(put("/api/toolkit/wishlist")
+                        .with(authentication(authFor(userId)))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"offers\":[]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FEATURE_REQUIRES_PRO"))
+                .andExpect(jsonPath("$.feature").value("toolkit_cloud_sync"))
                 .andExpect(jsonPath("$.error").exists());
 
         verifyNoInteractions(toolkitService);
